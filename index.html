@@ -1715,7 +1715,7 @@ function renderApply_(box){
       (on ? 'background:#fdecec;border:1.5px solid #d9534f;' : 'background:#fff;border:1px solid #d7e0ec;') + '">' +
       '<b>' + dateLabel_(ds) + '</b>' + (on ? '<span style="color:#d9534f;font-weight:700;">都合が悪い</span>' : '<span class="note">タップで選択</span>') + '</div>';
   }).join('');
-  var perOpts = supPeriods.map(function(x){ return '<option value="' + x.id + '"' + (per && x.id===per.id?' selected':'') + '>' + esc(x.label) + '</option>'; }).join('');
+  var perOpts = supPeriods.map(function(x){ return '<option value="' + x.id + '"' + (per && x.id===per.id?' selected':'') + '>' + esc(supPeriodLabel_(x)) + '</option>'; }).join('');
   var famOpts = families.map(function(f){ return '<option value="' + f.id + '"' + (fid===f.id?' selected':'') + '>' + esc(f.name) + '</option>'; }).join('');
   var status = families.map(function(f){
     var ans = per && supAns[per.id] && supAns[per.id][f.id];
@@ -1771,40 +1771,117 @@ function saCurrent_(ds){
   if (saSel[ds] !== undefined) return saSel[ds];
   return supAssign.filter(function(a){ return a.date === ds; }).map(function(a){ return a.family_id; });
 }
+function supPeriodLabel_(p){
+  var m = String(p.start_date || '').match(/(\d{4})-(\d{1,2})/);
+  return m ? (m[1] + '年' + Number(m[2]) + '月〜3ヶ月') : (p.label || '');
+}
+function supFmtDate2_(ds){
+  var m = String(ds).match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (!m) return String(ds);
+  var d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return Number(m[2]) + '/' + Number(m[3]) + '(' + '日月火水木金土'[d.getDay()] + ')';
+}
+function quarterOpts2_(){
+  var now = new Date();
+  var base = new Date(now.getFullYear(), Math.floor(now.getMonth() / 3) * 3, 1);
+  var opts = '<option value="">（選択）</option>';
+  for (var i = 0; i < 6; i++) {
+    var s = new Date(base.getFullYear(), base.getMonth() + i * 3, 1);
+    var e = new Date(s.getFullYear(), s.getMonth() + 2, 1);
+    var v = s.getFullYear() + '-' + ('0' + (s.getMonth() + 1)).slice(-2);
+    opts += '<option value="' + v + '">' + s.getFullYear() + '年' + (s.getMonth() + 1) + '月〜' + (e.getMonth() + 1) + '月</option>';
+  }
+  return opts;
+}
 function renderSupAssign_(){
   var box = document.getElementById('supAssignBox'); if (!box) return;
   var per = supPeriod_();
   var dates = periodDates_(per);
-  var perOpts = supPeriods.map(function(x){ return '<option value="' + x.id + '"' + (per && x.id===per.id?' selected':'') + '>' + esc(x.label) + '</option>'; }).join('');
-  var rows = dates.map(function(ds){
-    var pool = poolFor_(ds);
-    var cur = saCurrent_(ds);
-    var sels = [0, 1].map(function(slot){
-      var opts = '<option value="">（なし）</option>' + pool.all.map(function(fid){
-        var f = famById_(fid);
-        return '<option value="' + fid + '"' + (cur[slot]===fid?' selected':'') + '>' + esc(f ? f.name : '') + '（' + gradeOf_(f ? f.kiki : 0, ds) + '年）</option>';
-      }).join('');
-      return '<select onchange="saPick_(\'' + ds + '\',' + slot + ',this.value)">' + opts + '</select>';
-    }).join(' ');
-    var ngNames = pool.all.filter(function(fid){ return ((supNg[per.id] || {})[fid] || []).indexOf(ds) >= 0; }).map(function(fid){ var f = famById_(fid); return f ? f.name : ''; });
-    return '<div class="pl-row"><div class="pl-name">' + dateLabel_(ds) + (ngNames.length ? '<span class="gr">NG: ' + ngNames.join('・') + '</span>' : '') + '</div><div>' + sels + '</div></div>';
-  }).join('');
+  var perOpts = supPeriods.map(function(x){ return '<option value="' + x.id + '"' + (per && x.id===per.id?' selected':'') + '>' + esc(supPeriodLabel_(x)) + '</option>'; }).join('');
+  var rowsHtml = '';
+  if (per) {
+    var trs = dates.map(function(ds){
+      var pool = poolFor_(ds);
+      var cur = saCurrent_(ds);
+      var byGrade = { 3: [], 2: [], 1: [] };
+      pool.all.forEach(function(fid){ var f = famById_(fid); var g = gradeOf_(f ? f.kiki : 0, ds); if (byGrade[g]) byGrade[g].push(fid); });
+      var sels = [0, 1].map(function(slot){
+        var body = '';
+        [[3, '3年生'], [2, '2年生'], [1, '1年生']].forEach(function(pair){
+          var arr = byGrade[pair[0]];
+          if (arr.length) body += '<optgroup label="' + pair[1] + '">' + arr.map(function(fid){ var f = famById_(fid); return '<option value="' + fid + '"' + (cur[slot]===fid?' selected':'') + '>' + esc(f ? f.name : '') + '</option>'; }).join('') + '</optgroup>';
+        });
+        return '<select onchange="saPick_(\'' + ds + '\',' + slot + ',this.value)"><option value="">（なし）</option>' + body + '</select>';
+      });
+      return '<tr><td>' + supFmtDate2_(ds) + '</td><td>' + sels[0] + '</td><td>' + sels[1] + '</td></tr>';
+    }).join('');
+    rowsHtml = '<div class="tablewrap"><table><tr><th>日付</th><th>サポート（1人目）</th><th>サポート（2人目）</th></tr>' + trs + '</table></div>';
+  }
   var breaks = supBreaks.map(function(b){
     return '<div class="pl-row"><div class="pl-name">' + esc(b.start_date) + ' 〜 ' + esc(b.end_date) + (b.memo ? '<span class="gr">' + esc(b.memo) + '</span>' : '') + '</div>' +
       '<button class="sub" type="button" onclick="delBreak_(\'' + b.id + '\')">削除</button></div>';
   }).join('');
   box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
-    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">サポート割当</h3>' +
+    '<div class="card support-admin" style="margin-top:10px;">' +
     '<label class="field"><span>期間</span><select onchange="supPeriodId=this.value; saSel={}; renderSupAssign_();">' + perOpts + '</select></label>' +
-    rows +
-    '<div class="dt-row"><button class="sub" type="button" onclick="autoSup_()">自動で割り振る</button>' +
-    '<button class="sub" type="button" onclick="saveSup_()">保存する</button></div>' +
-    '<p class="note" id="sam" style="margin:6px 0 0;"></p></div>' +
-    '<div class="card"><h3 style="margin:0 0 6px;">活動休み</h3>' + (breaks || '<p class="note">登録はありません</p>') +
-    '<label class="field"><span>開始日</span><input type="date" id="sb-start"></label>' +
-    '<label class="field"><span>終了日</span><input type="date" id="sb-end"></label>' +
-    '<label class="field"><span>メモ</span><input type="text" id="sb-memo"></label>' +
-    '<button class="sub" type="button" onclick="addBreak_()">活動休みを追加</button></div>';
+    '<h3>期間を作る</h3>' +
+    '<div class="row2"><label class="field"><span>期間（3ヶ月）</span><select id="sa-quarter">' + quarterOpts2_() + '</select></label>' +
+    '<div class="field"><span>　</span><button class="sub" type="button" style="width:100%" onclick="createSupPeriod2_()">期間を作る</button></div></div>' +
+    '<p class="note">選んだ3ヶ月分の土日・祝日が対象日になります。</p>' +
+    '<h3>期間の削除</h3>' +
+    '<p class="note">上の「期間」で選んでいる期間を削除します。間違って作った時用です。入力や割当がある場合は、件数を出して確認します。</p>' +
+    '<button class="danger" type="button" onclick="deleteSupPeriod2_()">選んでいる期間を削除する</button>' +
+    '<h3>割り振り</h3>' +
+    '<button class="primary sup-auto" type="button" onclick="autoSup_()">自動で割り振る</button>' +
+    '<p class="note">各日に全学年の中から2家を、都合の悪い日を避けて、回数が均等になるように選びます（44期は1日1家まで。3年生は8月末まで対象です）。すでに割当がある期間は上書きされます。</p>' +
+    '<div style="height:8px"></div>' + rowsHtml + '<div style="height:8px"></div>' +
+    '<div class="att-savebar"><button class="primary" type="button" onclick="saveSup_()">サポート割当を保存する</button></div>' +
+    '<p class="note" id="sam" style="margin:6px 0 0;"></p>' +
+    '<p class="note">期間の作成・自動割当・割り振りの保存には管理パスワードが要ります。結果はサポート表に入り、週末予定のお知らせに載ります。</p>' +
+    '<h3>活動休み</h3>' +
+    '<p class="note">活動のない期間を登録すると、その期間の日は割り振りの対象日から外れます。登録した時点で、その期間に既に入っている割り振りは消えます（消した件数は登録後に知らせます）。追加・削除には管理パスワードが要ります。</p>' +
+    '<div>' + (breaks || '<p class="note">登録はありません</p>') + '</div>' +
+    '<div class="row2"><label class="field"><span>開始日</span><input type="date" id="sb-start"></label>' +
+    '<label class="field"><span>終了日</span><input type="date" id="sb-end"></label></div>' +
+    '<label class="field"><span>メモ（任意）</span><input type="text" id="sb-memo" placeholder="例：年末年始"></label>' +
+    '<button class="sub" type="button" style="width:100%" onclick="addBreak_()">活動休みを追加する</button>' +
+    '<p class="note" id="sbm" style="margin:6px 0 0;"></p></div>';
+}
+async function createSupPeriod2_(){
+  var mv = document.getElementById('sa-quarter').value;
+  var msg = document.getElementById('sam');
+  if (!mv) { if (msg) msg.textContent = '期間を選んでください。'; return; }
+  var y = Number(mv.slice(0, 4)), mo = Number(mv.slice(5, 7));
+  var start = mv + '-01';
+  var endD = new Date(y, mo + 2, 0);
+  var end = endD.getFullYear() + '-' + ('0' + (endD.getMonth() + 1)).slice(-2) + '-' + ('0' + endD.getDate()).slice(-2);
+  var clash = supPeriods.filter(function(p){ return start <= p.end_date && p.start_date <= end; })[0];
+  if (clash) { if (msg) msg.textContent = '同じ期間が既にあります（' + clash.start_date + '〜' + clash.end_date + '）。作り直す場合は先にそちらを削除してください。'; return; }
+  var r = await sb.from('support_periods').insert({ label: y + '年' + mo + '月〜3ヶ月', start_date: start, end_date: end }).select().single();
+  if (r.error) { if (msg) msg.textContent = '作れませんでした: ' + r.error.message; return; }
+  supPeriodId = r.data.id;
+  saSel = {};
+  await load(); renderSupAssign_();
+  var m2 = document.getElementById('sam'); if (m2) m2.textContent = '期間を作りました。';
+}
+async function deleteSupPeriod2_(){
+  var per = supPeriod_(); if (!per) return;
+  var dates = periodDates_(per);
+  var answered = Object.keys(supAns[per.id] || {}).length;
+  var badDays = 0;
+  Object.keys(supNg[per.id] || {}).forEach(function(fid){ badDays += (supNg[per.id][fid] || []).length; });
+  var assigned = supAssign.filter(function(a){ return dates.indexOf(a.date) >= 0; }).length;
+  var warn = '';
+  if (answered || badDays || assigned) warn = 'この期間には、入力済みの家 ' + answered + '件（都合の悪い日 ' + badDays + '件）、割当 ' + assigned + '件があります。';
+  if (!window.confirm(warn + '期間を削除しますか？ 入力・割当も一緒に消えます。')) return;
+  await sb.from('support_ng').delete().eq('period_id', per.id);
+  await sb.from('support_answered').delete().eq('period_id', per.id);
+  for (var i = 0; i < dates.length; i++) await sb.from('support_assignments').delete().eq('date', dates[i]);
+  await sb.from('support_periods').delete().eq('id', per.id);
+  supPeriodId = '';
+  saSel = {};
+  await load(); renderSupAssign_();
+  var m = document.getElementById('sam'); if (m) m.textContent = '期間を削除しました。';
 }
 function saPick_(ds, slot, fid){
   var cur = saCurrent_(ds).slice();
@@ -1856,7 +1933,13 @@ async function addBreak_(){
   if (!st || !en) return;
   var r = await sb.from('support_breaks').insert({ start_date: st, end_date: en, memo: document.getElementById('sb-memo').value });
   if (r.error) { alert('追加できませんでした: ' + r.error.message); return; }
+  var inRange = supAssign.filter(function(a){ return a.date >= st && a.date <= en; });
+  var delDates = {}; inRange.forEach(function(a){ delDates[a.date] = 1; });
+  var dk = Object.keys(delDates);
+  for (var i = 0; i < dk.length; i++) await sb.from('support_assignments').delete().eq('date', dk[i]).gte('date', st).lte('date', en);
   await load(); renderSupAssign_();
+  var m = document.getElementById('sbm');
+  if (m) m.textContent = '活動休みを登録しました。' + (inRange.length ? 'その期間に入っていた割り振り ' + inRange.length + '件を消しました。' : '');
 }
 async function delBreak_(id){
   await sb.from('support_breaks').delete().eq('id', id);
