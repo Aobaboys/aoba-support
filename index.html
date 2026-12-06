@@ -871,7 +871,7 @@ var peId = '', peGroups = [];
 var reports = [], repView = '', repDate = '', repGroups = [];
 var staffList = [], mstEdit = null;
 var staffAvail = {}, saStaffId = '', saEdit = {};
-var feedback = [], eqItems = [], eqChecks = {}, eqReqs = [], eqPlanId = '';
+var feedback = [], eqItems = [], eqChecks = {}, eqReqs = [], eqPlanId = '', ridersM = [];
 var noticePlanId = '', savMonth = '', slMonth = '', fbOpen = false;
 var absenceContacts = [];
 var CATS = ['練習', '練習試合', '公式戦', '球団イベント'];
@@ -937,6 +937,12 @@ function render(){
   renderStaff_();
 }
 function openDetail(pid){ detailId = pid; renderDetail_(); showView_('detail'); window.scrollTo(0,0); }
+function riderLabel2_(planId, familyId){
+  var rp = (resp[planId] || {})[familyId];
+  if (rp && rp.rider_memo) return String(rp.rider_memo);
+  var parts = ridersM.filter(function(r){ return r.family_id === familyId && r.usually === 'する'; }).map(function(r){ return r.relation; });
+  return parts.length ? parts.join('・') + '同乗' : '';
+}
 function carNoticeHtml_(pl){
   if (!confs[pl.id]) return '<p class="note">まだ決まっていません</p>';
   var byCar = {};
@@ -946,7 +952,9 @@ function carNoticeHtml_(pl){
   return keys.map(function(cid){
     var car = cars.filter(function(c){ return c.id === cid; })[0];
     var names = byCar[cid].map(function(a){ var p = playerById_(a.player_id); return p ? esc(p.name) : ''; }).join('、');
-    return '<div class="kv"><b>' + esc(car ? car.label : '車') + '</b>' + names + '</div>';
+    var note = car && car.family_id ? riderLabel2_(pl.id, car.family_id).replace(/同乗$/, '') : '';
+    return '<div class="kv"><b>' + esc(car ? car.label : '車') + '</b>' + names + '</div>' +
+      (note ? '<div style="font-size:12px;color:#66707c;">同乗者：' + esc(note) + '</div>' : '');
   }).join('');
 }
 function playerById_(id){ for (var fid in players) { var arr = players[fid]; for (var i=0;i<arr.length;i++) if (arr[i].id === id) return arr[i]; } return null; }
@@ -1041,6 +1049,7 @@ function renderAtt_(){
       '<span class="fld-label">配車の可否（車を出せるか）</span>' + chips_(pl.id, 'car', ['可','不可'], rp.car, bothOut ? ['可'] : null) +
       (rp.car === '可' ? '<span class="fld-label">運転する人</span>' + chips_(pl.id, 'driver', ['父','母'], rp.driver) : '') +
       '<label class="field"><span>同乗者メモ（母や兄弟姉妹が乗る場合など）</span><input type="text" id="r-' + pl.id + '" placeholder="例：母･妹同乗" value="' + esc(saved.rider_memo || '') + '"></label>' +
+      (function(){ var rh = ridersM.filter(function(r){ return r.family_id === fid; }); return rh.length ? '<p class="note" style="margin:2px 0 6px;">この家で普段同乗する人：' + rh.map(function(r){ return esc(r.relation); }).join('･') + '（今回も乗る場合は同乗者メモに書いてください）</p>' : ''; })() +
       '<label class="field"><span>コメント（任意）</span><input type="text" id="c-' + pl.id + '" placeholder="例：帰りだけ参加します" value="' + esc(saved.comment || '') + '"></label>' +
       '<div class="att-savebar">' +
       (isPast_(pl) ? '<p class="note" style="color:#b03a3a;font-weight:bold;margin:0 0 8px;">過去の予定のため、出欠は変更できません。</p>' : '') +
@@ -2549,13 +2558,14 @@ function allPlayers_(){
   return out;
 }
 var meTab = '家族', meEditId = null, meExportOpen = false;
-var ME_TABS2 = ['家族', '選手', '車', '場所', '道具', 'スタッフ'];
-var ME_TABLE2 = { '家族': 'families', '選手': 'players', '車': 'cars', '場所': 'places', '道具': 'equipment_items', 'スタッフ': 'staff' };
+var ME_TABS2 = ['家族', '選手', '車', '同乗者', '場所', '道具', 'スタッフ'];
+var ME_TABLE2 = { '家族': 'families', '選手': 'players', '車': 'cars', '同乗者': 'riders', '場所': 'places', '道具': 'equipment_items', 'スタッフ': 'staff' };
 function openMasters(){ meEditId = null; renderMasters_(); showView_('masters'); window.scrollTo(0,0); }
 function meRows_(tab){
   if (tab === '家族') return families.map(function(f){ return { id: f.id, t: f.name + 'さん', s: f.kiki ? f.kiki + '期' : '' }; });
   if (tab === '選手') return allPlayers_().map(function(p){ var f = famById_(p.family_id); return { id: p.id, t: p.name, s: (f ? f.name : '?') + '・' + (p.grade || '') + '年' }; });
   if (tab === '車') return cars.map(function(c){ var f = c.family_id ? famById_(c.family_id) : null; return { id: c.id, t: c.label, s: (c.is_team_car ? 'チーム車' : (f ? f.name : '')) + ' 定員' + (c.capacity_total != null ? c.capacity_total : '—') + '／選手' + (c.capacity_players != null ? c.capacity_players : '—') + '／道具時' + (c.capacity_players_equip != null ? c.capacity_players_equip : '—') }; });
+  if (tab === '同乗者') return ridersM.map(function(x){ var f = famById_(x.family_id); return { id: x.id, t: (f ? f.name : '?') + '家 ' + (x.name || ''), s: (x.relation || '') + (x.usually ? '・普段同乗：' + x.usually : '') }; });
   if (tab === '場所') return places.map(function(x){ return { id: x.id, t: x.name, s: (x.address || '') + ((x.lat == null || x.lng == null) ? '・座標未取得（報告の距離計算ができません）' : '') + (x.reservable ? '・予約対象' : '') }; });
   if (tab === '道具') return eqItems.map(function(x){ return { id: x.id, t: x.name, s: '' }; });
   return staffList.map(function(x){ return { id: x.id, t: x.name, s: x.role || '' }; });
@@ -2568,6 +2578,8 @@ function meWarnings2_(){
   if (bad.length) out.push('サポートが1日に3家以上、または同じ家族が重複している日：' + bad.slice(0, 4).map(supFmtDate2_).join('、') + (bad.length > 4 ? ' ほか' + (bad.length - 4) + '件' : '') + '（サポート割当の画面で直してください）');
   var noCoord = places.filter(function(x){ return x.lat == null || x.lng == null; }).map(function(x){ return x.name; });
   if (noCoord.length) out.push('座標未取得の場所：' + noCoord.slice(0, 6).join('、') + (noCoord.length > 6 ? ' ほか' + (noCoord.length - 6) + '件' : '') + '（活動報告の距離計算ができません）');
+  var badRiders = ridersM.filter(function(r){ return !famById_(r.family_id); });
+  if (badRiders.length) out.push('家族マスタにない家族を指している同乗者：' + badRiders.length + '件（家族が削除済みの可能性）');
   return out;
 }
 function renderMasters_(){
@@ -2602,7 +2614,7 @@ function meRenderList_(){
   }).join('');
 }
 function meRecord_(id){
-  var src = { '家族': families, '選手': allPlayers_(), '車': cars, '場所': places, '道具': eqItems, 'スタッフ': staffList }[meTab] || [];
+  var src = { '家族': families, '選手': allPlayers_(), '車': cars, '同乗者': ridersM, '場所': places, '道具': eqItems, 'スタッフ': staffList }[meTab] || [];
   for (var i = 0; i < src.length; i++) if (src[i].id === id) return src[i];
   return null;
 }
@@ -2625,6 +2637,12 @@ function meRenderForm_(){
       '<label class="field"><span>車全体の定員</span><input type="number" id="me-cap" value="' + (r && r.capacity_total != null ? r.capacity_total : '') + '"></label>' +
       '<label class="field"><span>選手が乗れる人数（通常時・運転手除く）</span><input type="number" id="me-capp" value="' + (r && r.capacity_players != null ? r.capacity_players : '') + '"></label>' +
       '<label class="field"><span>選手が乗れる人数（道具・サポート道具車のとき）</span><input type="number" id="me-cappe" value="' + (r && r.capacity_players_equip != null ? r.capacity_players_equip : '') + '"></label>';
+  } else if (meTab === '同乗者') {
+    h += '<label class="field"><span>家族</span><select id="me-fam">' + famOpts(r ? r.family_id : '') + '</select></label>' +
+      '<label class="field"><span>同乗者（続柄）</span><input type="text" id="me-relation" value="' + esc(r ? (r.relation || '') : '') + '" placeholder="例：妹"></label>' +
+      '<label class="field"><span>名前</span><input type="text" id="me-name" value="' + esc(r ? (r.name || '') : '') + '"></label>' +
+      '<label class="field"><span>普段同乗するか</span><select id="me-usually">' + ['', 'する', 'しない'].map(function(x){ return '<option value="' + x + '"' + (r && (r.usually || '') === x ? ' selected' : '') + '>' + (x || '（未設定）') + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>備考</span><input type="text" id="me-note" value="' + esc(r ? (r.note || '') : '') + '"></label>';
   } else if (meTab === '場所') {
     h += '<label class="field"><span>場所名（統一）</span><input type="text" id="me-name" value="' + esc(r ? r.name : '') + '"></label>' +
       '<label class="field"><span>住所</span><input type="text" id="me-address" value="' + esc(r ? (r.address || '') : '') + '"></label>' +
@@ -2670,6 +2688,7 @@ async function meSave_(){
   if (meTab === '家族') { var n = meVal_('me-name').trim(); if (!n) return; obj = { name: n, kiki: meNum_('me-kiki') }; }
   else if (meTab === '選手') { var n2 = meVal_('me-name').trim(); if (!n2) return; obj = { family_id: meVal_('me-fam'), name: n2, grade: meNum_('me-grade') }; }
   else if (meTab === '車') { var l = meVal_('me-label').trim(); if (!l) return; var fid = meVal_('me-fam'); obj = { family_id: fid || null, is_team_car: !fid, label: l, capacity_total: meNum_('me-cap'), capacity_players: meNum_('me-capp'), capacity_players_equip: meNum_('me-cappe') }; }
+  else if (meTab === '同乗者') { obj = { family_id: meVal_('me-fam'), relation: meVal_('me-relation'), name: meVal_('me-name'), usually: meVal_('me-usually'), note: meVal_('me-note') }; }
   else if (meTab === '場所') { var n3 = meVal_('me-name').trim(); if (!n3) return; var latV = parseFloat(meVal_('me-lat')); var lngV = parseFloat(meVal_('me-lng')); obj = { name: n3, reservable: meVal_('me-res') === '1', address: meVal_('me-address'), lat: isNaN(latV) ? null : latV, lng: isNaN(lngV) ? null : lngV }; }
   else if (meTab === '道具') { var n4 = meVal_('me-name').trim(); if (!n4) return; obj = { name: n4, qty_default: meNum_('me-qty') || 1, note: meVal_('me-note') }; }
   else { var n5 = meVal_('me-name').trim(); if (!n5) return; obj = { name: n5, role: meVal_('me-role') || null }; }
@@ -2698,7 +2717,7 @@ function meExport_(){
     Object.keys(groups).forEach(function(pid){ (groups[pid] || []).forEach(function(g){ var c = Object.assign({}, g); c.plan_id = pid; c.places = (g.places || []).join('、'); c.cats = (g.cats || []).join('、'); flatGroups.push(c); }); });
     var flatResp = [];
     Object.keys(resp).forEach(function(pid){ Object.keys(resp[pid] || {}).forEach(function(fid){ var c = Object.assign({}, resp[pid][fid]); c.plan_id = pid; c.family_id = fid; flatResp.push(c); }); });
-    sheet('家族', families); sheet('選手', allPlayers_()); sheet('車', cars); sheet('場所', places); sheet('スタッフ', staffList); sheet('道具', eqItems);
+    sheet('家族', families); sheet('選手', allPlayers_()); sheet('車', cars); sheet('同乗者', ridersM); sheet('場所', places); sheet('スタッフ', staffList); sheet('道具', eqItems);
     sheet('予定', plans); sheet('予定グループ', flatGroups); sheet('家族の回答', flatResp); sheet('配車割当', Object.keys(assigns).flatMap(function(pid){ return assigns[pid]; }));
     sheet('サポート期間', supPeriods); sheet('サポート割当', supAssign); sheet('グランド予約', grounds); sheet('ご意見箱', feedback);
     var out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
@@ -3979,8 +3998,7 @@ header = '【' + surname + driver + '車' + (def.role && def.role !== '選手配
 }
 var ls = [header, passengers.map(function(p){ return p.name;}).join('･')];
 if (!car.is_team_car && car.family_id) {
-var rp = (resp[pl.id] || {})[car.family_id];
-var rider = rp? String(rp.rider_memo || ''): '';
+var rider = riderLabel2_(pl.id, car.family_id);
 if (rider) ls.push(rider);
 }
 return ls;
@@ -4226,7 +4244,8 @@ async function load(){
     q_(sb.from('eq_list_checks').select('*')),
     q_(sb.from('eq_stage_done').select('*')),
     q_(sb.from('eq_comments').select('*').order('at')),
-    q_(sb.from('eq_templates').select('*'))
+    q_(sb.from('eq_templates').select('*')),
+    q_(sb.from('riders').select('*').order('sort'))
   ]);
   clearTimeout(timer); loadTried_ = 0;
   rs = rs.map(function(r){ return r.status === 'fulfilled' ? r.value : { data: null, error: r.reason }; });
@@ -4263,6 +4282,7 @@ async function load(){
   eqDoneMap = {}; (rs[28].data || []).forEach(function(r){ (eqDoneMap[r.list_id] = eqDoneMap[r.list_id] || {})[r.stage] = { by: r.by_name, at: r.at }; });
   eqCmts = {}; (rs[29].data || []).forEach(function(r){ var a = (eqCmts[r.list_id] = eqCmts[r.list_id] || {}); (a[r.stage] = a[r.stage] || []).push(r); });
   eqTpls = {}; (rs[30].data || []).forEach(function(r){ (eqTpls[r.name] = eqTpls[r.name] || {})[r.item_id] = r.qty; });
+  ridersM = rs[31].data || [];
   if (!curAtt && plans.length) { var today = new Date(); today.setHours(0,0,0,0); var up = plans.filter(function(p){ return new Date(p.date + 'T00:00:00') >= today; }); curAtt = (up[0] || plans[plans.length-1]).id; }
   try { var mf = localStorage.getItem('repro_family_id'); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
   render();
