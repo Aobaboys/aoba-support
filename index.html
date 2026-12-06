@@ -1809,28 +1809,31 @@ function showView_(v){
   });
 }
 function tabGo(t){ showView_(t); if (t === 'support') renderSupport_(); window.scrollTo(0, 0); }
+function q_(p){
+  return Promise.race([p, new Promise(function(res){ setTimeout(function(){ res({ data: null, error: new Error('timeout') }); }, 10000); })]);
+}
 var loadTried_ = 0;
 async function load(){
-  var timer = setTimeout(function(){ if (loadTried_ < 1) { loadTried_++; load(); } }, 20000);
+  var timer = setTimeout(function(){ if (loadTried_ < 1) { loadTried_++; load(); } }, 25000);
   var rs = await Promise.allSettled([
-    sb.from('plans').select('*').order('date'),
-    sb.from('plan_groups').select('*').order('sort'),
-    sb.from('families').select('*').order('name'),
-    sb.from('players').select('*').order('grade', { ascending: false }),
-    sb.from('attendance').select('*'),
-    sb.from('family_responses').select('*'),
-    sb.from('cars').select('*'),
-    sb.from('car_confirmations').select('*'),
-    sb.from('assignments').select('*'),
-    sb.from('plan_cars').select('*'),
-    sb.from('places').select('*').order('name'),
-    sb.from('ground_reservations').select('*').order('date'),
-    sb.from('support_periods').select('*').order('start_date'),
-    sb.from('support_ng').select('*'),
-    sb.from('support_answered').select('*'),
-    sb.from('support_assignments').select('*').order('date'),
-    sb.from('support_breaks').select('*'),
-    sb.from('reports').select('*').order('date')
+    q_(sb.from('plans').select('*').order('date')),
+    q_(sb.from('plan_groups').select('*').order('sort')),
+    q_(sb.from('families').select('*').order('name')),
+    q_(sb.from('players').select('*').order('grade', { ascending: false })),
+    q_(sb.from('attendance').select('*')),
+    q_(sb.from('family_responses').select('*')),
+    q_(sb.from('cars').select('*')),
+    q_(sb.from('car_confirmations').select('*')),
+    q_(sb.from('assignments').select('*')),
+    q_(sb.from('plan_cars').select('*')),
+    q_(sb.from('places').select('*').order('name')),
+    q_(sb.from('ground_reservations').select('*').order('date')),
+    q_(sb.from('support_periods').select('*').order('start_date')),
+    q_(sb.from('support_ng').select('*')),
+    q_(sb.from('support_answered').select('*')),
+    q_(sb.from('support_assignments').select('*').order('date')),
+    q_(sb.from('support_breaks').select('*')),
+    q_(sb.from('reports').select('*').order('date'))
   ]);
   clearTimeout(timer); loadTried_ = 0;
   rs = rs.map(function(r){ return r.status === 'fulfilled' ? r.value : { data: null, error: r.reason }; });
