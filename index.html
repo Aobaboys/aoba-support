@@ -754,7 +754,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   </section>
 
   <section id="view-staff" class="view">
-    <div class="card"><p style="margin:0;">再現プロジェクト版では、この画面はまだ作っていません。</p></div>
+    <div id="staffList"><p class="note">読み込み中…</p></div>
   </section>
 </main>
 
@@ -773,8 +773,10 @@ var sb = supabase.createClient('https://nyyzvuazgngtgwafsurf.supabase.co', 'sb_p
 var WEEKDAYS = ['日','月','火','水','木','金','土'];
 var STS = ['参加','欠席','遅刻','早退'];
 var plans = [], groups = {}, families = [], players = {}, att = {}, notes = {};
+var cars = [], offers = {}, confs = {};
 var selFam = {}; // planId -> familyId
 var selSt = {};  // planId -> {playerId: status}
+var selOffer = {}; // planId -> {player:bool, equip:bool}
 
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function dateBlock_(ds){
@@ -826,18 +828,43 @@ function render(){
       }).join('');
     }
     var note = fid && notes[pl.id] && notes[pl.id][fid] ? notes[pl.id][fid] : '';
+    var off = (selOffer[pl.id] !== undefined) ? selOffer[pl.id] : (offers[pl.id] && fid && offers[pl.id][fid]) || { player: false, equip: false };
+    var offerHtml = fid ? '<div style="font-size:13px;font-weight:700;margin:12px 0 6px;">車の申告</div><div class="chips">' +
+      '<label><input type="checkbox"' + (off.player ? ' checked' : '') + ' onchange="pickOffer(\'' + pl.id + '\',\'player\',this.checked)"><span class="chip">選手車を出せます</span></label>' +
+      '<label><input type="checkbox"' + (off.equip ? ' checked' : '') + ' onchange="pickOffer(\'' + pl.id + '\',\'equip\',this.checked)"><span class="chip">道具車できます</span></label></div>' : '';
     return planCard_(pl) +
     '<div class="card">' +
       '<label class="field"><span>世帯</span><select onchange="pickFam(\'' + pl.id + '\', this.value)"><option value="">選択してください</option>' + opts + '</select></label>' +
-      (fid ? rows +
+      (fid ? rows + offerHtml +
       '<label class="field"><span>コメント</span><input type="text" id="c-' + pl.id + '" placeholder="遅れます、など" value="' + esc(note) + '"></label>' +
       '<div class="att-savebar"><button class="primary" type="button" onclick="saveAtt(\'' + pl.id + '\')">保存する</button></div>' : '<p class="note" style="margin:0;">世帯を選ぶと選手が出ます</p>') +
       '<p class="note" id="m-' + pl.id + '" style="margin:8px 0 0;"></p>' +
     '</div>';
   }).join('') || '<p class="note">予定がありません</p>';
 }
+function renderStaff_(){
+  document.getElementById('staffList').innerHTML = plans.map(function(pl){
+    var attending = 0;
+    Object.keys(att[pl.id] || {}).forEach(function(plid){ var st = att[pl.id][plid]; if (st === '参加' || st === '遅刻' || st === '早退') attending++; });
+    var po = [], eo = [];
+    Object.keys(offers[pl.id] || {}).forEach(function(fid){
+      var f = families.filter(function(x){ return x.id === fid; })[0];
+      if (!f) return;
+      if (offers[pl.id][fid].player) po.push(f.name + '家');
+      if (offers[pl.id][fid].equip) eo.push(f.name + '家');
+    });
+    return planCard_(pl) + '<div class="card">' +
+      '<div style="font-weight:800;font-size:15px;margin-bottom:6px;">配車の状況</div>' +
+      '<p class="note" style="margin:2px 0;">参加する選手: ' + attending + '人</p>' +
+      '<p class="note" style="margin:2px 0;">選手車の申告: ' + po.length + '台' + (po.length ? '（' + po.join('、') + '）' : '') + '</p>' +
+      '<p class="note" style="margin:2px 0;">道具車の申告: ' + eo.length + '台' + (eo.length ? '（' + eo.join('、') + '）' : '') + '</p>' +
+      '<p class="note" style="margin:2px 0;">配車の確定: ' + (confs[pl.id] ? '確定済み' : '未確定') + '</p>' +
+      '<p class="note" style="margin:6px 0 0;">※ 割当ての操作は次の段階で作ります</p></div>';
+  }).join('') || '<p class="note">予定がありません</p>';
+}
 function pickFam(pid, fid){ selFam[pid] = fid; try { localStorage.setItem('repro_family_id', fid || ''); } catch(e){} render(); }
 function pickSt(pid, plid, v){ selSt[pid] = selSt[pid] || {}; selSt[pid][plid] = v; }
+function pickOffer(pid, kind, on){ if (selOffer[pid] === undefined) { var cur = (offers[pid] && selFam[pid] && offers[pid][selFam[pid]]) || { player: false, equip: false }; selOffer[pid] = { player: !!cur.player, equip: !!cur.equip }; } selOffer[pid][kind] = on; }
 async function saveAtt(pid){
   var fid = selFam[pid];
   var msg = document.getElementById('m-' + pid);
@@ -854,6 +881,9 @@ async function saveAtt(pid){
   var comment = document.getElementById('c-' + pid).value;
   var r2 = await sb.from('plan_family_notes').upsert({ plan_id: pid, family_id: fid, comment: comment, updated_at: new Date().toISOString() }, { onConflict: 'plan_id,family_id' });
   if (r2.error) { msg.textContent = 'コメントの保存に失敗しました: ' + r2.error.message; return; }
+  var off = selOffer[pid] || (offers[pid] && offers[pid][fid]) || { player: false, equip: false };
+  var r3 = await sb.from('car_offers').upsert({ plan_id: pid, family_id: fid, can_player_car: !!off.player, can_equip_car: !!off.equip, updated_at: new Date().toISOString() }, { onConflict: 'plan_id,family_id' });
+  if (r3.error) { msg.textContent = '車の申告の保存に失敗しました: ' + r3.error.message; return; }
   await load();
   document.getElementById('m-' + pid).textContent = '保存しました';
 }
@@ -871,7 +901,10 @@ async function load(){
     sb.from('families').select('*').order('name'),
     sb.from('players').select('*').order('grade', { ascending: false }),
     sb.from('attendance').select('*'),
-    sb.from('plan_family_notes').select('*')
+    sb.from('plan_family_notes').select('*'),
+    sb.from('cars').select('*'),
+    sb.from('car_offers').select('*'),
+    sb.from('car_confirmations').select('*')
   ]);
   plans = rs[0].data || [];
   groups = {}; (rs[1].data || []).forEach(function(g){ (groups[g.plan_id] = groups[g.plan_id] || []).push(g); });
@@ -879,8 +912,11 @@ async function load(){
   players = {}; (rs[3].data || []).forEach(function(p){ (players[p.family_id] = players[p.family_id] || []).push(p); });
   att = {}; (rs[4].data || []).forEach(function(r){ (att[r.plan_id] = att[r.plan_id] || {})[r.player_id] = r.status; });
   notes = {}; (rs[5].data || []).forEach(function(r){ (notes[r.plan_id] = notes[r.plan_id] || {})[r.family_id] = r.comment || ''; });
+  cars = rs[6].data || [];
+  offers = {}; (rs[7].data || []).forEach(function(r){ (offers[r.plan_id] = offers[r.plan_id] || {})[r.family_id] = { player: r.can_player_car, equip: r.can_equip_car }; });
+  confs = {}; (rs[8].data || []).forEach(function(r){ confs[r.plan_id] = r.confirmed_at; });
   try { var mf = localStorage.getItem('repro_family_id'); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
-  render();
+  render(); renderStaff_();
 }
 load();
 var h = location.hash.replace('#',''); if (['att','support','staff'].indexOf(h) >= 0) tabGo(h);
