@@ -4347,7 +4347,9 @@ function hasRole_(role){ return myRoles.indexOf('admin') >= 0 || myRoles.indexOf
 function gotoLogin_(roleLabel){
   showView_('staff'); renderStaff_();
   var m = document.getElementById('authMsg');
-  if (m) m.textContent = 'この操作には「' + roleLabel + '」の権限でログインが必要です。ログインすると元の操作に戻ります。';
+  if (m) m.textContent = authUser
+    ? 'その操作には「' + roleLabel + '」権限が必要です。（今の権限：' + (myRoles.length ? myRoles.join('・') : 'なし') + '）'
+    : 'この操作には「' + roleLabel + '」の権限でログインが必要です。ログインすると元の操作に戻ります。';
   window.scrollTo(0, 0);
 }
 function requireRole_(role, cb){
@@ -4399,6 +4401,7 @@ function authCardHtml_(){
   if (authUser) {
     return '<div class="card"><h3 style="margin-top:0;">ログイン中</h3>' +
       '<p class="note">' + esc(authUser.email || '') + '（権限：' + (myRoles.length ? myRoles.map(function(x){ return esc(x); }).join('・') : 'なし') + '）</p>' +
+      '<p id="authMsg" style="color:#b03a3a;font-size:14px;margin:8px 0 0;"></p>' +
       '<div class="btn-row"><button type="button" class="sub" onclick="authLogout_()">ログアウト</button></div></div>';
   }
   return '<div class="card"><h3 style="margin-top:0;">係ログイン</h3>' +
