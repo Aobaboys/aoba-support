@@ -930,7 +930,7 @@ function respOf_(pid, fid){
   return { father: r.father_status || '', mother: r.mother_status || '', car: (r.car_ok === true ? '可' : r.car_ok === false ? '不可' : ''), driver: r.driver || '' };
 }
 function render(){
-  document.getElementById('pubList').innerHTML = plans.map(function(pl){ return planCard_(pl, true); }).join('') || '<p class="note">予定がありません</p>';
+  document.getElementById('pubList').innerHTML = (plans.map(function(pl){ return planCard_(pl, true); }).join('') || '<p class="note">予定がありません</p>') + histBtn_('過去の予定も読み込む（2ヶ月より前）');
   renderPubContacts_();
   renderDetail_();
   renderAtt_();
@@ -1597,6 +1597,7 @@ function renderGround_(){
     '<div style="flex:1;text-align:center;font-weight:800;font-size:16px;">' + y + '年' + m + '月</div>' +
     '<button class="sub" type="button" onclick="gMove_(1)">›</button></div>' +
     '<div class="gcal" style="margin-top:8px;">' + cells + '</div></div>' +
+    histBtn_('過去の予約も読み込む（2ヶ月より前）') +
     '<div class="card"><h3 style="margin:0 0 6px;">' + esc(gSelDate) + ' の予約</h3>' + (dayList || '<p class="note">予約はありません</p>') + '</div>' +
     '<div class="card"><h3 style="margin:0 0 6px;">' + (gEditId ? '予約を編集' : '予約を追加') + '</h3>' +
     '<label class="field"><span>施設</span><select id="gf-place" onchange="document.getElementById(\'gf-place-other\').style.display = this.value===\'__other\' ? \'block\' : \'none\'">' + opts + '</select></label>' +
@@ -2291,7 +2292,7 @@ function renderReportList_(box){
     }).join('') + '</div>' +
     '<label class="field"><span>報告者で絞り込む</span><select onchange="repReporter=this.value; renderSupport_();"><option value="">全員</option>' +
     reporters.map(function(n){ return '<option' + (repReporter===n?' selected':'') + '>' + esc(n) + '</option>'; }).join('') + '</select></label>' +
-    (rows || '<p class="note">報告はまだありません</p>') + '</div>' + detail;
+    (rows || '<p class="note">報告はまだありません</p>') + histBtn_('過去の報告も読み込む（2ヶ月より前）') + '</div>' + detail;
 }
 function repText_(r){
   var d = new Date(r.date + 'T00:00:00');
@@ -4211,81 +4212,166 @@ async function qAll_(table, ord1, ord2){
   return { data: all, error: null };
 }
 var loadTried_ = 0;
+var historyLoaded = false;
+var loadFloor = '';
+function loadFloor_(){
+  var d = new Date(); d.setHours(0,0,0,0); d.setMonth(d.getMonth() - 2);
+  return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+}
+async function qAllF_(table, ord1, ord2, col, vals){
+  if (!vals || !vals.length) return { data: [], error: null };
+  var all = []; var from = 0; var size = 1000;
+  while (true) {
+    var q = sb.from(table).select('*').in(col, vals).order(ord1).order(ord2).range(from, from + size - 1);
+    var r = await q_(q);
+    if (r.error || !r.data) return { data: null, error: r.error || new Error('no data') };
+    all = all.concat(r.data);
+    if (r.data.length < size) break;
+    from += size;
+  }
+  return { data: all, error: null };
+}
+function unwrap_(rs){ return rs.map(function(r){ return r.status === 'fulfilled' ? r.value : { data: null, error: r.reason }; }); }
+function mergeArr_(arr, rows, keyFn){
+  var seen = {};
+  arr.forEach(function(r){ seen[keyFn(r)] = 1; });
+  (rows || []).forEach(function(r){ if (!seen[keyFn(r)]) { arr.push(r); seen[keyFn(r)] = 1; } });
+  return arr;
+}
+async function fetchPlanData_(ids){
+  if (!ids.length) return {};
+  var rs = unwrap_(await Promise.allSettled([
+    q_(sb.from('plan_groups').select('*').in('plan_id', ids).order('sort')),
+    qAllF_('attendance', 'plan_id', 'player_id', 'plan_id', ids),
+    qAllF_('family_responses', 'plan_id', 'family_id', 'plan_id', ids),
+    q_(sb.from('car_confirmations').select('*').in('plan_id', ids)),
+    qAllF_('assignments', 'plan_id', 'player_id', 'plan_id', ids),
+    q_(sb.from('plan_cars').select('*').in('plan_id', ids)),
+    q_(sb.from('plan_staff').select('*').in('plan_id', ids)),
+    q_(sb.from('eq_lists').select('*').in('plan_id', ids)),
+    q_(sb.from('equipment_requests').select('*').in('plan_id', ids).order('created_at'))
+  ]));
+  var d = { groups: rs[0].data || [], att: rs[1].data || [], resp: rs[2].data || [], confs: rs[3].data || [], assigns: rs[4].data || [], planCars: rs[5].data || [], planStaff: rs[6].data || [], eqLists: rs[7].data || [], eqReqs: rs[8].data || [] };
+  var lids = d.eqLists.map(function(l){ return l.id; });
+  if (lids.length) {
+    var rs2 = unwrap_(await Promise.allSettled([
+      q_(sb.from('eq_list_items').select('*').in('list_id', lids)),
+      q_(sb.from('eq_list_checks').select('*').in('list_id', lids)),
+      q_(sb.from('eq_stage_done').select('*').in('list_id', lids)),
+      q_(sb.from('eq_comments').select('*').in('list_id', lids).order('at'))
+    ]));
+    d.eqListItems = rs2[0].data || []; d.eqLChecks = rs2[1].data || []; d.eqDone = rs2[2].data || []; d.eqCmts = rs2[3].data || [];
+  }
+  return d;
+}
+function applyData_(d){
+  if (d.plans) { plans = mergeArr_(plans, d.plans, function(r){ return r.id; }); plans.sort(function(a, b){ return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); }); }
+  if (d.groups) d.groups.forEach(function(g){ var a = (groups[g.plan_id] = groups[g.plan_id] || []); if (!a.some(function(x){ return x.id === g.id; })) a.push(g); });
+  if (d.att) d.att.forEach(function(r){ (att[r.plan_id] = att[r.plan_id] || {})[r.player_id] = r.status; });
+  if (d.resp) d.resp.forEach(function(r){ (resp[r.plan_id] = resp[r.plan_id] || {})[r.family_id] = r; });
+  if (d.confs) d.confs.forEach(function(r){ confs[r.plan_id] = r.confirmed_at; });
+  if (d.assigns) d.assigns.forEach(function(r){ var a = (assigns[r.plan_id] = assigns[r.plan_id] || []); if (!a.some(function(x){ return x.player_id === r.player_id; })) a.push(r); });
+  if (d.planCars) d.planCars.forEach(function(r){
+    (planCars[r.plan_id] = planCars[r.plan_id] || {})[r.car_id] = r.role;
+    var a = (planCarRows[r.plan_id] = planCarRows[r.plan_id] || []);
+    var ix = -1; a.forEach(function(x, i){ if (x.car_id === r.car_id) ix = i; });
+    if (ix >= 0) a[ix] = r; else a.push(r);
+  });
+  if (d.planStaff) d.planStaff.forEach(function(r){ (planStaff[r.plan_id] = planStaff[r.plan_id] || {})[r.group_num] = r; });
+  if (d.eqLists) eqLists = mergeArr_(eqLists, d.eqLists, function(r){ return r.id; });
+  if (d.eqReqs) eqReqs = mergeArr_(eqReqs, d.eqReqs, function(r){ return r.id; });
+  if (d.eqListItems) d.eqListItems.forEach(function(r){ (eqListItems[r.list_id] = eqListItems[r.list_id] || []).push(r); });
+  if (d.eqLChecks) d.eqLChecks.forEach(function(r){ var a = (eqLChecks[r.list_id] = eqLChecks[r.list_id] || {}); (a[r.stage] = a[r.stage] || {})[r.item_id] = { by: r.by_name, at: r.at }; });
+  if (d.eqDone) d.eqDone.forEach(function(r){ (eqDoneMap[r.list_id] = eqDoneMap[r.list_id] || {})[r.stage] = { by: r.by_name, at: r.at }; });
+  if (d.eqCmts) d.eqCmts.forEach(function(r){ var a = (eqCmts[r.list_id] = eqCmts[r.list_id] || {}); (a[r.stage] = a[r.stage] || []).push(r); });
+  if (d.grounds) { grounds = mergeArr_(grounds, d.grounds, function(r){ return r.id; }); grounds.sort(function(a, b){ return a.date < b.date ? -1 : 1; }); }
+  if (d.reports) { reports = mergeArr_(reports, d.reports, function(r){ return r.id; }); reports.sort(function(a, b){ return a.date < b.date ? -1 : 1; }); }
+  if (d.supAssign) supAssign = mergeArr_(supAssign, d.supAssign, function(r){ return r.date + '|' + r.family_id; });
+  if (d.staffAvail) d.staffAvail.forEach(function(r){ (staffAvail[r.staff_id] = staffAvail[r.staff_id] || {})[r.date] = r; });
+  if (d.supNg) d.supNg.forEach(function(r){ var a = ((supNg[r.period_id] = supNg[r.period_id] || {})[r.family_id] = (supNg[r.period_id] || {})[r.family_id] || []); if (a.indexOf(r.date) < 0) a.push(r.date); });
+  if (d.supAns) d.supAns.forEach(function(r){ (supAns[r.period_id] = supAns[r.period_id] || {})[r.family_id] = 1; });
+}
 async function load(){
   var timer = setTimeout(function(){ if (loadTried_ < 1) { loadTried_++; load(); } }, 25000);
-  var rs = await Promise.allSettled([
-    q_(sb.from('plans').select('*').order('date')),
-    q_(sb.from('plan_groups').select('*').order('sort')),
+  loadFloor = loadFloor_();
+  var rs = unwrap_(await Promise.allSettled([
+    q_(sb.from('plans').select('*').gte('date', loadFloor).order('date')),
     q_(sb.from('families').select('*').order('name')),
     q_(sb.from('players').select('*').order('grade', { ascending: false })),
-    qAll_('attendance', 'plan_id', 'player_id'),
-    qAll_('family_responses', 'plan_id', 'family_id'),
     q_(sb.from('cars').select('*')),
-    q_(sb.from('car_confirmations').select('*')),
-    qAll_('assignments', 'plan_id', 'player_id'),
-    q_(sb.from('plan_cars').select('*')),
     q_(sb.from('places').select('*').order('name')),
-    q_(sb.from('ground_reservations').select('*').order('date')),
+    q_(sb.from('ground_reservations').select('*').gte('date', loadFloor).order('date')),
     q_(sb.from('support_periods').select('*').order('start_date')),
-    q_(sb.from('support_ng').select('*')),
-    q_(sb.from('support_answered').select('*')),
-    q_(sb.from('support_assignments').select('*').order('date')),
     q_(sb.from('support_breaks').select('*')),
-    q_(sb.from('reports').select('*').order('date')),
+    q_(sb.from('reports').select('*').gte('date', loadFloor).order('date')),
     q_(sb.from('staff').select('*').order('name')),
-    q_(sb.from('staff_availability').select('*')),
-    q_(sb.from('feedback').select('*').order('created_at', { ascending: false })),
+    q_(sb.from('staff_availability').select('*').gte('date', loadFloor)),
+    q_(sb.from('feedback').select('*').order('created_at', { ascending: false }).limit(100)),
     q_(sb.from('equipment_items').select('*').order('sort')),
-    q_(sb.from('eq_lists').select('*')),
-    q_(sb.from('equipment_requests').select('*').order('created_at')),
     q_(sb.from('absence_contacts').select('*').order('sort')),
-    q_(sb.from('plan_staff').select('*')),
-    q_(sb.from('eq_list_items').select('*')),
-    q_(sb.from('eq_list_checks').select('*')),
-    q_(sb.from('eq_stage_done').select('*')),
-    q_(sb.from('eq_comments').select('*').order('at')),
     q_(sb.from('eq_templates').select('*')),
-    q_(sb.from('riders').select('*').order('sort'))
-  ]);
-  clearTimeout(timer); loadTried_ = 0;
-  rs = rs.map(function(r){ return r.status === 'fulfilled' ? r.value : { data: null, error: r.reason }; });
+    q_(sb.from('riders').select('*').order('sort')),
+    q_(sb.from('support_assignments').select('*').gte('date', loadFloor).order('date'))
+  ]));
   plans = rs[0].data || [];
-  groups = {}; (rs[1].data || []).forEach(function(g){ (groups[g.plan_id] = groups[g.plan_id] || []).push(g); });
-  families = rs[2].data || [];
-  players = {}; (rs[3].data || []).forEach(function(p){ (players[p.family_id] = players[p.family_id] || []).push(p); });
-  att = {}; (rs[4].data || []).forEach(function(r){ (att[r.plan_id] = att[r.plan_id] || {})[r.player_id] = r.status; });
-  resp = {}; (rs[5].data || []).forEach(function(r){ (resp[r.plan_id] = resp[r.plan_id] || {})[r.family_id] = r; });
-  cars = rs[6].data || [];
-  confs = {}; (rs[7].data || []).forEach(function(r){ confs[r.plan_id] = r.confirmed_at; });
-  assigns = {}; (rs[8].data || []).forEach(function(r){ (assigns[r.plan_id] = assigns[r.plan_id] || []).push(r); });
-  planCars = {}; (rs[9].data || []).forEach(function(r){ (planCars[r.plan_id] = planCars[r.plan_id] || {})[r.car_id] = r.role; });
-  planCarRows = {}; (rs[9].data || []).forEach(function(r){ (planCarRows[r.plan_id] = planCarRows[r.plan_id] || []).push(r); });
-  places = rs[10].data || [];
-  grounds = rs[11].data || [];
-  supPeriods = rs[12].data || [];
+  families = rs[1].data || [];
+  players = {}; (rs[2].data || []).forEach(function(p){ (players[p.family_id] = players[p.family_id] || []).push(p); });
+  cars = rs[3].data || [];
+  places = rs[4].data || [];
+  supPeriods = rs[6].data || [];
   if (!supPeriodId && supPeriods.length) supPeriodId = supPeriods[0].id;
-  supNg = {}; (rs[13].data || []).forEach(function(r){ ((supNg[r.period_id] = supNg[r.period_id] || {})[r.family_id] = (supNg[r.period_id][r.family_id] || [])).push(r.date); });
-  supAns = {}; (rs[14].data || []).forEach(function(r){ (supAns[r.period_id] = supAns[r.period_id] || {})[r.family_id] = 1; });
-  supAssign = rs[15].data || [];
-  supBreaks = rs[16].data || [];
-  reports = rs[17].data || [];
-  staffList = rs[18].data || [];
-  staffAvail = {}; (rs[19].data || []).forEach(function(r){ (staffAvail[r.staff_id] = staffAvail[r.staff_id] || {})[r.date] = r; });
-  feedback = rs[20].data || [];
-  eqItems = rs[21].data || [];
-  eqLists = rs[22].data || [];
-  eqReqs = rs[23].data || [];
-  absenceContacts = rs[24].data || [];
-  planStaff = {}; (rs[25].data || []).forEach(function(r){ (planStaff[r.plan_id] = planStaff[r.plan_id] || {})[r.group_num] = r; });
-  eqListItems = {}; (rs[26].data || []).forEach(function(r){ (eqListItems[r.list_id] = eqListItems[r.list_id] || []).push(r); });
-  eqLChecks = {}; (rs[27].data || []).forEach(function(r){ var a = (eqLChecks[r.list_id] = eqLChecks[r.list_id] || {}); (a[r.stage] = a[r.stage] || {})[r.item_id] = { by: r.by_name, at: r.at }; });
-  eqDoneMap = {}; (rs[28].data || []).forEach(function(r){ (eqDoneMap[r.list_id] = eqDoneMap[r.list_id] || {})[r.stage] = { by: r.by_name, at: r.at }; });
-  eqCmts = {}; (rs[29].data || []).forEach(function(r){ var a = (eqCmts[r.list_id] = eqCmts[r.list_id] || {}); (a[r.stage] = a[r.stage] || []).push(r); });
-  eqTpls = {}; (rs[30].data || []).forEach(function(r){ (eqTpls[r.name] = eqTpls[r.name] || {})[r.item_id] = r.qty; });
-  ridersM = rs[31].data || [];
+  supBreaks = rs[7].data || [];
+  staffList = rs[9].data || [];
+  feedback = rs[11].data || [];
+  eqItems = rs[12].data || [];
+  absenceContacts = rs[13].data || [];
+  eqTpls = {}; (rs[14].data || []).forEach(function(r){ (eqTpls[r.name] = eqTpls[r.name] || {})[r.item_id] = r.qty; });
+  ridersM = rs[15].data || [];
+  applyData_({ grounds: rs[5].data || [], reports: rs[8].data || [], staffAvail: rs[10].data || [], supAssign: rs[16].data || [] });
+  var recentPeriodIds = supPeriods.filter(function(p){ return p.end_date >= loadFloor; }).map(function(p){ return p.id; });
+  if (recentPeriodIds.length) {
+    var rsS = unwrap_(await Promise.allSettled([
+      q_(sb.from('support_ng').select('*').in('period_id', recentPeriodIds)),
+      q_(sb.from('support_answered').select('*').in('period_id', recentPeriodIds))
+    ]));
+    applyData_({ supNg: rsS[0].data || [], supAns: rsS[1].data || [] });
+  }
+  var pd = await fetchPlanData_(plans.map(function(p){ return p.id; }));
+  applyData_(pd);
+  clearTimeout(timer); loadTried_ = 0;
   if (!curAtt && plans.length) { var today = new Date(); today.setHours(0,0,0,0); var up = plans.filter(function(p){ return new Date(p.date + 'T00:00:00') >= today; }); curAtt = (up[0] || plans[plans.length-1]).id; }
   try { var mf = localStorage.getItem('repro_family_id'); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
   render();
+}
+async function loadHistory_(){
+  if (historyLoaded) return;
+  var btns = document.querySelectorAll('.hist-btn');
+  btns.forEach(function(b){ b.disabled = true; b.textContent = '読み込み中…'; });
+  var rs = unwrap_(await Promise.allSettled([
+    q_(sb.from('plans').select('*').lt('date', loadFloor).order('date')),
+    q_(sb.from('ground_reservations').select('*').lt('date', loadFloor).order('date')),
+    q_(sb.from('reports').select('*').lt('date', loadFloor).order('date')),
+    q_(sb.from('staff_availability').select('*').lt('date', loadFloor)),
+    q_(sb.from('support_assignments').select('*').lt('date', loadFloor).order('date'))
+  ]));
+  var oldPlans = rs[0].data || [];
+  applyData_({ plans: oldPlans, grounds: rs[1].data || [], reports: rs[2].data || [], staffAvail: rs[3].data || [], supAssign: rs[4].data || [] });
+  var oldPeriodIds = supPeriods.filter(function(p){ return p.end_date < loadFloor; }).map(function(p){ return p.id; });
+  if (oldPeriodIds.length) {
+    var rsS = unwrap_(await Promise.allSettled([
+      q_(sb.from('support_ng').select('*').in('period_id', oldPeriodIds)),
+      q_(sb.from('support_answered').select('*').in('period_id', oldPeriodIds))
+    ]));
+    applyData_({ supNg: rsS[0].data || [], supAns: rsS[1].data || [] });
+  }
+  var pd = await fetchPlanData_(oldPlans.map(function(p){ return p.id; }));
+  applyData_(pd);
+  historyLoaded = true;
+  try { var mf = localStorage.getItem('repro_family_id'); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
+  render(); renderSupport_(); renderGround_();
+}
+function histBtn_(label){
+  return historyLoaded ? '' : '<div style="margin-top:10px;"><button type="button" class="sub hist-btn" onclick="loadHistory_()">' + label + '</button></div>';
 }
 load();
 var h = location.hash.replace('#',''); if (['att','support','staff'].indexOf(h) >= 0) tabGo(h);
