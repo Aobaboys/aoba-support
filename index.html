@@ -1769,7 +1769,9 @@ function poolFor_(ds){
 function openSupAssign(){ renderSupAssign_(); showView_('supassign'); window.scrollTo(0,0); }
 function saCurrent_(ds){
   if (saSel[ds] !== undefined) return saSel[ds];
-  return supAssign.filter(function(a){ return a.date === ds; }).map(function(a){ return a.family_id; });
+  var order = {}; families.forEach(function(f, i){ order[f.id] = i; });
+  return supAssign.filter(function(a){ return a.date === ds; }).map(function(a){ return a.family_id; })
+    .sort(function(a, b){ return (order[a] || 0) - (order[b] || 0); });
 }
 function supPeriodLabel_(p){
   var m = String(p.start_date || '').match(/(\d{4})-(\d{1,2})/);
