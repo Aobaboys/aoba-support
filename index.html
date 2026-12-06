@@ -1583,6 +1583,7 @@ function openPlanEdit(pid){
     var cats = (g.cats || []).slice();
     var ev = '';
     cats = cats.filter(function(c){ if (EVENTS.indexOf(c) >= 0) { ev = c; return false; } return true; });
+    if (ev && cats.indexOf('球団イベント') < 0) cats.push('球団イベント');
     return { num: (g.num || '').replace(/[①②③④⑤]/, function(m){ return String('①②③④⑤'.indexOf(m) + 1); }) || '1',
       places: (g.places && g.places.length ? g.places.slice() : ['']), cats: cats, event: ev,
       members: g.members_note || '', meet: g.meet_place || '', time: tm ? tm[1] + ':' + tm[2] : (g.start_time || ''), kind: tm ? tm[3] : '出発',
@@ -1638,7 +1639,7 @@ function peGroupHtml_(g, gi){
   }).join('');
   var chips = CATS.map(function(c){
     var on = g.cats.indexOf(c) >= 0;
-    return '<button type="button" class="chipbtn' + (on ? ' on' : '') + '" onclick="peToggleCat_(' + gi + ',\'' + c + '\')">' + c + '</button>';
+    return '<button type="button" class="sub" style="border-radius:999px;padding:6px 13px;' + (on ? 'background:#1f5fa8;color:#fff;border-color:#1f5fa8;' : '') + '" onclick="peToggleCat_(' + gi + ',\'' + c + '\')">' + c + '</button>';
   }).join('');
   return '<div class="group-block">' +
     '<label class="field"><span>グループ番号</span><select class="pe-num">' +
@@ -1769,8 +1770,8 @@ async function savePlan_(){
   }
   await sb.from('plan_groups').delete().eq('plan_id', pid);
   var grows = peGroups.map(function(g, i){
-    var cats = g.cats.slice();
-    if (g.event && cats.indexOf('球団イベント') >= 0) cats.push(g.event);
+    var cats = CATS.filter(function(c){ return c !== '球団イベント' && g.cats.indexOf(c) >= 0; });
+    if (g.cats.indexOf('球団イベント') >= 0) cats.push(g.event || '球団イベント');
     var tm = String(g.time || '').match(/(\d{1,2})[:：](\d{1,2})/);
     var start = tm ? Number(tm[1]) + '時' + ('0' + Number(tm[2])).slice(-2) + '分' + g.kind : (g.time || '');
     return { plan_id: pid, num: '①②③④⑤'[Number(g.num || 1) - 1] || '', places: g.places.map(function(x){ return x.trim(); }).filter(Boolean),
