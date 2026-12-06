@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>活動サポートツール（Supabaseトライアル）</title>
+<title>活動サポートツール（再現プロジェクト）</title>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif; background: #edf1f7; color: #222; }
@@ -719,6 +719,12 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 <style>
   .view { display: none; } .view.active { display: block; }
   .trial-note { background:#fff7e8; border:1px solid #f0d9a8; color:#7a5a12; border-radius:10px; padding:8px 12px; font-size:12.5px; margin-bottom:12px; }
+  .pl-row { display:flex; align-items:center; gap:8px; padding:9px 0; border-bottom:1px solid #e3ebf3; }
+  .pl-row:last-child { border-bottom:none; }
+  .pl-name { flex:1; font-weight:700; font-size:14.5px; }
+  .pl-name .gr { font-size:11.5px; color:#5a6e82; font-weight:600; margin-left:4px; }
+  .pl-chips { display:flex; gap:5px; }
+  .pl-chips .chip { min-width:52px; height:38px; font-size:13px; padding:0 6px; }
 </style>
 </head>
 <body>
@@ -733,7 +739,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   </div>
 </header>
 <main>
-  <div class="trial-note">Supabase トライアル版 ― 本番と同じ画面部品で作った試作です。データはダミーです。</div>
+  <div class="trial-note">再現プロジェクト版（Supabase）― Stage A: 予定・出欠。データはダミーです。</div>
 
   <section id="view-pub" class="view active">
     <div id="pubList"><p class="note">読み込み中…</p></div>
@@ -744,11 +750,11 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   </section>
 
   <section id="view-support" class="view">
-    <div class="card"><p style="margin:0;">トライアル版では、この画面はまだ作っていません。</p></div>
+    <div class="card"><p style="margin:0;">再現プロジェクト版では、この画面はまだ作っていません。</p></div>
   </section>
 
   <section id="view-staff" class="view">
-    <div class="card"><p style="margin:0;">トライアル版では、この画面はまだ作っていません。</p></div>
+    <div class="card"><p style="margin:0;">再現プロジェクト版では、この画面はまだ作っていません。</p></div>
   </section>
 </main>
 
@@ -765,8 +771,10 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 <script>
 var sb = supabase.createClient('https://nyyzvuazgngtgwafsurf.supabase.co', 'sb_publishable_U2-U4JZS_GdWqieDjgC72g_QKKMiNiI');
 var WEEKDAYS = ['日','月','火','水','木','金','土'];
-var plans = [], families = [], answers = {};
-var sel = {}; // planId -> {familyId, answer}
+var STS = ['参加','欠席','遅刻','早退'];
+var plans = [], groups = {}, families = [], players = {}, att = {}, notes = {};
+var selFam = {}; // planId -> familyId
+var selSt = {};  // planId -> {playerId: status}
 
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function dateBlock_(ds){
@@ -780,44 +788,72 @@ function statusBadge_(st){
   if (st === '中止') return '<span class="pub-badge chushi">中止</span>';
   return '';
 }
-function planCard_(pl, withCount){
-  var done = Object.keys(answers[pl.id] || {}).length;
+function catHtml_(cats){
+  return (cats || []).map(function(t){
+    var cls = 'grp-cat';
+    if (t === '公式戦') cls += ' game'; else if (t === '練習試合') cls += ' practice-game'; else if (t === '球団イベント') cls += ' event';
+    return '<span class="' + cls + '">' + esc(t) + '</span>';
+  }).join('');
+}
+function answeredFams_(pid){
+  var set = {};
+  Object.keys(att[pid] || {}).forEach(function(plid){ var p = playerById_(plid); if (p) set[p.family_id] = 1; });
+  return Object.keys(set).length;
+}
+function playerById_(id){ for (var fid in players) { var arr = players[fid]; for (var i=0;i<arr.length;i++) if (arr[i].id === id) return arr[i]; } return null; }
+function planCard_(pl){
+  var gl = (groups[pl.id] || []).map(function(g){
+    return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
+      '<div class="att-pcard-s">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') + (g.meet_place ? ' ｜ 集合: ' + esc(g.meet_place) : '') + '</div>';
+  }).join('');
   return '<div class="att-pcard">' + dateBlock_(pl.date) +
-    '<div class="att-pcard-main"><div style="margin-bottom:2px;">' + statusBadge_(pl.status) + '</div>' +
-    '<div class="att-pcard-g">' + esc(pl.title) + (pl.place ? ' ｜ ' + esc(pl.place) : '') + '</div>' +
-    (withCount ? '<div class="att-pcard-s">世帯の回答 ' + done + ' / ' + families.length + '</div>' : '') +
-    '</div></div>';
+    '<div class="att-pcard-main"><div style="margin-bottom:2px;">' + statusBadge_(pl.status) + '</div>' + gl +
+    '<div class="att-pcard-s">世帯の回答 ' + answeredFams_(pl.id) + ' / ' + families.length + '</div></div></div>';
 }
 function render(){
-  document.getElementById('pubList').innerHTML = plans.map(function(pl){ return planCard_(pl, true); }).join('') || '<p class="note">予定がありません</p>';
+  document.getElementById('pubList').innerHTML = plans.map(planCard_).join('') || '<p class="note">予定がありません</p>';
   document.getElementById('attList').innerHTML = plans.map(function(pl){
-    var s = sel[pl.id] || {};
-    var cur = s.familyId && answers[pl.id] ? answers[pl.id][s.familyId] : null;
-    var curAns = s.answer || (cur ? cur.answer : '');
-    var opts = families.map(function(f){ return '<option value="' + f.id + '"' + (s.familyId===f.id?' selected':'') + '>' + esc(f.name) + '家</option>'; }).join('');
-    var chips = ['参加','不参加','未定'].map(function(v){
-      return '<label><input type="radio" name="ans-' + pl.id + '" value="' + v + '"' + (curAns===v?' checked':'') + ' onchange="pickAns(\'' + pl.id + '\',\'' + v + '\')"><span class="chip">' + v + '</span></label>';
-    }).join('');
-    return planCard_(pl, true) +
+    var fid = selFam[pl.id] || '';
+    var opts = families.map(function(f){ return '<option value="' + f.id + '"' + (fid===f.id?' selected':'') + '>' + esc(f.name) + '家</option>'; }).join('');
+    var rows = '';
+    if (fid) {
+      rows = (players[fid] || []).map(function(p){
+        var cur = (selSt[pl.id] && selSt[pl.id][p.id]) || (att[pl.id] && att[pl.id][p.id]) || '';
+        var chips = STS.map(function(v){
+          return '<label><input type="radio" name="st-' + pl.id + '-' + p.id + '" value="' + v + '"' + (cur===v?' checked':'') + ' onchange="pickSt(\'' + pl.id + '\',\'' + p.id + '\',\'' + v + '\')"><span class="chip">' + v + '</span></label>';
+        }).join('');
+        return '<div class="pl-row"><div class="pl-name">' + esc(p.name) + '<span class="gr">' + (p.grade ? p.grade + '年' : '') + '</span></div><div class="chips pl-chips" style="margin:0;">' + chips + '</div></div>';
+      }).join('');
+    }
+    var note = fid && notes[pl.id] && notes[pl.id][fid] ? notes[pl.id][fid] : '';
+    return planCard_(pl) +
     '<div class="card">' +
       '<label class="field"><span>世帯</span><select onchange="pickFam(\'' + pl.id + '\', this.value)"><option value="">選択してください</option>' + opts + '</select></label>' +
-      '<div class="chips">' + chips + '</div>' +
-      '<label class="field"><span>コメント</span><input type="text" id="c-' + pl.id + '" placeholder="遅れます、など" value="' + esc(cur ? (cur.comment||'') : '') + '"></label>' +
-      '<div class="att-savebar"><button class="primary" type="button" onclick="saveAtt(\'' + pl.id + '\')">保存する</button></div>' +
+      (fid ? rows +
+      '<label class="field"><span>コメント</span><input type="text" id="c-' + pl.id + '" placeholder="遅れます、など" value="' + esc(note) + '"></label>' +
+      '<div class="att-savebar"><button class="primary" type="button" onclick="saveAtt(\'' + pl.id + '\')">保存する</button></div>' : '<p class="note" style="margin:0;">世帯を選ぶと選手が出ます</p>') +
       '<p class="note" id="m-' + pl.id + '" style="margin:8px 0 0;"></p>' +
     '</div>';
   }).join('') || '<p class="note">予定がありません</p>';
 }
-function pickFam(pid, fid){ sel[pid] = sel[pid] || {}; sel[pid].familyId = fid; var cur = answers[pid] && answers[pid][fid]; sel[pid].answer = cur ? cur.answer : ''; render(); }
-function pickAns(pid, v){ sel[pid] = sel[pid] || {}; sel[pid].answer = v; }
+function pickFam(pid, fid){ selFam[pid] = fid; render(); }
+function pickSt(pid, plid, v){ selSt[pid] = selSt[pid] || {}; selSt[pid][plid] = v; }
 async function saveAtt(pid){
-  var s = sel[pid] || {};
+  var fid = selFam[pid];
   var msg = document.getElementById('m-' + pid);
-  if (!s.familyId) { msg.textContent = '世帯を選んでください'; return; }
-  if (!s.answer) { msg.textContent = '参加・不参加・未定を選んでください'; return; }
+  if (!fid) { msg.textContent = '世帯を選んでください'; return; }
+  var mine = players[fid] || [];
+  var rows = [];
+  for (var i=0;i<mine.length;i++) {
+    var st = (selSt[pid] && selSt[pid][mine[i].id]) || (att[pid] && att[pid][mine[i].id]) || '';
+    if (!st) { msg.textContent = '全員の出欠を選んでください'; return; }
+    rows.push({ plan_id: pid, player_id: mine[i].id, status: st, updated_at: new Date().toISOString() });
+  }
+  var r1 = await sb.from('attendance').upsert(rows, { onConflict: 'plan_id,player_id' });
+  if (r1.error) { msg.textContent = '保存できませんでした: ' + r1.error.message; return; }
   var comment = document.getElementById('c-' + pid).value;
-  var r = await sb.from('attendance').upsert({ plan_id: pid, family_id: s.familyId, answer: s.answer, comment: comment, updated_at: new Date().toISOString() }, { onConflict: 'plan_id,family_id' });
-  if (r.error) { msg.textContent = '保存できませんでした: ' + r.error.message; return; }
+  var r2 = await sb.from('plan_family_notes').upsert({ plan_id: pid, family_id: fid, comment: comment, updated_at: new Date().toISOString() }, { onConflict: 'plan_id,family_id' });
+  if (r2.error) { msg.textContent = 'コメントの保存に失敗しました: ' + r2.error.message; return; }
   await load();
   document.getElementById('m-' + pid).textContent = '保存しました';
 }
@@ -829,9 +865,20 @@ function tabGo(t){
   window.scrollTo(0, 0);
 }
 async function load(){
-  var rs = await Promise.all([ sb.from('plans').select('*').order('date'), sb.from('families').select('*').order('name'), sb.from('attendance').select('*') ]);
-  plans = rs[0].data || []; families = rs[1].data || []; answers = {};
-  (rs[2].data || []).forEach(function(r){ (answers[r.plan_id] = answers[r.plan_id] || {})[r.family_id] = r; });
+  var rs = await Promise.all([
+    sb.from('plans').select('*').order('date'),
+    sb.from('plan_groups').select('*').order('sort'),
+    sb.from('families').select('*').order('name'),
+    sb.from('players').select('*').order('grade', { ascending: false }),
+    sb.from('attendance').select('*'),
+    sb.from('plan_family_notes').select('*')
+  ]);
+  plans = rs[0].data || [];
+  groups = {}; (rs[1].data || []).forEach(function(g){ (groups[g.plan_id] = groups[g.plan_id] || []).push(g); });
+  families = rs[2].data || [];
+  players = {}; (rs[3].data || []).forEach(function(p){ (players[p.family_id] = players[p.family_id] || []).push(p); });
+  att = {}; (rs[4].data || []).forEach(function(r){ (att[r.plan_id] = att[r.plan_id] || {})[r.player_id] = r.status; });
+  notes = {}; (rs[5].data || []).forEach(function(r){ (notes[r.plan_id] = notes[r.plan_id] || {})[r.family_id] = r.comment || ''; });
   render();
 }
 load();
