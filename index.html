@@ -1,0 +1,2716 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>活動サポートツール（再現プロジェクト）</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif; background: #edf1f7; color: #222; }
+  header { background: linear-gradient(135deg, #12294d, #1f5fa8); color: #fff; padding: 14px 16px; border-bottom: 4px solid #f07d1a; }
+  header h1 { margin: 0; font-size: 20px; letter-spacing: .02em; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 0; max-width: 760px; margin: 0 auto; }
+  nav button { flex: 1 1 30%; height: 48px; padding: 0 4px; font-size: 14px; white-space: nowrap; border: 1px solid #1f5fa8; background: #fff; color: #1f5fa8; border-radius: 8px; }
+  nav button.active { background: #f07d1a; border-color: #f07d1a; color: #fff; font-weight: bold; }
+  nav button.staff { border-color: #a7b0bd; color: #5a6472; background: #f4f5f7; position: relative; }
+  nav button.staff::after { content: '係'; position: absolute; top: 3px; right: 3px; background: #5a6472; color: #fff; font-size: 9px; line-height: 1; padding: 2px 4px; border-radius: 6px; }
+  nav button.staff.active { background: #f07d1a; border-color: #f07d1a; color: #fff; font-weight: bold; }
+  .nav-note { flex: 1 1 100%; font-size: 11px; color: #666; }
+  .pub-sched { background: #f4f6fa; border-radius: 8px; padding: 8px 10px; font-size: 13px; line-height: 1.65; white-space: pre-wrap; margin-top: 10px; }
+  .pub-car { border: 2px solid #f07d1a; border-radius: 10px; padding: 10px 12px; margin-top: 12px; }
+  .pub-car-hd { font-weight: bold; margin-bottom: 4px; }
+  .pub-car-line { font-size: 13px; line-height: 1.6; }
+  .pub-car-msg { font-size: 13px; line-height: 1.6; margin-top: 6px; }
+  .pub-car-dl { color: #d96a08; font-size: 15px; }
+  .pub-car-btn { background: #f07d1a; color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-size: 13px; font-weight: bold; margin-top: 8px; cursor: pointer; }
+  .pub-sup-in { margin: 2px 0 6px; }
+  .pub-sup-in:empty { display: none; margin: 0; }
+  .pub-sup-cap { color: #666; font-size: 12px; margin-right: 6px; }
+  .pub-sup-rest { margin-top: 10px; }
+  .pcal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin: 6px 0 4px; }
+  .pcal-hd { text-align: center; font-size: 11px; color: #666; }
+  .pcal-hd.sun { color: #b03a3a; }
+  .pcal-hd.sat { color: #1f5fa8; }
+  .pcal-cell { text-align: center; padding: 3px 0; cursor: pointer; }
+  .pcal-cell .n { display: inline-block; width: 28px; height: 28px; line-height: 28px; border-radius: 50%; font-size: 13px; }
+  .pcal-cell .n.sat { color: #1f5fa8; }
+  .pcal-cell .n.sun { color: #b03a3a; }
+  .pcal-cell.has .n { background: #12294d; color: #fff; font-weight: bold; }
+  .pcal-cell.sel .n { box-shadow: 0 0 0 2px #f07d1a; }
+  .pcal-cell.past { opacity: .45; }
+  .pcal-note { font-size: 11px; color: #666; margin-bottom: 8px; }
+  .pcal-status { border-radius: 8px; padding: 6px 9px; font-size: 12px; background: #f4f6fa; color: #666; margin-bottom: 10px; }
+  .pcal-status.on { background: #e5f2e5; color: #2e7d32; }
+  main { max-width: 760px; margin: 0 auto; padding: 12px; }
+  section.view { display: none; }
+  section.view.active { display: block; }
+  body.parent nav { display: none; }
+  body.parent main section.view { display: none !important; }
+  body.parent main section#view-att { display: block !important; }
+  #gate { position: fixed; inset: 0; background: #edf1f7; z-index: 999; display: none; padding: 24px 12px; overflow-y: auto; }
+  #gate.show { display: block; }
+  #gate .card { max-width: 420px; margin: 40px auto 0; }
+  #gate input[type="password"] { width: 100%; padding: 11px; font-size: 16px; border: 1px solid #bbb; border-radius: 8px; background: #fff; color: #222; height: 48px; margin-bottom: 10px; }
+  /* バッチ128：スタッフパスワード画面（保護者用入口と同じ見た目、ボタンはスタッフ色の深緑） */
+  #staffGate { position: fixed; inset: 0; background: #e9f2ee; z-index: 999; display: none; padding: 24px 12px; overflow-y: auto; }
+  #staffGate.show { display: block; }
+  #staffGate .card { max-width: 420px; margin: 40px auto 0; }
+  #staffGate input[type="password"] { width: 100%; padding: 11px; font-size: 16px; border: 1px solid #bbb; border-radius: 8px; background: #fff; color: #222; height: 48px; margin-bottom: 10px; }
+  #staffGate button.sg-open { width: 100%; background: #0c4a3e; color: #fff; border: none; border-radius: 8px; height: 48px; font-size: 16px; font-weight: 700; cursor: pointer; }
+  .eqr-reply-chip { display: inline-block; background: #f07f13; color: #fff; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 8px; margin-left: 6px; vertical-align: middle; }
+  .card { background: #fff; border-radius: 10px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); border-top: 3px solid #1f5fa8; }
+  .card h2 { margin: 0 0 10px; font-size: 16px; color: #12294d; }
+  .card h3 { margin: 14px 0 6px; font-size: 14px; color: #12294d; border-left: 4px solid #f07d1a; padding-left: 8px; }
+  .sec-hd { font-size: 12px; font-weight: bold; color: #12294d; border-left: 4px solid #f07d1a; padding-left: 6px; margin: 10px 0 4px; }
+  label.field { display: block; margin-bottom: 10px; font-size: 13px; color: #555; }
+  label.field > span { display: block; margin-bottom: 4px; }
+  input[type="text"], input[type="date"], select, textarea {
+    width: 100%; padding: 11px; font-size: 16px; border: 1px solid #bbb; border-radius: 8px; background: #fff; color: #222;
+  }
+  input[type="date"] { padding: 8px 10px; font-size: 16px; -webkit-appearance: none; appearance: none; min-width: 0; max-width: 280px; }
+  select.g-name { width: 110px; }
+  input, select, textarea { max-width: 100%; min-width: 0; }
+  input[type="text"], input[type="date"], select { height: 48px; }
+  input[readonly] { background: #f2f5fa; color: #555; }
+  textarea { min-height: 90px; }
+  textarea.notice { min-height: 420px; font-size: 14px; line-height: 1.6; }
+  .row2 { display: flex; gap: 12px; }
+  .row2 > * { flex: 1; min-width: 0; }
+  .row2 > .datef { flex: 1.15; }
+  .row2 > .wdayf { flex: .85; }
+  button.primary { width: 100%; height: 48px; padding: 0 16px; font-size: 16px; font-weight: bold; border: none; border-radius: 8px; background: #f07d1a; color: #fff; }
+  button.sub { height: 48px; padding: 0 12px; font-size: 14px; border: 1px solid #1f5fa8; background: #fff; color: #1f5fa8; border-radius: 8px; }
+  button.danger { border-color: #b03a3a; color: #b03a3a; }
+  .plan { border: 1px solid #ddd; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+  .plan .head { font-size: 16px; font-weight: bold; }
+  .plan .meta { font-size: 13px; color: #555; margin-top: 2px; }
+  .plan .grp { font-size: 13px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #ddd; white-space: pre-wrap; }
+  .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 10px; background: #e3ecf9; color: #1f5fa8; margin-left: 6px; vertical-align: middle; }
+  .badge.sug { background: #fdeeda; color: #a85a00; }
+  .group-block { border: 1px solid #ccd; border-radius: 8px; padding: 10px; margin-bottom: 10px; background: #fafbfc; }
+  .chips { display: flex; gap: 8px; margin: 4px 0 12px; }
+  .chips label { flex: 1; }
+  .chips input { position: absolute; opacity: 0; pointer-events: none; }
+  .chips .chip { display: flex; align-items: center; justify-content: center; height: 48px; padding: 0 4px; font-size: 15px; border: 1px solid #999; border-radius: 8px; background: #fff; color: #333; }
+  .chips input:checked + .chip { background: #1f5fa8; color: #fff; border-color: #1f5fa8; font-weight: bold; }
+  .chips input:disabled + .chip { opacity: .35; }
+  .chips input:focus-visible + .chip { outline: 2px solid #7aa2e0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border: 1px solid #ddd; padding: 6px 7px; text-align: left; vertical-align: top; }
+  th { background: #e3ecf9; }
+  .tablewrap { overflow-x: auto; }
+  .unanswered { color: #b03a3a; font-weight: bold; }
+  .kiki-hd td { background: #e8edf5; color: #12294d; font-weight: bold; }
+  .kiki-hd-div { font-weight: bold; color: #12294d; background: #e8edf5; border-radius: 4px; padding: 2px 8px; margin: 8px 0 4px; }
+  .edit-banner { background: #fdeeda; color: #a85a00; font-weight: bold; border-radius: 6px; padding: 8px 10px; margin: 8px 0; font-size: 14px; }
+  #placeModal { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 998; display: none; overflow-y: auto; }
+  #placeModal .pi-card { background: #fff; border-radius: 10px; margin: 24px 12px; padding: 14px; max-width: 560px; }
+  @media (min-width: 600px) { #placeModal .pi-card { margin: 24px auto; } }
+  #placeModal img.pi-main { width: 100%; border-radius: 8px; display: block; }
+  #placeModal .pi-thumbs { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  #placeModal .pi-thumbs img { width: 64px; height: 48px; object-fit: cover; border-radius: 5px; }
+  .pi-notes { background: #fafbfc; border: 1px solid #e3e8f0; border-radius: 8px; padding: 8px 10px; font-size: 14px; line-height: 1.7; white-space: pre-wrap; }
+  .note { font-size: 12px; color: #666; }
+  .msg { font-size: 14px; padding: 10px; border-radius: 8px; background: #e8f3e8; margin-bottom: 12px; display: none; }
+  .msg.err { background: #fbe9e9; }
+  .hint { font-size: 12px; color: #1f5fa8; margin: -4px 0 10px; }
+  .carcard { border: 2px solid #b9cbe4; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; background: #fafbfc; cursor: pointer; }
+  .carcard .chead { font-size: 15px; font-weight: bold; display: flex; justify-content: space-between; gap: 8px; }
+  .carcard .seats { font-size: 13px; color: #555; font-weight: normal; white-space: nowrap; }
+  .carcard .seats.over, .over { color: #b03a3a; font-weight: bold; }
+  .pchip { display: inline-flex; align-items: center; height: 48px; margin: 4px 4px 0 0; padding: 0 14px; font-size: 15px; border: 1px solid #1f5fa8; border-radius: 24px; background: #fff; color: #1f5fa8; cursor: pointer; }
+  .pchip.selected { background: #f07d1a; border-color: #f07d1a; color: #fff; font-weight: bold; }
+  .checkbox-area { font-size: 14px; line-height: 1.7; }
+  .check-ng { color: #b03a3a; font-weight: bold; }
+  .check-ok { color: #2e7d32; font-weight: bold; }
+  .ntabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .ntabs button { flex: 1; padding: 11px 4px; font-size: 15px; border: 1px solid #1f5fa8; background: #fff; color: #1f5fa8; border-radius: 8px; }
+  .ntabs button.active { background: #f07d1a; border-color: #f07d1a; color: #fff; font-weight: bold; }
+  .role-row { border: 1px solid #ddd; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
+  .role-flex { display: flex; gap: 8px; align-items: center; }
+  .role-flex .rname2 { flex: 0 0 46%; font-size: 14px; font-weight: bold; }
+  .role-flex select { flex: 1; min-width: 0; }
+  .role-pair { display: flex; gap: 6px; }
+  .role-pair > div { flex: 1; min-width: 0; }
+  .role-pair select { width: 100%; }
+  .cap { font-size: 11px; color: #666; margin-bottom: 2px; }
+  .grp-sel { width: 110px; }
+  .role-driver-other { width: 100%; margin-top: 6px; }
+  .role2-wrap { margin-top: 6px; }
+  .role2-wrap select { width: 100%; }
+  .nav-group { display: flex; gap: 6px; align-items: center; flex: 1 1 100%; margin-bottom: 6px; }
+  .nav-group button { flex: 1; min-width: 0; }
+  .nav-label { font-size: 11px; color: #1f5fa8; font-weight: bold; white-space: nowrap; flex: 0 0 60px; line-height: 1.4; }
+  body.parent2 nav { display: none; }
+  body.parent2 main section.view { display: none !important; }
+  body.parent2 main section#view-support { display: block !important; }
+  body.parent2 .support-admin { display: none !important; }
+  .daychecks { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+  .daychecks label { display: inline-flex; position: relative; }
+  .daychecks input { position: absolute; opacity: 0; pointer-events: none; }
+  .daychecks .chip { display: flex; align-items: center; justify-content: center; height: 44px; padding: 0 10px; font-size: 14px; border: 1px solid #999; border-radius: 8px; background: #fff; color: #333; }
+  button.danger { height: 48px; padding: 0 16px; font-size: 15px; border: 1px solid #b03a3a; border-radius: 8px; background: #fff; color: #b03a3a; }
+  #p-date { max-width: 200px; }
+  .daychecks input:checked + .chip { background: #b03a3a; color: #fff; border-color: #b03a3a; font-weight: bold; }
+
+/* ===== 活動報告（バッチ14） ===== */
+#view-report label { display:block; font-size:13px; color:#555; margin:10px 0 4px; }
+#view-report .msg { display:block; background:none; color:#333; padding:0; margin:8px 0 0; font-size:14px; white-space:pre-wrap; }
+#view-report input[type="number"], #view-report input[type="password"] { width:100%; padding:11px; font-size:16px; border:1px solid #bbb; border-radius:8px; box-sizing:border-box; height:48px; }
+#view-report .btn-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+#view-report .btn-row button { flex:1; }
+#rpcancelBtn { font-size: 13px; padding: 0 6px; white-space: nowrap; }
+#view-report button.danger { font-size:14px; padding:0 12px; }
+#view-report button.primary { width:auto; }
+#view-report .item { border:1px solid #ccd6e4; border-radius:8px; padding:10px; margin-bottom:10px; background:#fafbfc; }
+#view-report .item label { margin-top:6px; }
+#view-report .row { display:flex; gap:10px; align-items:flex-end; }
+#view-report .row > * { min-width:0; }
+#view-report .grow { flex:1; }
+#view-report .small { flex:0 0 96px; }
+#view-report .mid { padding-bottom:12px; }
+#view-report label.check { display:flex; align-items:center; gap:8px; font-size:14px; color:#333; margin:6px 0; }
+#view-report label.check input { width:22px; height:22px; flex:none; }
+#view-report .total { font-weight:700; font-size:15px; margin-top:10px; }
+#view-report .rp-datenum { display:flex; gap:10px; }
+#view-report .rp-datenum .date-box { flex:none; width:calc(50% - 3px); min-width:0; }
+#view-report #rpdate { height:48px; font-size:16px; padding:6px 10px; width:100%; max-width:none; }
+#view-report .rp-datenum .number-box { flex:1; min-width:0; }
+#view-report .rp-tabs { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; margin:10px 0; }
+#view-report .rp-tabs button { height:48px; min-width:0; border-radius:8px; border:1px solid #1f5fa8; background:#fff; color:#1f5fa8; font-size:14px; }
+#view-report .rp-tabs button.primary { background:#1f5fa8; color:#fff; width:auto; }
+#view-report .rp-tabs .rp-num { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border:2px solid currentColor; border-radius:50%; font-size:14px; font-weight:bold; line-height:1; }
+#view-masters input[type="password"] { width:100%; padding:11px; font-size:16px; border:1px solid #bbb; border-radius:8px; background:#fff; color:#222; height:48px; }
+#view-masters input[type="number"] { width:100%; padding:11px; font-size:16px; border:1px solid #bbb; border-radius:8px; background:#fff; color:#222; }
+.me-chip { flex:1 1 22%; height:44px; font-size:13px; border:1px solid #1f5fa8; background:#fff; color:#1f5fa8; border-radius:8px; }
+.me-chip.active { background:#f07d1a; border-color:#f07d1a; color:#fff; font-weight:bold; }
+.me-row { border:1px solid #ddd; border-radius:8px; padding:10px 12px; margin-bottom:8px; cursor:pointer; background:#fff; }
+.me-row.sel { border:2px solid #f07d1a; background:#fff8f1; }
+.me-row.deleted { border-style:dashed; background:#f5f5f5; color:#888; }
+.me-third-label { min-height:34px; }
+#view-report .report-item { border:1px solid #dde3ee; border-radius:8px; padding:10px; margin-bottom:8px; background:#fff; cursor:pointer; }
+#view-report .report-item .meta { font-size:13px; color:#4b5563; margin-top:4px; line-height:1.5; }
+#view-report pre.rp-text { white-space:pre-wrap; word-break:break-word; background:#fff; border:1px solid #ccd6e4; border-radius:8px; padding:12px; font-size:14px; line-height:1.7; }
+#view-report .hint { margin:8px 0 10px; }
+
+/* ===== 予定を見る（バッチ32） ===== */
+#parentTabs { display: none; }
+body.parent #parentTabs { display: flex; }
+body.parent main section#view-pub { display: none !important; }
+body.parent.pub-on main section#view-att { display: none !important; }
+body.parent.pub-on main section#view-pub { display: block !important; }
+.pub-card { display: flex; gap: 12px; background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 12px; margin-bottom: 12px; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.pub-date { flex: none; width: 58px; text-align: center; border-radius: 8px; padding: 8px 0; background: #eef1f5; color: #333; align-self: flex-start; }
+.pub-date .d { font-size: 24px; font-weight: bold; line-height: 1; }
+.pub-date .w { font-size: 12px; }
+.pub-date.sat { background: #a9cdf5; color: #1f5fa8; }
+.pub-date.sun { background: #f3bcbc; color: #b03a3a; }
+.pub-main { flex: 1; min-width: 0; }
+.pub-grp { margin-top: 2px; }
+.pub-mem { color: #274b8f; font-weight: 600; }
+.pub-upd { font-size: 12px; color: #666; margin-top: 6px; }
+.pub-chev { flex: none; color: #999; font-size: 18px; align-self: center; }
+.pub-badge { display: inline-block; background: #fdeeda; color: #a85a00; font-weight: bold; font-size: 12px; border-radius: 999px; padding: 2px 10px; margin-left: 8px; }
+  .pub-badge.zantei { background: #fdf3d0; color: #7a5b00; border: 1px solid #d9a406; margin-left: 0; }
+  .pub-badge.kakutei { background: #e0f2e3; color: #1e6b30; border: 1px solid #3d9950; margin-left: 0; }
+  .pub-badge.koushin { background: #fde3cb; color: #a34d00; border: 1px solid #d96a08; margin-left: 0; }
+.pub-badge.chushi { background: #f9dede; color: #b03a3a; border: 1px solid #e5a3a3; margin-left: 0; }
+  .pub-chip { display: inline-block; background: #fff; color: #1f5fa8; border: 1px solid #9db8d6; font-size: 11px; border-radius: 999px; padding: 2px 8px; }
+  .pub-meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+  .pub-sec-hd { font-size: 13px; font-weight: bold; color: #66707c; margin: 12px 0 6px; }
+  .st-toggle { display: flex; gap: 8px; margin-bottom: 6px; }
+  .st-toggle button { border-radius: 8px; padding: 8px 18px; font-size: 14px; border: 1px solid #999; background: #fff; color: #333; }
+  .st-toggle button.on-z { background: #fdf3d0; border: 2px solid #d9a406; color: #7a5b00; font-weight: bold; }
+  .st-toggle button.on-k { background: #e0f2e3; border: 2px solid #3d9950; color: #1e6b30; font-weight: bold; }
+.pub-past-hd { font-size: 12px; font-weight: bold; color: #666; margin: 14px 0 8px; }
+.pub-gcard { border: 1px solid #ccd6e4; border-radius: 10px; overflow: hidden; margin-top: 12px; background: #fff; }
+.pub-gband { background: #eaf2fb; padding: 10px 12px; }
+.pub-gband .ttl { display: flex; align-items: center; gap: 8px; }
+.pub-gnum { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 2px solid #1f5fa8; color: #1f5fa8; font-weight: bold; text-align: center; line-height: 23px; font-size: 14px; }
+.pub-gplace { font-weight: bold; font-size: 17px; flex: 1; min-width: 0; }
+.pub-infobtns { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+  /* バッチ59：場所名そのものを情報へのリンクに（ボタンは廃止） */
+  .pub-plink { color: #1f5fa8; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  /* バッチ59：グループ別・活動概要の小タグ（カード見出し用、チップより控えめに） */
+  .cat-tag { display: inline-block; font-size: 10px; font-weight: 700; border-radius: 4px; padding: 1px 5px; border: 1px solid #dfe4ec; background: #eef1f6; color: #5b6578; vertical-align: 2px; }
+  /* バッチ66：一覧のグループ別・活動概要は色つき文字だけ（箱なし。色は詳細のタグと共通） */
+  .grp-cat { font-size: 11px; font-weight: 700; color: #8a94a6; margin-left: 6px; }
+  .grp-cat.game { color: #b91c1c; }
+  .grp-cat.practice-game { color: #c25e1e; }
+  .grp-cat.event { color: #5b3ea8; }
+  /* バッチ67：出欠画面のモダン化（予定カード／ピッカー／セグメント／保存バー固定） */
+  .att-pcard { display: flex; gap: 12px; align-items: center; background: linear-gradient(135deg, #dcebfb, #eef4fb); color: #173a5e; border-radius: 18px; padding: 14px 16px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(23,58,94,.10); }
+  .att-pcard-dt { flex: none; width: 58px; text-align: center; border-radius: 14px; padding: 8px 0; background: #eef1f5; }
+  .att-pcard-dt .d { font-size: 24px; font-weight: 800; line-height: 1; }
+  .att-pcard-dt .w { font-size: 11px; opacity: .85; }
+  .att-pcard-main { flex: 1; min-width: 0; }
+  .att-pcard-t { font-weight: 700; font-size: 15px; }
+  .att-pcard-s { font-size: 12px; opacity: .85; margin-top: 2px; }
+  .att-pcard-chg { flex: none; background: #fff; color: #1f5fa8; border: 1px solid #b9cfea; border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 700; cursor: pointer; width: auto; }
+  #a-picker, #as-picker, #n-picker, #eq-picker, #eqr-picker, #fb-sheet { position: fixed; inset: 0; z-index: 999; display: none; }
+  #as-picker .att-pick-dim, #n-picker .att-pick-dim, #eq-picker .att-pick-dim, #eqr-picker .att-pick-dim { position: absolute; inset: 0; background: rgba(20,28,40,.45); }
+  #a-picker .att-pick-dim { position: absolute; inset: 0; background: rgba(20,28,40,.45); }
+  .att-pick-sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-radius: 24px 24px 0 0; padding: 10px 16px 22px; max-height: 78vh; overflow-y: auto; box-shadow: 0 -12px 32px rgba(20,30,60,.25); }
+  .att-pick-grab { width: 44px; height: 5px; border-radius: 999px; background: #dde3ea; margin: 2px auto 12px; }
+  .att-pick-row { display: flex; align-items: center; gap: 12px; padding: 12px 10px; border-radius: 16px; cursor: pointer; }
+  .att-pick-row.sel { background: #eef4fb; outline: 2px solid #1f5fa8; }
+  .att-pick-row.past { opacity: .5; }
+  .att-pick-dt { flex: none; width: 52px; text-align: center; border-radius: 12px; padding: 7px 0; background: #eef1f5; color: #333; }
+  .att-pick-dt .d { font-size: 20px; font-weight: 800; line-height: 1; }
+  .att-pick-dt .w { font-size: 11px; }
+  .att-pick-main { flex: 1; min-width: 0; }
+  .att-pick-t { font-weight: 700; font-size: 14px; color: #1c2733; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .att-pick-s { font-size: 12px; color: #98a2b3; margin-top: 2px; }
+  .att-pick-done { flex: none; font-size: 11px; font-weight: 700; color: #177245; background: #e6f4ec; border-radius: 999px; padding: 3px 9px; }
+  .att-pick-lock { flex: none; font-size: 11px; font-weight: 700; color: #8a94a6; }
+  .att-pick-check { flex: none; color: #1f5fa8; font-weight: 800; font-size: 17px; }
+  #view-att .chips { background: #eef1f5; border-radius: 999px; padding: 3px; gap: 0; }
+  #view-att .chips .chip { border: none; background: transparent; border-radius: 999px; color: #7a8494; box-shadow: none; }
+  #view-att .chips input:checked + .chip { background: #1f5fa8; color: #fff; box-shadow: 0 2px 6px rgba(31,95,168,.35); }
+  #view-att .chips label:has(input[value="不参加"]:checked) .chip { background: #b03a3a; color: #fff; box-shadow: 0 2px 6px rgba(176,58,58,.3); }
+  #view-att .chips label:has(input[value="遅刻"]:checked) .chip, #view-att .chips label:has(input[value="早退"]:checked) .chip { background: #d9a406; color: #fff; box-shadow: 0 2px 6px rgba(217,164,6,.3); }
+  #view-att .chips label:has(input[value="不可"]:checked) .chip { background: #8a94a6; color: #fff; box-shadow: 0 2px 6px rgba(138,148,166,.3); }
+  .att-pname { display: block; font-weight: 700; font-size: 14px; color: #1c2733; margin: 8px 0 2px; }
+  .att-savebar { position: sticky; bottom: 84px; background: #fff; border-radius: 16px; box-shadow: 0 8px 24px rgba(20,30,60,.16); padding: 10px; margin-top: 14px; z-index: 60; }
+  .att-savebar .primary { margin: 0; }
+  .att-save-hint { text-align: center; font-size: 11px; color: #98a2b3; margin: 7px 0 0; }
+  /* バッチ67：予定入力のモダン化 */
+  #view-plans .plan-admin > h2 { background: linear-gradient(135deg, #173a5e, #1f5fa8); color: #fff; margin: -16px -16px 14px; padding: 16px; border-radius: 18px 18px 0 0; }
+  #view-plans .plan-admin input, #view-plans .plan-admin select, #view-plans .plan-admin textarea { border: 1.5px solid #e4e9f0; border-radius: 14px; background: #fbfcfd; }
+  #view-plans .group-block { background: #fff; border: 1px solid #e4e9f0; border-radius: 18px; padding: 14px; box-shadow: 0 1px 4px rgba(20,30,60,.05); }
+  #view-plans .st-toggle { background: #eef1f5; border-radius: 999px; padding: 3px; gap: 0; }
+  #view-plans .st-toggle button { flex: 1; border: none; background: transparent; border-radius: 999px; padding: 9px 0; color: #7a8494; }
+  #view-plans .st-toggle button.on-z { background: #fdf0bd; color: #8a6d00; box-shadow: 0 2px 6px rgba(217,164,6,.3); }
+  #view-plans .st-toggle button.on-k { background: #177245; color: #fff; box-shadow: 0 2px 6px rgba(23,114,69,.3); }
+  /* バッチ67：活動報告フォームのモダン化 */
+  #rpformView > .card:first-of-type { background: linear-gradient(135deg, #14532d, #177245); color: #fff; }
+  #rpformView > .card:first-of-type h2 { color: #fff; }
+  #rpformView > .card:first-of-type button.sub { background: rgba(255,255,255,.16); color: #fff; border: none; border-radius: 999px; }
+  #view-report input, #view-report select, #view-report textarea { border: 1.5px solid #e4e9f0 !important; border-radius: 14px !important; background: #fbfcfd; }
+  #view-report .item { border: 1px solid #e4e9f0; border-radius: 16px; background: #fff; }
+  #view-report .rp-tabs { background: #eef1f5; border-radius: 999px; padding: 3px; gap: 0; }
+  #view-report .rp-tabs button { border: none; background: transparent; border-radius: 999px; color: #7a8494; font-weight: 700; }
+  #view-report .rp-tabs button.primary { background: #177245; color: #fff; box-shadow: 0 2px 6px rgba(23,114,69,.3); }
+  #view-report .total { font-size: 16px; border-top: 2px solid #eef1f5; padding-top: 10px; }
+  /* バッチ67：配車割当のモダン化 */
+  #view-assign .role-row { border: 1px solid #e4e9f0; border-radius: 16px; padding: 10px 12px; margin-bottom: 8px; background: #fff; }
+  #view-assign .role-sel { border: 1.5px solid #d7e3f2; border-radius: 999px; background: #eef4fb; color: #1f5fa8; font-weight: 700; padding: 6px 10px; }
+  #view-assign select, #view-assign input { border-radius: 12px; }
+  #view-assign .carcard { border: 1.5px solid #d7e3f2; border-radius: 18px; background: #fff; padding: 12px 14px; }
+  .as-bar { height: 6px; border-radius: 999px; background: #eef1f5; margin: 8px 0 4px; overflow: hidden; }
+  .as-bar i { display: block; height: 100%; border-radius: 999px; background: #1f5fa8; }
+  .as-bar.full i { background: #d9a406; }
+  .as-bar.over i { background: #b03a3a; }
+  #view-assign .pchip { border-radius: 999px; }
+  #as-cards .edit-banner { background: #fdf6d8; color: #7a5b00; border-radius: 16px; }
+  #view-assign button.as-auto { background: linear-gradient(135deg, #173a5e, #1f5fa8); box-shadow: 0 6px 14px rgba(31,95,168,.3); }
+  .cat-tag.game { background: #fde8e8; color: #b91c1c; border-color: #f3b8b8; }
+  .cat-tag.practice-game { background: #fdf3ea; color: #c25e1e; border-color: #f0d3ae; }
+  .cat-tag.event { background: #efe9fa; color: #5b3ea8; border-color: #cdbcf0; }
+.pub-infobtns button { height: 40px; font-size: 13px; }
+.pub-gbody { padding: 10px 12px; }
+.pub-mem-pill { display: inline-block; background: #1f5fa8; color: #fff; font-weight: bold; font-size: 15px; border-radius: 999px; padding: 6px 16px; margin: 0 6px 6px 0; }
+.pub-tiles { display: flex; gap: 8px; margin-top: 8px; }
+.pub-tile { flex: 1; border-radius: 8px; padding: 8px 10px; background: #f4f6fa; min-width: 0; }
+.pub-tile.meet { background: #fdf3e3; }
+.pub-tile .cap2 { font-size: 11px; font-weight: bold; color: #666; }
+.pub-tile.meet .cap2 { color: #a85a00; }
+.pub-tile .pl { font-weight: bold; }
+.pub-tile .tm { font-size: 18px; font-weight: bold; }
+.pub-tl { margin-top: 12px; }
+.pub-tl-row { display: flex; gap: 10px; }
+.pub-tl-time { flex: none; width: 44px; text-align: right; font-weight: bold; }
+.pub-tl-dot { flex: none; width: 10px; text-align: center; color: #1f5fa8; }
+.pub-tl-dot.red { color: #b03a3a; }
+.pub-tl-txt { flex: 1; min-width: 0; padding-bottom: 4px; }
+.pub-tl-plain { padding: 2px 0 2px 64px; white-space: pre-wrap; }
+.pub-sup-hd { font-weight: bold; margin: 14px 0 6px; }
+.pub-sup-chip { display: inline-block; background: #f4f6fa; border: 1px solid #ccd6e4; border-radius: 999px; padding: 2px 10px; margin: 0 4px 4px 0; font-size: 12px; }
+.pub-grp-sup { margin: 2px 0 4px; }
+/* バッチ94：日付ブロック3段（月／日／曜日）とグループ行 */
+.pub-date { padding: 6px 0; }
+.pub-date .m, .att-pcard-dt .m, .att-pick-dt .m { font-size: 11px; font-weight: bold; line-height: 1.1; }
+.att-pcard-dt { padding: 6px 0; }
+.att-pick-dt { padding: 6px 0; }
+.dash-date .m { font-size: 10px; font-weight: bold; line-height: 1.1; white-space: nowrap; }
+/* バッチ97：日付の月と概要は途中で折らない */
+.pub-date .m, .att-pcard-dt .m, .att-pick-dt .m { white-space: nowrap; }
+.grp-cat { white-space: nowrap; }
+/* バッチ102：日付ブロックの色を全画面で統一（土=青・日祝=赤）。予定カード側に曜日色が無く、同じ日付で色が違って見えた */
+.att-pcard-dt.sat, .att-pick-dt.sat, .dash-date.sat { background: #a9cdf5; color: #1f5fa8; }
+.att-pcard-dt.sun, .att-pick-dt.sun, .dash-date.sun { background: #f3bcbc; color: #b03a3a; }
+/* バッチ103：予定カード自体が水色で土曜ブロックが同化したため、曜日色の背景を濃くした（Kumie 案2。枠線は付けない） */
+.att-pcard-g { font-size: 16px; color: #1c2733; margin-top: 2px; font-weight: 700; }
+.pub-chip { white-space: nowrap; }
+/* バッチ95：カード先頭のチップ行は上の余白を消して日付ブロックと頭を揃える */
+.pub-card .pub-main > .pub-meta:first-child { margin-top: 0; }
+.sup-tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+.sup-tbl th { text-align: left; background: #f4f0fa; color: #4c2a85; padding: 8px 10px; border-bottom: 2px solid #d9cdef; font-size: 13px; }
+.sup-tbl td { padding: 9px 10px; border-bottom: 1px solid #e4e9f0; vertical-align: top; }
+.sup-tbl td.d { white-space: nowrap; font-weight: bold; width: 92px; }
+.sup-tbl .wd.sat { color: #1f5fa8; }
+.sup-tbl .wd.sun { color: #b03a3a; }
+.sup-tbl .gn { color: #7a4fc0; font-weight: bold; margin-right: 4px; }
+.sup-tbl .und { color: #66707c; font-size: 12px; }
+.sup-person { white-space: nowrap; }
+.gp { display: inline-block; font-size: 11px; font-weight: bold; border-radius: 999px; padding: 1px 7px; margin-left: 4px; vertical-align: 1px; }
+.gp.g3 { background: #efe7fa; color: #4c2a85; }
+.gp.g2 { background: #e3edf9; color: #1f5fa8; }
+.gp.g1 { background: #e6f4ea; color: #2e7d32; }
+.gp.g0 { background: #eef1f5; color: #55606e; }
+.pub-target { display: inline-block; background: #1f5fa8; color: #fff; font-weight: bold; font-size: 12px; border-radius: 999px; padding: 2px 10px; margin-right: 6px; }
+.pub-contact-line { margin-top: 6px; }
+.pub-contact-sub { margin-top: 4px; padding-left: 8px; }
+.pub-change { background: #fdeeda; color: #a85a00; font-weight: bold; border-radius: 6px; padding: 8px 10px; margin: 10px 0; font-size: 13px; white-space: pre-wrap; }
+
+  /* 道具チェック（バッチ34） */
+  body.parent.eq-on main section#view-pub { display: none !important; }
+  body.parent.eq-on main section#view-equip { display: block !important; }
+  body.parent.cars-on main section#view-pub { display: none !important; }
+  body.parent.cars-on main section#view-cars { display: block !important; }
+  .eq-badge { display: inline-block; font-size: 12px; font-weight: bold; border-radius: 10px; padding: 2px 10px; }
+  .eq-badge.draft { background: #f9dede; color: #b03a3a; }
+  .eq-badge.pub { background: #dcebfb; color: #1f5fa8; }
+  .eq-badge.done { background: #e5f2e5; color: #2e7d32; }
+  .eq-stages { display: flex; gap: 4px; margin: 10px 0; }
+  .eq-stage { flex: 1; text-align: center; font-size: 11px; padding: 6px 2px; border-radius: 8px; background: #eef1f5; color: #66707c; border: 1px solid #d5dbe3; cursor: pointer; }
+  .eq-stage.cur { background: #f07d1a; color: #fff; font-weight: bold; border-color: #f07d1a; }
+  .eq-stage.done { background: #12294d; color: #fff; border-color: #12294d; }
+  .eq-row { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-bottom: 1px solid #e3e7ee; }
+  .eq-box { width: 26px; height: 26px; border-radius: 6px; border: 2px solid #b9c2cf; flex: none; text-align: center; line-height: 24px; font-size: 15px; color: #fff; background: #fff; cursor: pointer; }
+  .eq-box.on { background: #12294d; border-color: #12294d; }
+  .eq-box.alert { border-color: #b03a3a; }
+  .eq-box.dis { opacity: .35; cursor: default; }
+  .eq-alert { background: #f9dede; border: 1px solid #b03a3a; border-radius: 8px; padding: 8px 10px; font-size: 12px; color: #7a1f1f; margin-bottom: 8px; }
+  .eq-warn { background: #fdf3e0; border: 1px solid #d96a08; border-radius: 8px; padding: 8px 10px; font-size: 12px; color: #7a4a08; margin-bottom: 8px; }
+  .eq-note { font-size: 11px; background: #f4f6fa; color: #333; border-radius: 8px; padding: 6px 9px; margin-bottom: 8px; }
+  .eq-gtabs { display: flex; gap: 6px; margin: 10px 0 4px; }
+  .eq-gtab { flex: 1; text-align: center; font-size: 13px; padding: 7px 2px; border-radius: 8px; border: 1px solid #d5dbe3; background: #fff; cursor: pointer; }
+  .eq-gtab.cur { background: #12294d; color: #fff; font-weight: bold; border-color: #12294d; }
+  .eq-tpls { display: flex; gap: 6px; margin-bottom: 10px; }
+  .eq-tpl { flex: 1; text-align: center; font-size: 12px; padding: 7px 2px; border-radius: 8px; border: 1px solid #d5dbe3; background: #fff; cursor: pointer; }
+  .eq-tpl.cur { background: #12294d; color: #fff; font-weight: bold; border-color: #12294d; }
+  .pub-eq { margin-top: 8px; border-top: 1px dashed #d5dbe3; padding-top: 8px; }
+  /* バッチ35：ナビ再編・役割なし・コメント・未保存表示 */
+  nav button.small { font-size: 12px; }
+  .role-row.norole { opacity: .55; }
+  .eq-cmts { margin-top: 14px; border-top: 2px solid #e3e7ee; padding-top: 8px; }
+  .eq-cmt { font-size: 12px; padding: 5px 0; border-bottom: 1px dashed #e3e7ee; white-space: pre-wrap; }
+  .eq-cmt .who { color: #66707c; font-size: 11px; }
+  .eq-dirty { background: #fdf3e0; border: 1px solid #d96a08; color: #7a4a08; border-radius: 8px; padding: 6px 9px; font-size: 12px; margin-top: 10px; }
+  /* バッチ48a：全面オーバーレイのスピナーと、完了ボタンの案内 */
+  .busy-spin { width: 34px; height: 34px; margin: 0 auto; border-radius: 50%; border: 4px solid #d5dbe3; border-top-color: #f07d1a; animation: busySpin .8s linear infinite; }
+  @keyframes busySpin { to { transform: rotate(360deg); } }
+  .eq-ready-note { background: #e5f2e5; border: 1px solid #4c9a4c; color: #24561f; border-radius: 8px; padding: 7px 10px; font-size: 13px; font-weight: bold; margin-top: 10px; }
+  .eq-complete-ready { animation: eqPulse 1.2s ease-in-out infinite; }
+  @keyframes eqPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(240,125,26,.45); } 50% { box-shadow: 0 0 0 7px rgba(240,125,26,0); } }
+  .staff-chip { border: 1px solid #999; background: #fff; color: #333; border-radius: 999px; padding: 7px 12px; font-size: 14px; }
+  .staff-chip.on { background: #1f5fa8; color: #fff; border-color: #1f5fa8; font-weight: bold; }
+  body.eq-on #eqHomeCard { display: none !important; }
+  .foot-masters { text-align: center; margin: 22px 0 10px; }
+  .foot-masters button { background: none; border: none; box-shadow: none; color: #1f5fa8; font-size: 13px; text-decoration: underline; width: auto; height: auto; min-height: 0; padding: 8px; }
+  .team-closed-line { font-size: 13px; color: #66707c; padding: 10px 4px; cursor: pointer; }
+
+  /* ===== バッチ43：UIモダン化（青×オレンジ） ===== */
+  body { background: #eef1f6; color: #1a2436; }
+  main { padding-bottom: 96px; }
+  header { background: linear-gradient(120deg, #14273f 0%, #1f4e79 60%, #1f5fa8 100%); border-bottom: none; padding: 15px 16px 13px; }
+  /* バッチ120：スタッフ専用3画面（トップ／予定入力／予定一覧）だけヘッダーを深緑にする */
+  body.staff-hd header { background: linear-gradient(120deg, #09392d 0%, #0c4a3e 60%, #127a5f 100%); }
+  body.staff-hd .hd-sub { color: #bfe0d2; }
+  /* バッチ123：スタッフモード中は下タブを出さない。タブ前提の下位置（ご意見箱ボタン・保存バー・本文の下余白）も詰める */
+  body.staff-mode #tabbar { display: none; }
+  body.staff-mode main { padding-bottom: 20px; }
+  body.staff-mode #fbFab { bottom: 14px; }
+  body.staff-mode .att-savebar { bottom: 12px; }
+  /* バッチ123：共通画面のヘッダーに出す「スタッフ専用 ›」リンク（スタッフモード中だけ） */
+  .staff-link { color: #ffe1a8; font-weight: 700; text-decoration: none; border-bottom: 1px solid rgba(255,225,168,.6); cursor: pointer; }
+  /* バッチ121：スタッフトップの見出し（大きく黒く）・区切り・予定カード内のグループ行 */
+  .st-sec { font-size: 17px; font-weight: 800; color: #12212b; margin: 14px 2px 8px; }
+  .st-sec.first { margin-top: 2px; }
+  .st-div { border-top: 1px solid #dde5ec; margin: 16px 0 0; }
+  #view-stafftop .stafftop-g { font-size: 16px; color: #1c2733; }
+  .hd-in { max-width: 760px; margin: 0 auto; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  header h1 { font-size: 19px; font-weight: 800; letter-spacing: .03em; }
+  .hd-bar { height: 3px; width: 44px; border-radius: 2px; background: linear-gradient(90deg, #ff8a2a, #ffb25e); margin-top: 8px; }
+  .hd-sub { font-size: 11px; color: #bcd2ea; margin-top: 6px; }
+  .hd-mark { flex: none; width: 36px; height: 36px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  .hd-mark img { width: 100%; height: 100%; display: block; }
+  .card { border-radius: 16px; border-top: none; box-shadow: 0 1px 6px rgba(20,30,60,.07); padding: 16px 14px; }
+  .card h2 { color: #14273f; }
+  .card h3 { color: #14273f; border-left-color: #ff8a2a; }
+  .sec-hd { color: #14273f; border-left-color: #ff8a2a; }
+  button.primary { background: linear-gradient(90deg, #ff7a1a, #f05e0a); border-radius: 999px; box-shadow: 0 4px 12px rgba(240,94,10,.30); }
+  button.sub { border-radius: 999px; border-color: #c9d4e4; color: #1f5fa8; }
+  input[type="text"], input[type="date"], select, textarea { border-color: #d5dbe3; border-radius: 12px; }
+  .chips .chip { border-radius: 999px; }
+  .chips input:checked + .chip { background: linear-gradient(90deg, #1f4e79, #1f5fa8); border-color: #1f4e79; }
+  .daychecks .chip { border-radius: 999px; }
+  .pchip { border-radius: 999px; }
+  .pchip.selected { background: linear-gradient(90deg, #ff7a1a, #f05e0a); border-color: #f05e0a; }
+  .me-chip { border-radius: 999px; }
+  .me-chip.active { background: linear-gradient(90deg, #ff7a1a, #f05e0a); border-color: #f05e0a; }
+  .me-row { border-radius: 12px; border-color: #e3e8f0; }
+  .plan { border-radius: 12px; border-color: #e3e8f0; }
+  .group-block { border-radius: 12px; }
+  .role-row { border-radius: 14px; border-color: #e3e8f0; }
+  .carcard { border-radius: 16px; }
+  .edit-banner { border-radius: 12px; }
+  .pub-card { border: none; border-left: 5px solid #1f5fa8; border-radius: 18px; box-shadow: 0 1px 6px rgba(20,30,60,.07); padding: 13px 14px; }
+  .pub-badge { border: none !important; }
+  .pub-badge.zantei { background: #fdf0bd; color: #8a6d00; }
+  .pub-badge.kakutei { background: #e0f3e7; color: #177245; }
+  .pub-badge.koushin { background: #fdeeda; color: #b3540a; }
+  .pub-badge.chushi { background: #f9dede; color: #b03a3a; }
+  .pub-chip { border-color: #dfe4ec; color: #5b6578; }
+  .pub-chip.car { background: #e8f0fa; color: #1f5fa8; border-color: #b9cfea; }
+  .pub-chip.eq { background: #e6f4ec; color: #177245; border-color: #b5dfc6; }
+  .cat-badge { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 8px; border: 1px solid #dfe4ec; background: #eef1f6; color: #5b6578; }
+  .cat-badge.game { background: #fde8e8; color: #b91c1c; border-color: #f3b8b8; }
+  .cat-badge.event { background: #efe9fa; color: #5b3ea8; border-color: #cdbcf0; }
+  .cat-badge.practice-game { background: #fdf3ea; color: #c25e1e; border-color: #f0d3ae; }
+  .rp-badge { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 8px; border: 1px solid #dfe4ec; background: #eef1f6; color: #5b6578; vertical-align: 1px; }
+  .rp-badge.draft { background: #fdf6d8; color: #8a6d00; border-color: #eadf9a; }
+  .rp-badge.submitted { background: #e8f0fa; color: #1f5fa8; border-color: #b9cfea; }
+  .rp-badge.checked { background: #e6f4ec; color: #177245; border-color: #b5dfc6; }
+  .rp-badge.cancelled { background: #eceff3; color: #6b7280; border-color: #d3d8e0; }
+  .pub-gcard { border: none; border-radius: 18px; box-shadow: 0 1px 6px rgba(20,30,60,.07); }
+  .pub-gband { background: #fff; padding: 12px 12px 2px; }
+  .pub-gnum { background: linear-gradient(135deg, #1f5fa8, #14273f); border: none; color: #fff; line-height: 26px; }
+  .pub-mem-pill { background: linear-gradient(135deg, #1f5fa8, #14273f); color: #fff; font-weight: bold; font-size: 14px; padding: 5px 14px; }
+  .pub-tile { border-radius: 12px; background: #f2f5f9; border-top: 3px solid #ff8a2a; }
+  .pub-tile.meet { background: #f2f5f9; border-top: 3px solid #1f5fa8; }
+  .pub-tile.meet .cap2 { color: #666; }
+  .pub-tile .tm { font-size: 15px; }
+  .pub-car { border: none; background: #fff7ef; border-radius: 14px; }
+  .pub-car-btn { background: linear-gradient(90deg, #ff7a1a, #f05e0a); border-radius: 999px; }
+  .pub-change { border-radius: 12px; }
+  .eq-stage { border-radius: 999px; }
+  .eq-stage.cur { background: linear-gradient(90deg, #ff7a1a, #f05e0a); border-color: #f05e0a; }
+  .eq-stage.done { background: #14273f; border-color: #14273f; }
+  .eq-gtab { border-radius: 999px; }
+  .eq-gtab.cur { background: #14273f; border-color: #14273f; }
+  .eq-tpl { border-radius: 999px; }
+  .eq-tpl.cur { background: #14273f; border-color: #14273f; }
+  .eq-box.on { background: #2ea36b; border-color: #2ea36b; }
+  .staff-chip.on { background: linear-gradient(90deg, #1f4e79, #1f5fa8); border-color: #1f4e79; }
+  /* 下部タブバー */
+  #tabbar { position: fixed; left: 0; right: 0; bottom: 0; background: #14273f; z-index: 900; box-shadow: 0 -2px 10px rgba(10,20,40,.25); }
+  .tb-in { max-width: 760px; margin: 0 auto; display: flex; }
+  .btab { flex: 1; background: none; border: none; color: #8fa8c4; font-size: 14px; padding: 12px 2px 14px; cursor: pointer; }
+  .btab .tb-bar { display: block; width: 26px; height: 5px; border-radius: 2px; background: transparent; margin: 0 auto 5px; }
+  .btab.active { color: #fff; font-weight: 800; }
+  .btab.active .tb-bar { background: #ff8a2a; }
+  /* バッチ105（2.17）：ご意見箱 */
+  #fbFab { position: fixed; right: 14px; bottom: 78px; width: 48px; height: 48px; border-radius: 50%; background: #fff; border: none; font-size: 21px; display: none; align-items: center; justify-content: center; box-shadow: 0 6px 18px rgba(16,26,43,.35); z-index: 890; cursor: pointer; }
+  body.parent #fbFab, body.parent2 #fbFab { display: none !important; }
+  .fb-row { display: flex; align-items: center; gap: 9px; background: #fff; border-radius: 14px; padding: 11px 13px; box-shadow: 0 1px 6px rgba(20,30,60,.07); margin-top: 14px; cursor: pointer; }
+  .fb-badge { margin-left: auto; background: #b03a3a; color: #fff; font-size: 12px; font-weight: 800; border-radius: 999px; min-width: 24px; height: 24px; display: none; align-items: center; justify-content: center; padding: 0 6px; }
+  .fb-card { background: #fff; border: 1px solid #dfe4ec; border-radius: 16px; padding: 12px; margin-top: 10px; box-shadow: 0 1px 6px rgba(20,30,60,.07); }
+  /* バッチ131：開いた一覧は道具リクエスト受信箱と同じ黄色枠＋見出しで、他のカードと見分けがつくようにする */
+  .fb-panel { border: 1.5px solid #f0b429; background: #fffaf0; border-radius: 16px; padding: 12px 14px; margin-top: 10px; }
+  .fb-panel-hd { font-size: 15px; font-weight: 800; color: #7a4d00; display: flex; align-items: center; gap: 8px; }
+  .fb-kind { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 9px; background: #eef1f6; color: #5b6578; }
+  .fb-kind.bug { background: #f9dede; color: #b03a3a; }
+  .fb-kind.req { background: #dcebfb; color: #1f5fa8; }
+  .fb-date { font-size: 12px; color: #66707c; margin-left: 6px; }
+  .fb-text { font-size: 14px; margin-top: 8px; line-height: 1.55; white-space: pre-wrap; }
+  .fb-from { font-size: 12px; color: #66707c; margin-top: 8px; }
+  .fb-done-btn { margin-top: 10px; background: #fff; color: #177245; border: 1px solid #b5dfc6; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .fb-done-btn.done { background: #e6f4ec; }
+  #fb-sheet .chips .chip { cursor: pointer; flex: 1; }
+  #fb-sheet .chips .chip.on { background: #1f5fa8; color: #fff; border-color: #1f5fa8; font-weight: bold; }
+  #fb-sheet .chips .chip.on.bug { background: #b03a3a; border-color: #b03a3a; }
+  /* バッチ50（2.1）A：係メニューのダッシュボード */
+  .dash-card { background: #fff; border: 1px solid #dfe4ec; border-radius: 16px; padding: 12px; margin-bottom: 10px; box-shadow: 0 1px 6px rgba(20,30,60,.07); }
+  .dash-hd { display: flex; align-items: center; gap: 8px; }
+  /* バッチ101：グループ番号＋場所の行は予定一覧を除き全部太字（.att-pcard-g 本体で指定） */
+  .dash-date { flex: none; background: #eef1f5; color: #333; border-radius: 10px; padding: 4px 10px; text-align: center; line-height: 1.15; }
+  .dash-date .d { font-size: 17px; font-weight: 800; }
+  .dash-date .w { font-size: 10px; }
+  .dash-title { font-weight: 800; font-size: 15px; }
+  #staffDash { margin-top: 0; }
+  .jump-link { display: block; text-align: right; font-size: 13px; font-weight: 700; color: #1f5fa8; text-decoration: none; padding: 2px 2px 8px; }
+  .alert-card { background: #fff7ed; border: 1px solid #f0b269; border-radius: 16px; padding: 12px; margin-bottom: 10px; }
+  .alert-hd { font-weight: 800; font-size: 14px; color: #8a4b00; margin-bottom: 4px; }
+  .alert-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid #f3ddba; font-size: 13px; }
+  .alert-row:last-child { border-bottom: none; }
+  .ddl { flex: none; font-size: 11px; font-weight: 800; color: #b03a3a; background: #f9dede; border-radius: 999px; padding: 3px 9px; }
+  .ddl.soon { color: #8a4b00; background: #fdf3d0; }
+  .stchips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .stchip { flex: 1; text-align: center; padding: 10px 4px; font-size: 13px; font-weight: 700; border: 1px solid #c9d4e4; border-radius: 999px; color: #5a6472; background: #fff; white-space: nowrap; cursor: pointer; }
+  .stchip.on-wait { background: #fdf3d0; border-color: #d9a406; color: #7a5b00; }
+  .stchip.on-ok { background: #177245; border-color: #177245; color: #fff; }
+  .stchip.on-ng { background: #f9dede; border-color: #b03a3a; color: #b03a3a; }
+  .stchip.on-off { background: #eef1f5; border-color: #8a94a6; color: #5a6472; }
+  /* バッチ112：時刻・金額も他の入力欄と同じ大きさに（全体ルールが type=time/number をカバーしていないため #view-gform 内で揃える） */
+  /* バッチ115：時刻は iOS の固有描画を切って（appearance:none）大きさを固定し、値は少し大きめ・中央寄せにする */
+  #view-gform input[type="time"] { width: 100%; padding: 11px; font-size: 17px; text-align: center; -webkit-appearance: none; appearance: none; border: 1px solid #d5dbe3; border-radius: 12px; background: #fff; color: #222; height: 48px; }
+  #view-gform input[type="number"] { width: 100%; padding: 11px; font-size: 16px; border: 1px solid #d5dbe3; border-radius: 12px; background: #fff; color: #222; height: 48px; }
+  /* バッチ127：スタッフモードのグランド予約フォームは「見るだけ」（状態チップを押せなくする） */
+  #view-gform.gf-ro .stchip { pointer-events: none; }
+  /* バッチ112：予約日の入力は画面幅の半分程度に */
+  #gf-date { max-width: 50%; }
+  /* バッチ112：ご意見箱カードのタイトル行を flex にし、件数バッジを右端に出す（旧・細行時代の flex 前提CSSの移設漏れ対策） */
+  .menu-card-title.fb-title { display: flex; align-items: center; }
+  /* バッチ113：グランド予約の月ビュー（承認済みモック mock_ground_month.html の部品を移植） */
+  .cal-toggle { display: flex; gap: 6px; margin-bottom: 10px; }
+  .cal-toggle span { flex: 1; text-align: center; padding: 9px 4px; font-size: 13px; font-weight: 700; border: 1px solid #c9d4e4; border-radius: 999px; color: #5a6472; background: #fff; cursor: pointer; }
+  .cal-toggle span.on { background: #14273f; border-color: #14273f; color: #fff; }
+  .cal-nav { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+  .cal-nav .ttl { flex: 1; text-align: center; font-size: 16px; font-weight: 800; color: #14273f; }
+  .cal-nav button { height: 36px; padding: 0 12px; font-size: 13px; font-weight: 700; border: 1px solid #c9d4e4; background: #fff; color: #1f5fa8; border-radius: 999px; cursor: pointer; }
+  .cal-wd { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 11px; font-weight: 800; color: #5a6472; padding: 2px 0 6px; }
+  .cal-wd .sat { color: #1f5fa8; }
+  .cal-wd .sun { color: #b03a3a; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+  .cal-cell { background: #fff; border: 1px solid #e4e9f0; border-radius: 10px; min-height: 62px; padding: 3px 3px 4px; overflow: hidden; cursor: pointer; }
+  .cal-cell .dn { font-size: 12px; font-weight: 800; color: #1c2733; line-height: 1.2; }
+  .cal-cell.sat .dn { color: #1f5fa8; }
+  .cal-cell.sun .dn { color: #b03a3a; }
+  .cal-cell.out { background: #f4f6f9; border-color: #eef1f5; }
+  .cal-cell.out .dn { color: #b3bcc9; }
+  .cal-cell.today { border: 2px solid #f07d1a; padding: 2px 2px 3px; }
+  .cal-cell.today .dn::after { content: " 今日"; font-size: 9px; color: #f07d1a; }
+  .cal-cell.sel { background: #eef4ff; border-color: #1f5fa8; }
+  .cal-chip { display: block; font-size: 9px; font-weight: 700; border-radius: 5px; padding: 1px 3px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cal-chip.ok { background: #e3f4ea; color: #177245; }
+  .cal-chip.wait { background: #fdf3d0; color: #7a5b00; }
+  .cal-chip.off { background: #eef1f5; color: #98a2b3; text-decoration: line-through; }
+  .cal-more { display: block; font-size: 9px; color: #8a94a6; margin-top: 1px; }
+  .cal-legend { display: flex; gap: 10px; font-size: 11px; color: #68707c; margin-top: 8px; }
+  .cal-legend .cal-chip { display: inline-block; margin-top: 0; vertical-align: middle; }
+  .dash-chips { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .dash-chip { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 4px 10px; border: 1px solid #dfe4ec; background: #eef1f6; color: #5b6578; }
+  .dash-chip.ok { background: #e6f4ec; color: #177245; border-color: #b5dfc6; }
+  .dash-chip.warn { background: #fdf3d0; color: #7a5b00; border-color: #d9a406; }
+  .dash-chip.hot { background: #fde3cb; color: #a34d00; border-color: #d96a08; }
+  .dash-chip.eq { background: #eef7f1; color: #177245; border-color: #b5dfc6; }
+  .dash-chip.eq.ok { background: #177245; color: #fff; border-color: #177245; }
+  /* バッチ53（2.2.2）：予定詳細の配車／道具ボタンを半分サイズで同じ行に（左=配車、右=道具） */
+  .pub-actrow { display: flex; gap: 8px; margin-top: 14px; align-items: flex-start; }
+  .pub-actrow button.primary { height: 40px; font-size: 14px; }
+  .pub-place-line { margin-top: 8px; font-size: 17px; font-weight: bold; }
+  .pub-grp-place { font-size: 14px; margin-top: 1px; }
+  .att-car-row { display: flex; gap: 12px; }
+  .att-car-row > * { flex: 1; min-width: 0; }
+  /* バッチ64：横並び行の中では道具セルの余白・破線を消す（左右ボタンの高さずれ修正） */
+  .pub-actrow .pub-eq { margin-top: 0; border-top: none; padding-top: 0; }
+  .pub-nightcar { background: #eef7f1; border: 1px solid #b5dfc6; color: #14532d; border-radius: 10px; padding: 8px 10px; font-size: 13px; white-space: pre-line; }
+  .pub-nightcar.none { background: #f2f4f7; border-color: #dfe4ec; color: #8a94a6; }
+  /* バッチ55（2.4）：モダン化（サポートトップ／みんなの回答／入力状況／ダッシュボードタイル） */
+  .sup-mcard { display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 14px; padding: 12px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(20,39,63,.10); cursor: pointer; }
+  .sup-ic { width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 19px; flex: none; }
+  .sup-ic.g { background: #e3f4ea; } .sup-ic.o { background: #fdeeda; }
+  .mod-prog { height: 8px; background: #e6ebf2; border-radius: 99px; overflow: hidden; margin: 6px 0 4px; }
+  .mod-prog > div { height: 100%; background: linear-gradient(90deg, #274b8f, #4a7ec2); border-radius: 99px; }
+  .mod-prog.g > div { background: linear-gradient(90deg, #177245, #3da873); }
+  .mod-chips { display: flex; gap: 6px; margin: 8px 0 4px; flex-wrap: wrap; }
+  .mod-fchip { font-size: 11px; padding: 3px 10px; border-radius: 99px; border: 1px solid #d4dbe4; color: #68707c; background: #fff; cursor: pointer; }
+  .mod-fchip.on { background: #274b8f; color: #fff; border-color: #274b8f; }
+  .mod-row { padding: 8px 2px; border-top: 1px solid #eef1f5; }
+  .mod-r1 { display: flex; align-items: center; gap: 6px; }
+  .mod-r2 { display: flex; align-items: center; gap: 5px; margin-top: 5px; flex-wrap: wrap; }
+  .mpill { font-size: 10px; font-weight: bold; padding: 2px 8px; border-radius: 99px; flex: none; }
+  .mpill.ok { background: #177245; color: #fff; }
+  .mpill.ng { background: #f9dede; color: #b03a3a; }
+  .mpill.wait { background: #eef1f5; color: #8a94a6; }
+  .mpill.done { background: #e3f4ea; color: #177245; }
+  .mpill.pm { background: #eef4ff; color: #274b8f; }
+  .mpill.pmoff { background: #f2f4f7; color: #9aa3af; }
+  .mcar { font-size: 10px; background: #dcebfb; color: #1f5fa8; border-radius: 6px; padding: 2px 6px; font-weight: bold; }
+  .mngd { font-size: 10px; background: #f9dede; color: #b03a3a; border-radius: 6px; padding: 2px 6px; font-weight: bold; }
+  .dash-tiles { display: flex; gap: 6px; margin-top: 8px; }
+  .dash-tile { flex: 1; min-width: 0; background: #f7f9fc; border: 1px solid #e3e9f1; border-radius: 10px; padding: 7px 2px; text-align: center; cursor: pointer; }
+  .dash-tile .st { font-size: 14px; font-weight: bold; white-space: nowrap; }
+  .dash-tile .st.done { color: #177245; } .dash-tile .st.mid { color: #1f5fa8; } .dash-tile .st.wait { color: #9aa3af; }
+  .dash-tile .sl { font-size: 11px; color: #68707c; margin-top: 2px; }
+  /* バッチ125：係メニューダッシュボードのタイルは地色＋白文字（done=緑／まだ=オレンジ／開く=紺。承認モック mock_fb_dash2） */
+  .dash-tile.c-done { background: #2e7d4f; border-color: #2e7d4f; }
+  .dash-tile.c-todo { background: #f07f13; border-color: #f07f13; }
+  .dash-tile.c-open { background: #14273f; border-color: #14273f; }
+  .dash-tile.c-done .st, .dash-tile.c-todo .st, .dash-tile.c-open .st { color: #fff; }
+  .dash-tile.c-done .sl, .dash-tile.c-todo .sl, .dash-tile.c-open .sl { color: rgba(255,255,255,.85); }
+  .pub-act-l, .pub-act-r { flex: 1; min-width: 0; }
+  .dash-acts { margin-top: 10px; display: flex; gap: 8px; }
+  .dash-acts button { flex: 1; }
+  .dash-remind { margin-top: 10px; background: #f7f9fc; border: 1px solid #dfe4ec; border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+  .dash-remind textarea { width: 100%; box-sizing: border-box; margin-top: 8px; }
+  body.parent2 #tabbar { display: none; }
+  body.parent #btab-support, body.parent #btab-staff { display: none; }
+  /* メニュー画面 */
+  .menu-row { display: flex; align-items: center; background: #fff; border-radius: 16px; padding: 14px 13px; box-shadow: 0 1px 6px rgba(20,30,60,.07); margin-bottom: 9px; cursor: pointer; }
+  .menu-row-txt { flex: 1; min-width: 0; }
+  .menu-row-title { font-size: 14.5px; font-weight: 800; }
+  .menu-row-sub { font-size: 11.5px; color: #8a94a6; margin-top: 2px; }
+  .menu-chev { font-size: 16px; color: #c3ccd9; font-weight: 800; }
+  .menu-grid { display: flex; flex-wrap: wrap; gap: 9px; }
+  .menu-card { width: calc(50% - 5px); background: #fff; border-radius: 16px; padding: 13px 12px; box-shadow: 0 1px 6px rgba(20,30,60,.07); cursor: pointer; }
+  .menu-card .sup-ic { margin-bottom: 6px; }
+  .sup-ic.b { background: #dcebfb; } .sup-ic.p { background: #efe6fb; }
+  .menu-card.mc-orange { border-top-color: #ff8a2a; }
+  .menu-card.mc-blue { border-top-color: #1f5fa8; }
+  .menu-card.mc-purple { border-top-color: #8e6cc8; }
+  .menu-card.mc-green { border-top-color: #2ea36b; }
+  .menu-card-title { font-size: 14px; font-weight: 800; }
+  .menu-card-sub { font-size: 11px; color: #8a94a6; margin-top: 2px; }
+  /* バッチ67：サポート割当のモダン化 */
+  #view-supassign .support-admin > h2 { background: linear-gradient(135deg, #4c2a85, #7a4fc0); color: #fff; margin: -16px -16px 14px; padding: 16px; border-radius: 18px 18px 0 0; }
+  #view-supassign select, #view-supassign input { border: 1.5px solid #e4e9f0; border-radius: 12px; background: #fbfcfd; }
+  #view-supassign .s-slot { border-radius: 999px; padding: 6px 10px; font-weight: 600; }
+  #view-supassign .tablewrap table th { background: #f4f0fa; color: #4c2a85; }
+  #view-supassign .tablewrap table td, #view-supassign .tablewrap table th { padding: 8px 6px; }
+  #view-supassign button.sup-auto { background: linear-gradient(135deg, #4c2a85, #7a4fc0); box-shadow: 0 6px 14px rgba(122,79,192,.3); }
+  /* バッチ67：配信文作成のモダン化（生成ボタンは薄色、オレンジはコピーだけ） */
+  #view-notice button.n-gen { text-align: left; padding-left: 16px; color: #1c2733; border-radius: 16px; font-weight: 700; box-shadow: 0 2px 6px rgba(23,58,94,.14); }
+  #view-notice button.n-gen:active { transform: translateY(1px); box-shadow: none; }
+  #view-notice button.n-gen.b { background: #d7e7fa; border: 1.5px solid #8db4e2; }
+  #view-notice button.n-gen.b::before { content: "📣 "; }
+  #view-notice button.n-gen.o { background: #fce3bd; border: 1.5px solid #f0b269; }
+  #view-notice button.n-gen.o::before { content: "🚗 "; }
+  #view-notice textarea.notice { border: 1.5px solid #e4e9f0; border-radius: 16px; background: #fbfcfd; }
+  /* バッチ82：iOS は16px未満の入力欄でタップ時にズームするので配信文画面は16pxに */
+  #view-notice input, #view-notice select, #view-notice textarea { font-size: 16px; }
+  #view-notice button[onclick="copyNotice()"] { background: linear-gradient(135deg, #f08c1a, #f5a83d); color: #fff; border: none; box-shadow: 0 6px 14px rgba(240,140,26,.3); border-radius: 14px; font-weight: 800; }
+  /* バッチ67：マスタ管理のモダン化 */
+  #view-masters .me-chip { background: #eef1f5; border: none; color: #7a8494; font-weight: 700; height: 40px; }
+  #view-masters .me-chip.active { background: #26303c; color: #fff; }
+  #view-masters .me-row { border: 1px solid #e4e9f0; border-radius: 16px; padding: 13px 14px; box-shadow: 0 1px 3px rgba(20,30,60,.04); }
+  #view-masters .me-row.sel { border: 2px solid #26303c; background: #f2f5f8; }
+  #view-masters #meFilter { border: 1.5px solid #e4e9f0 !important; border-radius: 14px !important; background: #fbfcfd; }
+  #view-masters #meWarnings { border-radius: 16px !important; }
+  #view-masters input, #view-masters select, #view-masters textarea { border-radius: 12px; }
+  /* バッチ118：スタッフ専用メニュー（モック承認済みの sav-* を実アプリへ移植） */
+  .sav-row { display: flex; gap: 12px; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 12px; margin-bottom: 10px; }
+  .sav-main { flex: 1; min-width: 0; }
+  .sav-chips { margin-bottom: 8px; }
+  .sav-chips .chip { flex: 1; text-align: center; cursor: pointer; }
+  .sav-chips .chip.on { background: #1f5fa8; border-color: #1f5fa8; color: #fff; font-weight: bold; }
+  .sav-memo { width: 100%; }
+  .chip.on.ng { background: #b03a3a; border-color: #b03a3a; color: #fff; }
+  .sav-mini { height: 36px; padding: 0 12px; font-size: 13px; font-weight: 700; border: 1px solid #c9d4e4; background: #fff; color: #1f5fa8; border-radius: 999px; cursor: pointer; }
+  .sav-count { font-size: 13px; font-weight: 700; color: #173a5e; margin-bottom: 6px; }
+  .sav-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sav-memo-line { font-size: 12px; color: #5a6472; margin-top: 6px; }
+  /* バッチ118：道具リクエスト（道具リスト画面下部のスレッド） */
+  .eqreq { margin-top: 14px; border-top: 2px solid #e3e7ee; padding-top: 10px; }
+  .eqreq-hd { font-size: 14px; font-weight: bold; display: flex; align-items: center; gap: 8px; }
+  .eqreq-open { background: #b03a3a; color: #fff; font-size: 11px; font-weight: 800; border-radius: 999px; padding: 2px 8px; }
+  .eqreq-done { background: #e5f2e5; color: #2e6b2e; font-size: 11px; font-weight: 800; border-radius: 999px; padding: 2px 8px; }
+  /* バッチ123：道具リクエスト受信箱（道具リスト画面の入口の一番上） */
+  .eq-inbox { border: 1.5px solid #f0b429; background: #fffaf0; border-radius: 16px; padding: 12px 14px; margin-bottom: 12px; }
+  .eq-inbox-hd { font-size: 15px; font-weight: 800; color: #7a4d00; display: flex; align-items: center; gap: 8px; }
+  .eq-req-row { display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid #f3e2b3; cursor: pointer; }
+  .eq-req-from { font-weight: 700; color: #173a5e; font-size: 14px; }
+  .eq-req-prev { font-size: 13px; color: #5a6472; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .eq-req-open { border-top: 1px solid #f3e2b3; padding: 10px 0 2px; }
+  .eq-msg { background: #fff; border: 1px solid #e3e9ef; border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; font-size: 14px; }
+  .eq-msg .who { font-size: 12px; color: #5a6472; margin-bottom: 2px; }
+  /* バッチ119：サポート画面のダッシュボード（承認済みモック mock_support_dash.html v5 の部品） */
+  .sd-who { background: #fff6ec; border: 1px solid #f3ddc4; border-radius: 16px; padding: 12px 14px; margin-bottom: 14px; display: flex; align-items: center; gap: 12px; }
+  .sd-ava { width: 42px; height: 42px; border-radius: 50%; background: #ff8a2a; color: #fff; font-weight: 800; font-size: 18px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .sd-who .nm { font-size: 17px; font-weight: 800; color: #173a5e; }
+  .sd-who .sub2 { font-size: 12px; color: #a08b74; margin-top: 1px; }
+  .sd-change { margin-left: auto; }
+  .sd-h { font-size: 13px; font-weight: 800; color: #173a5e; margin: 0 2px 8px; }
+  .sd-tiles .dash-tile .st.warn { color: #b03a3a; }
+  #sd-picker { position: fixed; inset: 0; z-index: 999; display: none; }
+</style>
+<style>
+  .view { display: none; } .view.active { display: block; }
+  .trial-note { background:#fff7e8; border:1px solid #f0d9a8; color:#7a5a12; border-radius:10px; padding:8px 12px; font-size:12.5px; margin-bottom:12px; }
+  .pl-row { display:flex; align-items:center; gap:8px; padding:9px 0; border-bottom:1px solid #e3ebf3; }
+  .pl-name { flex:1; font-weight:700; font-size:14.5px; }
+  .pl-name .gr { font-size:11.5px; color:#5a6e82; font-weight:600; margin-left:4px; }
+  .pl-chips { display:flex; gap:5px; margin:0; }
+  .pl-chips label { flex:none; }
+  .pl-chips .chip { min-width:52px; height:38px; font-size:13px; padding:0 6px; }
+  .fld-label { display:block; font-size:12px; font-weight:700; color:#46617c; margin:12px 0 4px; }
+  .clickable { cursor:pointer; }
+  .dt-row { display:flex; gap:8px; margin:10px 0; }
+  .dt-row .sub { flex:1; }
+  .kv { margin:6px 0; font-size:14px; }
+  .kv b { color:#46617c; font-size:12px; display:block; }
+  #a-picker { display:none; } #a-picker.open { display:block; }
+  .gcal { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+  .gcal .gh { text-align:center; font-size:11px; font-weight:700; color:#46617c; padding:2px 0; }
+  .gcal .gd { min-height:44px; border:1px solid #e3ebf3; border-radius:8px; padding:3px 4px; font-size:12px; cursor:pointer; background:#fff; }
+  .gcal .gd.sel { border-color:#2f6fb2; background:#eef4fb; }
+  .gcal .gd .n { font-weight:700; }
+  .gcal .gd.sun .n { color:#c0392b; } .gcal .gd.sat .n { color:#2f6fb2; }
+  .gcal .gd .dot { font-size:10px; color:#2f6fb2; }
+</style>
+</head>
+<body>
+<header>
+  <div class="hd-in">
+    <div class="hd-txt">
+      <h1 id="hdTitle">活動サポートツール</h1>
+      <div class="hd-bar"></div>
+      <div id="hdSub" class="hd-sub">青葉ボーイズ ｜ みんなの予定</div>
+    </div>
+    <div class="hd-mark"><img src="data:image/webp;base64,UklGRqAJAABXRUJQVlA4WAoAAAAQAAAAXwAAXwAAQUxQSKUAAAABgCTAbdxm/v9p3BISALO1h4iYAIz1OGU1XULbcXJMkm+IvAPk76ZEK6X6KNdFyRZK31P+lhruqOOGWs6p55Sa3qSuE2r7nPpeo8aPqfMlan2Her8Lan6Dun9C1P7z9/8t3y/K8QmhGjdQjHeBWtxBKS6hEk8W4hrqMFiG0SrcRBHGa7BYgtUKLBdgPQ7HKEyDsI3BOQLzAPzNyDQi2IL0NTqOYQkAVlA4INQIAACwJwCdASpgAGAAPj0YiUMiIaEXi09cIAPEtQE6AfQB/AIIB/VfxAqHAHhhfW+afYn7t+I+QWO12afuf61/S/0U7UfmAfqp0vfMB5yPpZ9AD9Of//2FvoAeXD+xnwx/r5+1WIsf4btL/tv5H9EEkY+z34v8uOQ3gBerP8z+VvCfAA3Tfq9/oPRM8ZnwWvJ/YA/mH+A9Vj+k/aLzrfRn/f/xHwEfqZ/wP7j/hOJV/cBUoAssfEl2ISbWXc5o38h7uz6nDv/11YVXf9FklWfT1f61QTJ1YtEBXefb8WN5aQzBtAqS+SMRjJ+AZGmjg5zEHys0++SpwBia+o7+bMK8BqEo3otB37P0jtqg2lxZ8Z3IVeZgLvKlk4lR5JQC5ve0yWi0Tmm9a9fCzAdoO6/4vr3gRqK57lNjCVj3MucChCIgrqhn9/8AAAD+/8TRDf/qRqkKkv3/hcXbObmRJ1oUuW2I4Nmmx3p3ENg5I8jvLW0yR2mYQ6LX9nSnw/4lbW+AKTKmfMCc0KmP1V85OXkVevuSX47DeLHtOjFmFu3n4tRZzBIq4ilkaK5/ZRckbDN54v6sr95ctFod/PrJnlWK08YZFxMyhhVgJopFwc3wu99Icpehf6aP05kW0/xqMpX4YdgKjv/rpkt+TyFDLg7+0LuPuoKKc/Uc5qnzZflCK7GTzYFX3e+mjM34vARocOrsDZKbKqmJMWLOvtn5/+CF//7QP5CEvRgDZvNkn/l3tuolbqGtXziW/GmaMduQvgRzDmgP/xNi+eHZtsjA583sR4P5a4VHYAMZcjWWV8Dep/ZakodvBnX2LEEF6cbTeEkvi7ug0tGioLEWzW/1doYH1r0DefNlOfn8vE1E5UmyQOFUz52LhZ4wl5+mB3S+8jEDDWvNqHVdfs1rWddP2P0v3KRvbdO/H9xeZlbbHu8Kyak3eG+8HnasgL0sRtvMTOONC8tE5uBDoClGiXGszVOaIQjEUTL/Ds9afarQ2rr5qXRwvcb5AYtnP5KwoahQOA3IsnMXZy/9LZTvDg9VoiM/RVcAwBe9uafYMktqDSn+5fIAazfCNTuXFHr1xTtUfkmqo3gdl/1lF7yG9/7DU1a2qzfcdcyMg8BWNE+EzPwEfEs1tTfWiOaSB+Aq9F7Kqh/2MM1BrzBhcdcW4jxn01QBRNgVXYZJgXq/ZOEm8VYsrshfX5AUJs3PnfEeRzFqaGJwx/Jy4oQ5tnydFYZ2J8HDNtefwJ/rQJNZN2+RQO9hk28Hg0arWJtW4XxY9FSu2hlaNNMZzrm6mRGQi0VNAw84ed0zUT6qqMMuUIIA+irUdINW4BVafX43iqA6ykQ81Jwe5nw4cbLyZX0o3GWHEke6rgb6HQReoH/+fCBdUe8f6MWFhF+vs2Ro3hDuqgAbq07mZ0fY0mpqqt6sv+96aQk7bREUgnTAf7xijLn5p1MAgItHR/5KSgJX31b/zRm4r3732Q0yzUbm0fIKZpGF0VwPMBSlmRfdZNBDPl47LE+EFmIscFQyxYMqgiHQlRWrqaelKuPuEhC2eiF4MHSobCBuXDP1Q/FqUmwCwK8W+rVRBRocGXGed3j/hCTNHIj5nnIsPLvCn9/Lv3L+e1ZXCtdqYbHzjuqIfmR3IIwxyFpqA2p9pupMli1aBY20ANvHf8t+B8+2Tju1IWaKZ+RncLPcRpDTqikUob2GeuwMJtXqPQfPES+JpY8+dHOnBRKNrEvhLeaNneYSD4PVBG+CreTAF9joCbxf5Bb+AljeJflTMgHd9lpAHIqe6m2f9zpyHsznyhCHAVq+3z9YfLww9C6bwxpnvccGkEMfWpS/v/La5fpGm8f0gRq8D6t1rOC9w2PQtr/Y6bDvRgzkWvmuKzVUgOrWcg2+24QGORf98WoUcB/jLT23WlIoEPf7Y/CHvwXIrR1Jpw65l7Aa+EJs+yxEXXNOv3D8oOQz+uw9/i1/0IPqMavqL5avRjWGxgBBTT6G/3Vb5DM8VxGnIO6wQm/bpOTIZjrQOYbmsLl/f+t/VoACCH64Cxrj+oDvd75liGef+tsXigb5ToLyFtJyEOmsSmU3BV/TIgbhoXmlx9VuGfasvK9V5eV+M956+TVS/YEse0eYua1vAKZEkY9B+FwPvMfUjHbyO3bE9tuPDD+GqLUrl9Hv0Rnd2Xt2jNjlnlI2sh2QSDnAcsfQ+DgnIhEOAbyRvUwjHL+DVCHpoO8KWdqeyq8UmuyDrXotG1HVuLuz/1yn9GMErnkABW5m8aOSVKz2wmzxFM8G6udFqJSDjW5uKgDDdvlJLx7TieINi20C2wBLOXWUnJZQEM3vbzd+W3IlWv4aDvvNJ76ugwQCvY2brTU+//XToSxXmWWtw4qf7GEQEq64uRevQZ57+TRCTCSNr19EOKoUZf+jHT/WJRC+b8qtQvhBzpzb56hWmjwcb9foAbmkSgbj7/+o7WooV2FgvzhVLZp9kCn4PiA/xIpbTB5QPmZ+YY93mHqnjap0/mJy2pxeccwp5qBmI3FQ38BHl4otAcX5+ipRti4YAOfHMnUYTJ4/BiJnyvA4V69jM4W//unef6v1VWx1oUgW5RnmklXe92bL48kwWxZ7sEn2C8FgTMU3zbwrKHM2q96+5X+PMGIn84wl3efw+Jtx24nmLLXV9os6OYB0Wbcnu0orhMQ/7aP//5Mp0rucYR//id+0fvW5Dqb4aGa8KrVnC3XWnP1K//tApH3g7f+rqxQwgTJWeqTHv5v1/EjelNOFpj5uT9oLQVsERPATZB5FNOc4AvD/DUVb0w8Nes4kksLRNijxQ8URPGmB263f7x+zt9h5mi9XR0Hfj/jI//zoP/xpEwSDt4clsTUAswFL3eE9fPlpM/zPbY5mwfoISZLni5nvMMRgJyxMk//il1bd32rZjtmH+OSQRX5o1EmKDNXmojkx5hp5lvPEq6sjw0s3IDM+AFnjsOYr7ZMJJHXONttSZ9vOYDevu5dy4Af/rK9yEAMTex7yhLbRx4WUVTbeXFX2bAAA" alt="青葉ロゴ"></div>
+  </div>
+</header>
+<main>
+  <div class="trial-note">再現プロジェクト版（Supabase）― データはダミーです。</div>
+
+  <section id="view-pub" class="view active">
+    <div class="card">
+      <h2>📅 予定一覧</h2>
+      <div id="pubList"><p class="note">読み込み中…</p></div>
+    </div>
+    <div class="card" id="pubContactCard" style="display:none;">
+      <h3 style="margin-top:0;">遅刻・欠席・早退の連絡</h3>
+      <div id="pubContacts"></div>
+    </div>
+  </section>
+
+  <section id="view-detail" class="view">
+    <div id="detailBox"></div>
+  </section>
+
+  <section id="view-assign" class="view">
+    <div id="assignBox"></div>
+  </section>
+
+  <section id="view-notice" class="view">
+    <div id="noticeBox"></div>
+  </section>
+
+  <section id="view-stafflist" class="view">
+    <div id="staffListBox"></div>
+  </section>
+
+  <section id="view-feedback" class="view">
+    <div id="feedbackBox"></div>
+  </section>
+
+  <section id="view-equip" class="view">
+    <div id="equipBox"></div>
+  </section>
+
+  <section id="view-staffarea" class="view">
+    <div id="staffAreaBox"></div>
+  </section>
+
+  <section id="view-masters" class="view">
+    <div id="mastersBox"></div>
+  </section>
+
+  <section id="view-planedit" class="view">
+    <div id="planEditBox"></div>
+  </section>
+
+  <section id="view-supassign" class="view">
+    <div id="supAssignBox"></div>
+  </section>
+
+  <section id="view-ground" class="view">
+    <div id="groundBox"></div>
+  </section>
+
+  <section id="view-att" class="view">
+    <div id="attBox"><p class="note">読み込み中…</p></div>
+    <div class="card">
+      <h2>みんなの回答</h2>
+      <div id="attTable"></div>
+      <p class="note">未回答の家族も一覧に出ます。締め切り前に声かけの目安にしてください。</p>
+    </div>
+    <div id="a-picker">
+      <div class="att-pick-dim" onclick="pickerClose_()"></div>
+      <div class="att-pick-sheet">
+        <div class="att-pick-grab"></div>
+        <h3 style="margin:0 0 4px;">予定を選ぶ</h3>
+        <p class="note" style="margin:0 0 8px;">出欠を入力する予定を選んでください</p>
+        <div id="a-picker-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-support" class="view">
+    <div id="supportBox"></div>
+  </section>
+
+  <section id="view-staff" class="view">
+    <div id="staffList"><p class="note">読み込み中…</p></div>
+  </section>
+</main>
+
+<div id="tabbar">
+  <div class="tb-in">
+    <button type="button" id="btab-pub" class="btab active" onclick="tabGo('pub')"><span class="tb-bar"></span>予定</button>
+    <button type="button" id="btab-att" class="btab" onclick="tabGo('att')"><span class="tb-bar"></span>出欠</button>
+    <button type="button" id="btab-support" class="btab" onclick="tabGo('support')"><span class="tb-bar"></span>サポート</button>
+    <button type="button" id="btab-staff" class="btab" onclick="tabGo('staff')"><span class="tb-bar"></span>係メニュー</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+var sb = supabase.createClient('https://nyyzvuazgngtgwafsurf.supabase.co', 'sb_publishable_U2-U4JZS_GdWqieDjgC72g_QKKMiNiI');
+var WEEKDAYS = ['日','月','火','水','木','金','土'];
+var STS = ['参加','欠席','遅刻','早退'];
+var PSTS = ['参加','不参加','未定'];
+var plans = [], groups = {}, families = [], players = {}, att = {}, resp = {}, cars = [], confs = {}, assigns = {};
+var selFam = {};   // planId -> familyId
+var selSt = {};    // planId -> {playerId: status}
+var selResp = {};  // planId -> {father, mother, car, driver}
+var curAtt = '';   // 出欠で表示中の予定
+var planCars = {}; // planId -> {carId: role}
+var selRoles = {}; // carId -> role（編集中）
+var selAssign = {}; // playerId -> carId（編集中）
+var assignId = '';
+var grounds = [], places = [];
+var supPeriods = [], supNg = {}, supAns = {}, supAssign = [], supBreaks = [];
+var supPeriodId = '', supView = 'home', supNgSel = {}, saSel = {};
+var peId = '', peGroups = [];
+var reports = [], repView = '', repDate = '', repGroups = [];
+var staffList = [], mstEdit = null;
+var staffAvail = {}, saStaffId = '', saEdit = {};
+var feedback = [], eqItems = [], eqChecks = {}, eqReqs = [], eqPlanId = '';
+var noticePlanId = '', savMonth = '', slMonth = '', fbOpen = false;
+var absenceContacts = [];
+var CATS = ['練習', '練習試合', '公式戦', '球団イベント'];
+var GNUMS = ['①', '②', '③', '④', '⑤'];
+var gMonth = '', gSelDate = '', gEditId = '';
+var GROUND_STATUS = ['抽選待ち', '確定', '落選', 'キャンセル済'];
+var CAR_ROLES = ['選手配車', 'サポート道具車', '野球道具車', 'サポート配車', 'チーム道具車', '本部当番車', '本部スタッフ車', 'スタッフ車', '監督車'];
+var EQUIP_ROLES = ['サポート道具車', '野球道具車', 'チーム道具車', '本部当番車'];
+var detailId = '';
+var attFilter = 'all';
+
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function dateBlock_(ds){
+  var d = new Date(ds + 'T00:00:00');
+  var cls = 'att-pcard-dt' + (d.getDay()===0 ? ' sun' : d.getDay()===6 ? ' sat' : '');
+  return '<div class="' + cls + '"><div class="m">' + (d.getMonth()+1) + '月</div><div class="d">' + d.getDate() + '</div><div class="w">(' + WEEKDAYS[d.getDay()] + ')</div></div>';
+}
+function statusBadge_(st){
+  if (st === '確定') return '<span class="pub-badge kakutei">確定</span>';
+  if (st === '暫定') return '<span class="pub-badge zantei">暫定</span>';
+  if (st === '中止') return '<span class="pub-badge chushi">中止</span>';
+  return '';
+}
+function catHtml_(cats){
+  return (cats || []).map(function(t){
+    var cls = 'grp-cat';
+    if (t === '公式戦') cls += ' game'; else if (t === '練習試合') cls += ' practice-game'; else if (t === '球団イベント') cls += ' event';
+    return '<span class="' + cls + '">' + esc(t) + '</span>';
+  }).join('');
+}
+function answeredFams_(pid){
+  var set = {};
+  Object.keys(resp[pid] || {}).forEach(function(fid){ set[fid] = 1; });
+  var pmap = {}; Object.keys(players).forEach(function(fid){ (players[fid] || []).forEach(function(pl){ pmap[pl.id] = fid; }); });
+  Object.keys(att[pid] || {}).forEach(function(plid){ if (pmap[plid]) set[pmap[plid]] = 1; });
+  return Object.keys(set).length;
+}
+function planById_(pid){ for (var i=0;i<plans.length;i++) if (plans[i].id === pid) return plans[i]; return null; }
+function planCard_(pl, click){
+  var gl = (groups[pl.id] || []).map(function(g){
+    return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
+      '<div class="att-pcard-s">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') + (g.meet_place ? ' ｜ 集合: ' + esc(g.meet_place) : '') + '</div>';
+  }).join('');
+  return '<div class="att-pcard' + (click ? ' clickable' : '') + '"' + (click ? ' onclick="openDetail(\'' + pl.id + '\')"' : '') + '>' + dateBlock_(pl.date) +
+    '<div class="att-pcard-main"><div style="margin-bottom:2px;">' + statusBadge_(pl.status) + (pl.title ? ' <span style="font-weight:700;">' + esc(pl.title) + '</span>' : '') + '</div>' + gl +
+    '<div class="att-pcard-s">回答 ' + answeredFams_(pl.id) + ' / ' + families.length + '家族</div></div></div>';
+}
+function chips_(pid, key, values, cur, dis){
+  return '<div class="chips">' + values.map(function(v){
+    return '<label><input type="radio" name="' + key + '-' + pid + '" value="' + v + '"' + (cur===v?' checked':'') + ((dis && dis.indexOf(v) >= 0) ? ' disabled' : '') + ' onchange="pickResp(\'' + pid + '\',\'' + key + '\',\'' + v + '\')"><span class="chip">' + v + '</span></label>';
+  }).join('') + '</div>';
+}
+function respOf_(pid, fid){
+  if (selResp[pid]) return selResp[pid];
+  var r = (resp[pid] && resp[pid][fid]) || {};
+  return { father: r.father_status || '', mother: r.mother_status || '', car: (r.car_ok === true ? '可' : r.car_ok === false ? '不可' : ''), driver: r.driver || '' };
+}
+function render(){
+  document.getElementById('pubList').innerHTML = plans.map(function(pl){ return planCard_(pl, true); }).join('') || '<p class="note">予定がありません</p>';
+  renderPubContacts_();
+  renderDetail_();
+  renderAtt_();
+  renderStaff_();
+}
+function openDetail(pid){ detailId = pid; renderDetail_(); showView_('detail'); window.scrollTo(0,0); }
+function carNoticeHtml_(pl){
+  if (!confs[pl.id]) return '<p class="note">まだ決まっていません</p>';
+  var byCar = {};
+  (assigns[pl.id] || []).forEach(function(a){ (byCar[a.car_id] = byCar[a.car_id] || []).push(a); });
+  var keys = Object.keys(byCar);
+  if (!keys.length) return '<p class="note">割り当てはまだありません</p>';
+  return keys.map(function(cid){
+    var car = cars.filter(function(c){ return c.id === cid; })[0];
+    var names = byCar[cid].map(function(a){ var p = playerById_(a.player_id); return p ? esc(p.name) : ''; }).join('、');
+    return '<div class="kv"><b>' + esc(car ? car.label : '車') + '</b>' + names + '</div>';
+  }).join('');
+}
+function playerById_(id){ for (var fid in players) { var arr = players[fid]; for (var i=0;i<arr.length;i++) if (arr[i].id === id) return arr[i]; } return null; }
+function renderDetail_(){
+  var box = document.getElementById('detailBox'); if (!box) return;
+  var pl = planById_(detailId);
+  if (!pl) { box.innerHTML = ''; return; }
+  var today = new Date(); today.setHours(0,0,0,0);
+  var past = new Date(pl.date + 'T00:00:00') < today;
+  var canAtt = !past && pl.status !== '中止';
+  var ghtml = (groups[pl.id] || []).map(function(g){
+    var rows = '';
+    if (g.members_note) rows += '<div class="kv"><b>対象</b>' + esc(g.members_note) + '</div>';
+    rows += '<div class="kv"><b>集合</b>' + esc(g.meet_place || '') + (g.start_time ? ' ' + esc(g.start_time) : '') + '</div>';
+    if (g.schedule) rows += '<div class="kv"><b>スケジュール</b>' + esc(g.schedule) + '</div>';
+    if (g.dissolve_place || g.dissolve_time) rows += '<div class="kv"><b>解散</b>' + esc(g.dissolve_place || '') + (g.dissolve_time ? ' ' + esc(g.dissolve_time) : '') + '</div>';
+    if (g.free_text) rows += '<div class="kv"><b>連絡事項</b>' + esc(g.free_text) + '</div>';
+    if (g.equip_memo) rows += '<div class="kv"><b>道具車メモ</b>' + esc(g.equip_memo) + '</div>';
+    var plinks = (g.places || []).map(function(pn){ return '<a href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(pn) + '" target="_blank" rel="noopener">' + esc(pn) + '</a>'; }).join('→');
+    return '<div class="card"><div class="att-pcard-g" style="font-size:16px;">' + esc(g.num || '') + ' ' + plinks + catHtml_(g.cats) + '</div>' + rows +
+      '<div class="dt-row"><button class="sub" type="button" onclick="notYet_()">道具リスト ›</button>' +
+      '<button class="sub" type="button" onclick="toggleCars_()">配車のお知らせ ›</button></div>' +
+      '<div id="cars-' + g.id + '" style="display:none;">' + carNoticeHtml_(pl) + '</div></div>';
+  }).join('');
+  var carChip = '<span class="pub-badge ' + (confs[pl.id] ? 'kakutei' : 'zantei') + '">🚗 配車 ' + (confs[pl.id] ? '確定' : '未確定') + '</span>';
+  var carBlock = '';
+  if (pl.car_deadline) {
+    var targets = (groups[pl.id] || []).filter(function(g){
+      var ps = g.places || [];
+      if (ps.length && ps.every(function(p){ return p.indexOf('美東小') >= 0; })) return false;
+      if (g.meet_place === '現地集合' && ps.length < 2) return false;
+      return true;
+    }).map(function(g){ return esc(g.num || '') + ' ' + esc((g.places || []).join(' → ')); });
+    if (targets.length) carBlock = '<div class="pub-car"><div class="pub-car-hd">《配車ご協力のお願い》</div>' +
+      targets.map(function(t){ return '<div class="pub-car-line">' + t + '</div>'; }).join('') +
+      '<div class="pub-car-msg">◎配車にご協力可能な方は、上の「出欠を入力」から、<b class="pub-car-dl">【' + esc(pl.car_deadline) + '】</b>までに入力してください。</div></div>';
+  }
+  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'pub\')">‹ 予定一覧</button>' +
+    '<div class="card" style="margin-top:10px;"><div style="display:flex;gap:10px;align-items:flex-start;">' + dateBlock_(pl.date) +
+    '<div style="flex:1;"><div>' + statusBadge_(pl.status) + ' ' + carChip + '</div>' +
+    (pl.title ? '<div style="font-weight:800;font-size:16px;margin-top:4px;">' + esc(pl.title) + '</div>' : '') + '</div></div>' +
+    '<button class="primary" type="button" style="margin-top:10px;" ' + (canAtt ? '' : 'disabled') + ' onclick="goAtt(\'' + pl.id + '\')">出欠を入力</button>' +
+    (past ? '<p class="note">過去の予定のため、出欠は変更できません。</p>' : '') + '</div>' +
+    ghtml + carBlock;
+}
+function toggleCars_(){ var pl = planById_(detailId); (groups[pl.id] || []).forEach(function(g){ var el = document.getElementById('cars-' + g.id); if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none'; }); }
+function notYet_(){ alert('再現プロジェクト版では、まだ作っていません'); }
+function goAtt(pid){ curAtt = pid; tabGo('att'); }
+function renderPubContacts_(){
+  var card = document.getElementById('pubContactCard');
+  var el = document.getElementById('pubContacts');
+  if (!card || !el) return;
+  if (!absenceContacts.length) { card.style.display = 'none'; return; }
+  card.style.display = 'block';
+  var groups = {}, order = [];
+  absenceContacts.forEach(function(c){
+    if (!groups[c.target]) { groups[c.target] = []; order.push(c.target); }
+    groups[c.target].push(c);
+  });
+  el.innerHTML = order.map(function(t){
+    var names = groups[t].map(function(c){ return c.name; }).join('および');
+    var contact = groups[t][0].contact || '';
+    return '<div class="pub-contact-line"><span class="pub-target">' + esc(t || '') + '</span>' + esc(names + (contact ? 'へ' + contact : '')) + '</div>';
+  }).join('');
+}
+function isPast_(pl){ var t = new Date(); t.setHours(0,0,0,0); return new Date(pl.date + 'T00:00:00') < t; }
+function renderAtt_(){
+  var box = document.getElementById('attBox'); if (!box) return;
+  var pl = planById_(curAtt) || plans[0];
+  if (!pl) { box.innerHTML = '<p class="note">予定がありません</p>'; document.getElementById('attTable').innerHTML = ''; return; }
+  curAtt = pl.id;
+  var fid = selFam[pl.id] || '';
+  var opts = families.map(function(f){ return '<option value="' + f.id + '"' + (fid===f.id?' selected':'') + '>' + esc(f.name) + '</option>'; }).join('');
+  var inner = '<div onclick="pickerOpen_()">' + planCard_(pl, false) + '</div>' +
+    '<div class="card"><label class="field"><span>名前</span><select onchange="pickFam(\'' + pl.id + '\', this.value)"><option value="">（名前を選択）</option>' + opts + '</select></label>';
+  if (!fid) {
+    inner += '<span class="note">選手</span><p class="note">まず名前を選んでください。選ぶと、その家の選手の出欠が出ます。</p>';
+  } else {
+    var saved = (resp[pl.id] && resp[pl.id][fid]) || {};
+    var rp = respOf_(pl.id, fid);
+    var rows = (players[fid] || []).map(function(p){
+      var cur = (selSt[pl.id] && selSt[pl.id][p.id]) || (att[pl.id] && att[pl.id][p.id]) || '';
+      var ch = STS.map(function(v){
+        return '<label><input type="radio" name="st-' + pl.id + '-' + p.id + '" value="' + v + '"' + (cur===v?' checked':'') + ' onchange="pickSt(\'' + pl.id + '\',\'' + p.id + '\',\'' + v + '\')"><span class="chip">' + v + '</span></label>';
+      }).join('');
+      return '<div class="pl-row"><div class="pl-name">' + esc(p.name) + '<span class="gr">' + (p.grade ? p.grade + '年' : '') + '</span></div><div class="chips pl-chips">' + ch + '</div></div>';
+    }).join('');
+    var bothOut = (rp.father === '不参加' && rp.mother === '不参加');
+    inner += '<span class="note">選手</span>' + rows +
+      '<span class="fld-label">父</span>' + chips_(pl.id, 'father', PSTS, rp.father) +
+      '<span class="fld-label">母</span>' + chips_(pl.id, 'mother', PSTS, rp.mother) +
+      '<span class="fld-label">配車の可否（車を出せるか）</span>' + chips_(pl.id, 'car', ['可','不可'], rp.car, bothOut ? ['可'] : null) +
+      (rp.car === '可' ? '<span class="fld-label">運転する人</span>' + chips_(pl.id, 'driver', ['父','母'], rp.driver) : '') +
+      '<label class="field"><span>同乗者メモ（母や兄弟姉妹が乗る場合など）</span><input type="text" id="r-' + pl.id + '" placeholder="例：母･妹同乗" value="' + esc(saved.rider_memo || '') + '"></label>' +
+      '<label class="field"><span>コメント（任意）</span><input type="text" id="c-' + pl.id + '" placeholder="例：帰りだけ参加します" value="' + esc(saved.comment || '') + '"></label>' +
+      '<div class="att-savebar">' +
+      (isPast_(pl) ? '<p class="note" style="color:#b03a3a;font-weight:bold;margin:0 0 8px;">過去の予定のため、出欠は変更できません。</p>' : '') +
+      '<button class="primary" type="button"' + (isPast_(pl) ? ' disabled' : '') + ' onclick="saveAtt(\'' + pl.id + '\')">出欠を保存する</button>' +
+      '<p class="att-save-hint">保存すると「みんなの回答」に反映されます</p></div>';
+  }
+  inner += '<p class="note" id="m-' + pl.id + '" style="margin:8px 0 0;"></p></div>';
+  box.innerHTML = inner;
+  renderAttTable_(pl);
+}
+function renderAttTable_(pl){
+  var t = document.getElementById('attTable'); if (!t) return;
+  var entries = families.map(function(f){
+    var r = (resp[pl.id] || {})[f.id];
+    var ps = players[f.id] || [];
+    var sts = ps.map(function(p){ return (att[pl.id] || {})[p.id] || ''; });
+    var answered = !!r || sts.some(function(s){ return !!s; });
+    return { f: f, r: r, ps: ps, sts: sts, answered: answered, hasAbsent: sts.indexOf('欠席') >= 0 };
+  });
+  var total = entries.length;
+  var ans = entries.filter(function(e){ return e.answered; }).length;
+  var pct = total ? Math.round(ans * 100 / total) : 0;
+  var html = '<div class="mod-prog"><div style="width:' + pct + '%"></div></div>' +
+    '<p class="note" style="margin:2px 0 0;">回答 ' + ans + ' / ' + total + '家族' + (ans < total ? '（あと' + (total - ans) + '家族）' : '（全家入力済み）') + '</p>' +
+    '<div class="mod-chips">' +
+    '<span class="mod-fchip' + (attFilter==='all'?' on':'') + '" onclick="setFilter_(\'all\')">全員</span>' +
+    '<span class="mod-fchip' + (attFilter==='unans'?' on':'') + '" onclick="setFilter_(\'unans\')">未回答のみ</span>' +
+    '<span class="mod-fchip' + (attFilter==='absent'?' on':'') + '" onclick="setFilter_(\'absent\')">欠席のみ</span></div>' +
+    '<p class="note" style="margin:4px 0 0;">名前を押すと、その人の回答を表示して直せます。</p>';
+  entries.forEach(function(e){
+    if (attFilter === 'unans' && e.answered) return;
+    if (attFilter === 'absent' && !e.hasAbsent) return;
+    if (!e.answered) {
+      html += '<div class="mod-row" style="cursor:pointer;" onclick="editFam_(\'' + pl.id + '\',\'' + e.f.id + '\')"><div class="mod-r1"><b>' + esc(e.f.name) + '</b><span class="mpill wait" style="margin-left:auto;">未回答</span><span class="menu-chev">›</span></div></div>';
+      return;
+    }
+    var pills = e.ps.map(function(p, i){
+      var st = e.sts[i];
+      var cls = st === '欠席' ? 'ng' : (st ? 'ok' : 'wait');
+      var label = st || '未回答';
+      if (e.ps.length === 1) return '<span class="mpill ' + cls + '">選手 ' + esc(label) + '</span>';
+      var nm = p.name.indexOf(e.f.name) === 0 ? p.name.slice(e.f.name.length) : p.name;
+      return '<span class="mpill ' + cls + '">' + esc(nm) + ' ' + esc(label) + '</span>';
+    }).join(' ');
+    html += '<div class="mod-row" style="cursor:pointer;" onclick="editFam_(\'' + pl.id + '\',\'' + e.f.id + '\')"><div class="mod-r1"><b>' + esc(e.f.name) + '</b><span style="margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">' + pills + '</span><span class="menu-chev">›</span></div>';
+    var r2 = '';
+    if (e.r) {
+      if (e.r.father_status) r2 += '<span class="mpill ' + (e.r.father_status === '参加' ? 'pm' : 'pmoff') + '">父 ' + esc(e.r.father_status) + '</span> ';
+      if (e.r.mother_status) r2 += '<span class="mpill ' + (e.r.mother_status === '参加' ? 'pm' : 'pmoff') + '">母 ' + esc(e.r.mother_status) + '</span> ';
+      if (e.r.car_ok) r2 += '<span class="mcar">車OK' + (e.r.driver ? '・運転は' + esc(e.r.driver) : '') + '</span> ';
+      if (e.r.rider_memo) r2 += '<span class="note">同乗: ' + esc(e.r.rider_memo) + '</span> ';
+      if (e.r.comment) r2 += '<span class="note">' + esc(e.r.comment) + '</span>';
+    }
+    if (r2) html += '<div class="mod-r2">' + r2 + '</div>';
+    html += '</div>';
+  });
+  t.innerHTML = html;
+}
+function setFilter_(f){ attFilter = f; renderAtt_(); }
+function editFam_(pid, fid){ selFam[pid] = fid; delete selResp[pid]; delete selSt[pid]; renderAtt_(); window.scrollTo(0, 0); }
+function pickerOpen_(){
+  document.getElementById('a-picker-list').innerHTML = plans.map(function(pl){ return '<div onclick="pickPlan_(\'' + pl.id + '\')">' + planCard_(pl, false) + '</div>'; }).join('');
+  document.getElementById('a-picker').classList.add('open');
+}
+function pickerClose_(){ document.getElementById('a-picker').classList.remove('open'); }
+function pickPlan_(pid){ curAtt = pid; pickerClose_(); renderAtt_(); }
+function roleCap_(car, role){ return EQUIP_ROLES.indexOf(role) >= 0 ? (car.capacity_players_equip || 0) : (car.capacity_players || 0); }
+function availCars_(pid){
+  return cars.filter(function(c){
+    if (c.is_team_car) return true;
+    var r = (resp[pid] || {})[c.family_id];
+    return !!(r && r.car_ok);
+  });
+}
+function roleOf_(pid, car){
+  if (selRoles[car.id] !== undefined) return selRoles[car.id];
+  if (planCars[pid] && planCars[pid][car.id]) return planCars[pid][car.id];
+  return car.is_team_car ? 'チーム道具車' : '選手配車';
+}
+function groupGrades_(g){
+  var m = String(g.members_note || '').match(/([1-6])年生/g);
+  if (!m) return null;
+  return m.map(function(x){ return Number(x.charAt(0)); });
+}
+function attending_(pid){
+  var out = [];
+  Object.keys(players).forEach(function(fid){ (players[fid] || []).forEach(function(p){
+    var st = (att[pid] || {})[p.id];
+    if (st === '参加' || st === '遅刻' || st === '早退') out.push(p);
+  }); });
+  return out;
+}
+function openAssign(pid){ assignId = pid; selRoles = {}; selAssign = {}; renderAssign_(); showView_('assign'); window.scrollTo(0,0); }
+function renderAssign_(){
+  var box = document.getElementById('assignBox'); if (!box) return;
+  var pl = planById_(assignId); if (!pl) { box.innerHTML = ''; return; }
+  var pid = pl.id;
+  var av = availCars_(pid);
+  var roleRows = av.map(function(c){
+    var cur = roleOf_(pid, c);
+    var opts = CAR_ROLES.concat(['役割なし']).map(function(r){ return '<option value="' + r + '"' + (cur===r?' selected':'') + '>' + r + '</option>'; }).join('');
+    return '<div class="pl-row"><div class="pl-name">' + esc(c.label) + '<span class="gr">選手 ' + roleCap_(c, cur) + '人まで</span></div>' +
+      '<select onchange="selRoles[\'' + c.id + '\']=this.value; renderAssign_();">' + opts + '</select></div>';
+  }).join('');
+  var playerCars = av.filter(function(c){ return roleOf_(pid, c) === '選手配車' && roleCap_(c, '選手配車') > 0; });
+  var attAll = attending_(pid);
+  var ghtml = (groups[pid] || []).map(function(g){
+    var ps = g.places || [];
+    if (ps.length && ps.every(function(x){ return x.indexOf('美東小') >= 0; })) return '';
+    var grades = groupGrades_(g);
+    var members = attAll.filter(function(p){ return !grades || grades.indexOf(p.grade) >= 0; });
+    if (!members.length) return '';
+    var rows = members.map(function(p){
+      var cur = selAssign[p.id] !== undefined ? selAssign[p.id] : ((assigns[pid] || []).filter(function(a){ return a.player_id === p.id; })[0] || {}).car_id || '';
+      var opts = '<option value="">未割当</option>' + playerCars.map(function(c){ return '<option value="' + c.id + '"' + (cur===c.id?' selected':'') + '>' + esc(c.label) + '</option>'; }).join('');
+      return '<div class="pl-row"><div class="pl-name">' + esc(p.name) + '<span class="gr">' + (p.grade ? p.grade + '年' : '') + '</span></div>' +
+        '<select onchange="selAssign[\'' + p.id + '\']=this.value">' + opts + '</select></div>';
+    }).join('');
+    return '<div style="margin-top:10px;"><div class="att-pcard-g" style="font-size:15px;">' + esc(g.num || '') + ' ' + esc(ps.join('→')) + '</div>' + rows + '</div>';
+  }).join('');
+  var unassigned = attAll.filter(function(p){
+    var cur = selAssign[p.id] !== undefined ? selAssign[p.id] : ((assigns[pid] || []).filter(function(a){ return a.player_id === p.id; })[0] || {}).car_id || '';
+    return !cur;
+  }).map(function(p){ return p.name; });
+  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+    '<div style="margin-top:10px;">' + planCard_(pl, false) + '</div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">使う車と役割</h3>' +
+    (roleRows || '<p class="note">予定を選ぶと、出欠で「車を出せる」と答えた家の車が出ます。</p>') +
+    '<button class="primary" type="button" style="margin-top:10px;" onclick="saveRoles_()">車と役割を保存する</button>' +
+    '<div class="edit-banner">車と役割を変えたら、必ず先に保存してください。</div>' +
+    '<p class="note" id="am1" style="margin:6px 0 0;"></p></div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">割り振り</h3>' + ghtml +
+    '<div class="dt-row"><button class="sub" type="button" onclick="autoAssign_()">自動で割り振る</button>' +
+    '<button class="sub" type="button" onclick="saveAssign_()">割り振りを保存する</button></div>' +
+    '<p class="note" id="am2" style="margin:6px 0 0;">' + (unassigned.length ? '未割当: ' + unassigned.join('、') : '全員割り振り済みです') + '</p></div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">配車の確定</h3>' +
+    '<p class="note" style="margin:2px 0;">状態: ' + (confs[pid] ? '確定済み（保護者に見えています）' : '未確定（保護者には見えません）') + '</p>' +
+    (confs[pid]
+      ? '<button class="sub" type="button" onclick="setConfirm_(false)">確定を取り消す</button>'
+      : '<button class="primary" type="button" onclick="setConfirm_(true)">配車を確定する</button>') +
+    '<p class="note" id="am3" style="margin:6px 0 0;"></p></div>';
+}
+async function clearConfirm_(pid){ await sb.from('car_confirmations').delete().eq('plan_id', pid); delete confs[pid]; }
+async function saveRoles_(){
+  var pid = assignId;
+  var av = availCars_(pid);
+  await sb.from('plan_cars').delete().eq('plan_id', pid);
+  var rows = av.map(function(c){ return { plan_id: pid, car_id: c.id, role: roleOf_(pid, c), updated_at: new Date().toISOString() }; });
+  if (rows.length) { var r = await sb.from('plan_cars').upsert(rows, { onConflict: 'plan_id,car_id' }); if (r.error) { document.getElementById('am1').textContent = '保存できませんでした: ' + r.error.message; return; } }
+  var noRole = {}; av.forEach(function(c){ if (roleOf_(pid, c) === '役割なし') noRole[c.id] = 1; });
+  var cur = assigns[pid] || [];
+  for (var i=0;i<cur.length;i++) if (noRole[cur[i].car_id]) await sb.from('assignments').delete().eq('plan_id', pid).eq('player_id', cur[i].player_id);
+  await clearConfirm_(pid);
+  selRoles = {};
+  await load(); openAssign(pid);
+  document.getElementById('am1').textContent = '保存しました';
+}
+async function saveAssign_(){
+  var pid = assignId;
+  await sb.from('assignments').delete().eq('plan_id', pid);
+  var rows = [];
+  attending_(pid).forEach(function(p){
+    var cid = selAssign[p.id] !== undefined ? selAssign[p.id] : ((assigns[pid] || []).filter(function(a){ return a.player_id === p.id; })[0] || {}).car_id || '';
+    if (cid) rows.push({ plan_id: pid, group_num: '', car_id: cid, player_id: p.id, updated_at: new Date().toISOString() });
+  });
+  if (rows.length) { var r = await sb.from('assignments').insert(rows); if (r.error) { document.getElementById('am2').textContent = '保存できませんでした: ' + r.error.message; return; } }
+  await clearConfirm_(pid);
+  selAssign = {};
+  await load(); openAssign(pid);
+  document.getElementById('am2').textContent = '保存しました';
+}
+async function autoAssign_(){
+  var pid = assignId;
+  var av = availCars_(pid);
+  var playerCars = av.filter(function(c){ return roleOf_(pid, c) === '選手配車' && roleCap_(c, '選手配車') > 0; });
+  var attAll = attending_(pid);
+  var result = {};
+  (groups[pid] || []).forEach(function(g){
+    var ps = g.places || [];
+    if (ps.length && ps.every(function(x){ return x.indexOf('美東小') >= 0; })) return;
+    var grades = groupGrades_(g);
+    var members = attAll.filter(function(p){ return !grades || grades.indexOf(p.grade) >= 0; });
+    if (!members.length) return;
+    var famsInGroup = {}; members.forEach(function(p){ famsInGroup[p.family_id] = 1; });
+    var cand = playerCars.filter(function(c){ return famsInGroup[c.family_id]; })
+      .sort(function(a, b){ return roleCap_(b, '選手配車') - roleCap_(a, '選手配車'); });
+    var chosen = [], capSum = 0;
+    for (var i=0;i<cand.length && capSum < members.length;i++) { chosen.push(cand[i]); capSum += roleCap_(cand[i], '選手配車'); }
+    var load = {}; chosen.forEach(function(c){ load[c.id] = 0; });
+    members.filter(function(p){ return chosen.some(function(c){ return c.family_id === p.family_id; }); }).forEach(function(p){
+      var own = chosen.filter(function(c){ return c.family_id === p.family_id; })[0];
+      if (load[own.id] < roleCap_(own, '選手配車')) { result[p.id] = own.id; load[own.id]++; }
+    });
+    members.forEach(function(p){
+      if (result[p.id]) return;
+      for (var j=0;j<chosen.length;j++) { if (load[chosen[j].id] < roleCap_(chosen[j], '選手配車')) { result[p.id] = chosen[j].id; load[chosen[j].id]++; break; } }
+    });
+  });
+  selAssign = result;
+  renderAssign_();
+  var un = attAll.filter(function(p){ return !result[p.id]; }).map(function(p){ return p.name; });
+  document.getElementById('am2').textContent = un.length ? ('自動で割り振りました。未割当: ' + un.join('、') + '（保存ボタンで確定）') : '自動で割り振りました（保存ボタンで確定）';
+}
+async function setConfirm_(on){
+  var pid = assignId;
+  if (on) { var r = await sb.from('car_confirmations').upsert({ plan_id: pid, confirmed_at: new Date().toISOString() }, { onConflict: 'plan_id' }); if (r.error) { document.getElementById('am3').textContent = r.error.message; return; } confs[pid] = new Date().toISOString(); }
+  else await clearConfirm_(pid);
+  renderAssign_(); renderStaff_();
+}
+function openGround(){
+  if (!gMonth) { var d = new Date(); gMonth = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0'); gSelDate = gMonth + '-' + String(d.getDate()).padStart(2,'0'); }
+  renderGround_(); showView_('ground'); window.scrollTo(0,0);
+}
+function gBadge_(st){
+  if (st === '確定') return '<span class="pub-badge kakutei">確定</span>';
+  if (st === '抽選待ち') return '<span class="pub-badge zantei">抽選待ち</span>';
+  return '<span class="pub-badge chushi">' + esc(st) + '</span>';
+}
+function renderGround_(){
+  var box = document.getElementById('groundBox'); if (!box) return;
+  var parts = gMonth.split('-'); var y = Number(parts[0]), m = Number(parts[1]);
+  var first = new Date(y, m-1, 1); var lastDay = new Date(y, m, 0).getDate();
+  var byDate = {}; grounds.forEach(function(g){ (byDate[g.date] = byDate[g.date] || []).push(g); });
+  var cells = '';
+  ['日','月','火','水','木','金','土'].forEach(function(w){ cells += '<div class="gh">' + w + '</div>'; });
+  for (var i=0;i<first.getDay();i++) cells += '<div></div>';
+  for (var d=1; d<=lastDay; d++) {
+    var ds = gMonth + '-' + String(d).padStart(2,'0');
+    var dow = new Date(y, m-1, d).getDay();
+    var rs = byDate[ds] || [];
+    cells += '<div class="gd' + (ds===gSelDate?' sel':'') + (dow===0?' sun':dow===6?' sat':'') + '" onclick="gPick_(\'' + ds + '\')"><div class="n">' + d + '</div>' +
+      (rs.length ? '<div class="dot">' + rs.map(function(r){ return esc(r.place); }).join('<br>') + '</div>' : '') + '</div>';
+  }
+  var dayList = (byDate[gSelDate] || []).map(function(g){
+    return '<div class="mod-row"><div class="mod-r1"><b>' + esc(g.place) + '</b><span style="margin-left:auto;">' + gBadge_(g.status) + '</span></div>' +
+      '<div class="note" style="margin-top:2px;">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') +
+      (g.fee ? ' ｜ 使用料 ' + g.fee + '円' : '') +
+      (g.cancel_deadline ? ' ｜ キャンセル期日 ' + esc(g.cancel_deadline) + (g.cancel_time ? ' ' + esc(g.cancel_time) : '') : '') +
+      (g.memo ? ' ｜ ' + esc(g.memo) : '') + '</div>' +
+      '<div class="dt-row"><button class="sub" type="button" onclick="gEdit_(\'' + g.id + '\')">編集</button>' +
+      '<button class="sub" type="button" onclick="gDel_(\'' + g.id + '\')">削除</button></div></div>';
+  }).join('');
+  var edit = grounds.filter(function(g){ return g.id === gEditId; })[0] || {};
+  var placeOpts = places.filter(function(x){ return x.reservable; }).map(function(x){ return x.name; });
+  var curPlace = edit.place || '';
+  var isOther = curPlace && placeOpts.indexOf(curPlace) < 0;
+  var opts = placeOpts.map(function(n){ return '<option value="' + esc(n) + '"' + (curPlace===n?' selected':'') + '>' + esc(n) + '</option>'; }).join('') +
+    '<option value="__other"' + (isOther ? ' selected' : '') + '>その他</option>';
+  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+    '<div class="card" style="margin-top:10px;"><div style="display:flex;align-items:center;gap:8px;">' +
+    '<button class="sub" type="button" onclick="gMove_(-1)">‹</button>' +
+    '<div style="flex:1;text-align:center;font-weight:800;font-size:16px;">' + y + '年' + m + '月</div>' +
+    '<button class="sub" type="button" onclick="gMove_(1)">›</button></div>' +
+    '<div class="gcal" style="margin-top:8px;">' + cells + '</div></div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">' + esc(gSelDate) + ' の予約</h3>' + (dayList || '<p class="note">予約はありません</p>') + '</div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">' + (gEditId ? '予約を編集' : '予約を追加') + '</h3>' +
+    '<label class="field"><span>施設</span><select id="gf-place" onchange="document.getElementById(\'gf-place-other\').style.display = this.value===\'__other\' ? \'block\' : \'none\'">' + opts + '</select></label>' +
+    '<input type="text" id="gf-place-other" placeholder="施設名を入力" style="display:' + (isOther ? 'block' : 'none') + ';width:100%;margin-bottom:8px;" value="' + (isOther ? esc(curPlace) : '') + '">' +
+    '<label class="field"><span>日付</span><input type="date" id="gf-date" value="' + esc(edit.date || gSelDate) + '"></label>' +
+    '<label class="field"><span>開始</span><input type="time" id="gf-start" value="' + esc(edit.start_time || '09:00') + '"></label>' +
+    '<label class="field"><span>終了</span><input type="time" id="gf-end" value="' + esc(edit.end_time || '17:00') + '"></label>' +
+    '<label class="field"><span>状態</span><select id="gf-status">' + GROUND_STATUS.map(function(st){ return '<option value="' + st + '"' + ((edit.status || '抽選待ち')===st?' selected':'') + '>' + st + '</option>'; }).join('') + '</select></label>' +
+    '<label class="field"><span>キャンセル期日</span><input type="date" id="gf-deadline" value="' + esc(edit.cancel_deadline || '') + '"></label>' +
+    '<label class="field"><span>キャンセル時刻</span><input type="time" id="gf-deadtime" value="' + esc(edit.cancel_time || '') + '"></label>' +
+    '<label class="field"><span>使用料（円）</span><input type="number" id="gf-fee" value="' + (edit.fee != null ? edit.fee : '') + '"></label>' +
+    '<label class="field"><span>メモ</span><input type="text" id="gf-memo" value="' + esc(edit.memo || '') + '"></label>' +
+    '<button class="primary" type="button" onclick="gSave_()">保存する</button>' +
+    (gEditId ? '<button class="sub" type="button" style="margin-top:8px;" onclick="gEditId=\'\'; renderGround_();">新規入力に戻す</button>' : '') +
+    '<p class="note" id="gm" style="margin:6px 0 0;"></p></div>';
+}
+function gMove_(d){
+  var parts = gMonth.split('-'); var dt = new Date(Number(parts[0]), Number(parts[1]) - 1 + d, 1);
+  gMonth = dt.getFullYear() + '-' + String(dt.getMonth()+1).padStart(2,'0');
+  gSelDate = gMonth + '-01';
+  renderGround_();
+}
+function gPick_(ds){ gSelDate = ds; gEditId = ''; renderGround_(); }
+function gEdit_(id){ gEditId = id; renderGround_(); window.scrollTo(0, document.body.scrollHeight); }
+async function gSave_(){
+  var sel = document.getElementById('gf-place');
+  var place = sel.value === '__other' ? document.getElementById('gf-place-other').value.trim() : sel.value;
+  var msg = document.getElementById('gm');
+  if (!place) { msg.textContent = '施設を入れてください。'; return; }
+  var date = document.getElementById('gf-date').value;
+  if (!date) { msg.textContent = '日付を選んでください。'; return; }
+  var fee = document.getElementById('gf-fee').value;
+  var obj = {
+    place: place, date: date,
+    start_time: document.getElementById('gf-start').value || null,
+    end_time: document.getElementById('gf-end').value || null,
+    status: document.getElementById('gf-status').value,
+    cancel_deadline: document.getElementById('gf-deadline').value || null,
+    cancel_time: document.getElementById('gf-deadtime').value || null,
+    fee: fee === '' ? null : Number(fee),
+    memo: document.getElementById('gf-memo').value,
+    updated_at: new Date().toISOString()
+  };
+  var r = gEditId ? await sb.from('ground_reservations').update(obj).eq('id', gEditId) : await sb.from('ground_reservations').insert(obj);
+  if (r.error) { msg.textContent = '保存できませんでした: ' + r.error.message; return; }
+  gEditId = ''; gSelDate = date; gMonth = date.slice(0, 7);
+  await load(); openGround();
+}
+async function gDel_(id){
+  var r = await sb.from('ground_reservations').delete().eq('id', id);
+  if (r.error) { alert('削除できませんでした: ' + r.error.message); return; }
+  if (gEditId === id) gEditId = '';
+  await load(); openGround();
+}
+function schoolYear_(ds){ var d = new Date(ds + 'T00:00:00'); return d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; }
+function gradeOf_(kiki, ds){ if (!kiki) return 0; return (schoolYear_(ds) - 2026) + 46 - kiki; }
+function supPeriod_(){ for (var i=0;i<supPeriods.length;i++) if (supPeriods[i].id === supPeriodId) return supPeriods[i]; return supPeriods[0] || null; }
+function periodDates_(per){
+  if (!per) return [];
+  var out = [];
+  var d = new Date(per.start_date + 'T00:00:00');
+  var end = new Date(per.end_date + 'T00:00:00');
+  while (d <= end) {
+    var w = d.getDay();
+    if (w === 0 || w === 6) {
+      var ds = d.getFullYear() + '-' + ('0'+(d.getMonth()+1)).slice(-2) + '-' + ('0'+d.getDate()).slice(-2);
+      if (!supBreaks.some(function(b){ return ds >= b.start_date && ds <= b.end_date; })) out.push(ds);
+    }
+    d.setDate(d.getDate() + 1);
+  }
+  return out;
+}
+function myFamId_(){ try { return localStorage.getItem('repro_family_id') || ''; } catch(e){ return ''; } }
+function famById_(fid){ for (var i=0;i<families.length;i++) if (families[i].id === fid) return families[i]; return null; }
+function dateLabel_(ds){ var d = new Date(ds + 'T00:00:00'); return (d.getMonth()+1) + '/' + d.getDate() + '（' + WEEKDAYS[d.getDay()] + '）'; }
+function supGo_(v){ supView = v; renderSupport_(); window.scrollTo(0,0); }
+function renderSupport_(){
+  var box = document.getElementById('supportBox'); if (!box) return;
+  if (supView === 'roster') { renderRoster_(box); return; }
+  if (supView === 'apply') { renderApply_(box); return; }
+  if (supView === 'report') { renderReportList_(box); return; }
+  if (supView === 'repform') { renderReportForm_(box); return; }
+  var fid = myFamId_();
+  var fam = famById_(fid);
+  var per = supPeriod_();
+  var today = new Date(); today.setHours(0,0,0,0);
+  var nextSup = supAssign.filter(function(a){ return a.family_id === fid && new Date(a.date + 'T00:00:00') >= today; }).sort(function(a,b){ return a.date < b.date ? -1 : 1; })[0];
+  var answered = !!(per && (supAns[per.id] || {})[fid]);
+  box.innerHTML =
+    '<div class="card" style="background:#eef4fb;"><div style="font-weight:800;font-size:16px;">' + (fam ? esc(fam.name) + 'さん' : '名前が未選択です') + '</div>' +
+    (fam ? '' : '<p class="note" style="margin:2px 0 0;">出欠の画面で名前を選ぶと、ここにあなたの状態が出ます。</p>') + '</div>' +
+    '<h3 style="margin:12px 0 6px;">あなたのダッシュボード</h3>' +
+    '<div style="display:flex;gap:8px;">' +
+    '<div class="card" style="flex:1;margin:0;"><div class="note">次のサポート</div><div style="font-weight:800;">' + (nextSup ? dateLabel_(nextSup.date) : 'なし') + '</div></div>' +
+    '<div class="card" style="flex:1;margin:0;"><div class="note">未提出の活動報告</div><div style="font-weight:800;">' + unsubmittedCount_(fid) + '件</div></div>' +
+    '<div class="card" style="flex:1;margin:0;"><div class="note">申告の状態</div><div style="font-weight:800;">' + (per ? (answered ? '回答済み' : '未入力') : '―') + '</div></div>' +
+    '</div>' +
+    '<div class="st-div"></div><div class="st-sec">サポートメニュー</div>' +
+    '<div class="menu-grid">' +
+    menuCard_('mc-green', '📋', 'g', '活動報告', 'その日の活動を報告する（全員）', 'supGo_(\'report\')') +
+    menuCard_('mc-purple', '🤝', 'p', 'サポート予定', '決まったサポートを確認する（全員）', 'supGo_(\'roster\')') +
+    menuCard_('mc-orange', '📅', 'o', 'サポート予定申告', '都合の悪い日を入れる（全員）', 'supGo_(\'apply\')') +
+    '</div>';
+}
+function renderRoster_(box){
+  var today = new Date(); today.setHours(0,0,0,0);
+  var rows = supAssign.filter(function(a){ return new Date(a.date + 'T00:00:00') >= today; })
+    .sort(function(a,b){ return a.date < b.date ? -1 : 1; })
+    .map(function(a){
+      var f = famById_(a.family_id);
+      var g = f ? gradeOf_(f.kiki, a.date) : 0;
+      return '<div class="mod-row"><div class="mod-r1"><b>' + dateLabel_(a.date) + '</b>' +
+        '<span style="margin-left:auto;"><b>' + esc(f ? f.name : '') + '</b>' + (g ? ' <span class="mpill ok">' + g + '年</span>' : '') + (a.group_num ? ' ' + esc(a.group_num) : '') + '</span></div></div>';
+    }).join('');
+  box.innerHTML = '<button class="sub" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
+    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">サポート予定</h3>' + (rows || '<p class="note">予定はまだありません</p>') + '</div>';
+}
+function renderApply_(box){
+  var per = supPeriod_();
+  var fid = myFamId_();
+  var dates = periodDates_(per);
+  var savedNg = (per && supNg[per.id] && supNg[per.id][fid]) || [];
+  var days = dates.map(function(ds){
+    var on = supNgSel[ds] !== undefined ? supNgSel[ds] : savedNg.indexOf(ds) >= 0;
+    return '<div onclick="supNgSel[\'' + ds + '\']=' + (on ? 'false' : 'true') + '; renderSupport_();" style="display:flex;align-items:center;gap:8px;padding:10px 12px;margin:6px 0;border-radius:10px;cursor:pointer;' +
+      (on ? 'background:#fdecec;border:1.5px solid #d9534f;' : 'background:#fff;border:1px solid #d7e0ec;') + '">' +
+      '<b>' + dateLabel_(ds) + '</b>' + (on ? '<span style="color:#d9534f;font-weight:700;">都合が悪い</span>' : '<span class="note">タップで選択</span>') + '</div>';
+  }).join('');
+  var perOpts = supPeriods.map(function(x){ return '<option value="' + x.id + '"' + (per && x.id===per.id?' selected':'') + '>' + esc(x.label) + '</option>'; }).join('');
+  var famOpts = families.map(function(f){ return '<option value="' + f.id + '"' + (fid===f.id?' selected':'') + '>' + esc(f.name) + '</option>'; }).join('');
+  var status = families.map(function(f){
+    var ans = per && supAns[per.id] && supAns[per.id][f.id];
+    var ngN = per && supNg[per.id] && supNg[per.id][f.id] ? supNg[per.id][f.id].length : 0;
+    return '<div class="pl-row"><div class="pl-name">' + esc(f.name) + 'さん</div><div>' +
+      (ans ? '<span class="mpill ok">回答済み</span>' + (ngN ? ' <span class="note">都合の悪い日 ' + ngN + '日</span>' : ' <span class="note">都合の悪い日なし</span>') : '<span class="mpill ng">未回答</span>') + '</div></div>';
+  }).join('');
+  box.innerHTML = '<button class="sub" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
+    '<div class="card" style="margin-top:10px;"><h2 style="margin-top:0;">⚾ サポート予定申告（都合の悪い日）</h2>' +
+    '<div class="row2">' +
+    '<label class="field"><span>期間</span><select onchange="supPeriodId=this.value; supNgSel={}; renderSupport_();">' + perOpts + '</select></label>' +
+    '<label class="field"><span>名前</span><select onchange="pickSupFam_(this.value)"><option value="">（名前を選択）</option>' + famOpts + '</select></label></div>' +
+    '<p class="note">その期間の土日・祝日のうち、サポート当番をできない日（都合の悪い日）をすべて選んで保存してください。できない日が無い場合は、そのまま保存してください（選んだ日は赤くなります）。</p>' +
+    (fid ? days : '<p class="note">まず名前を選んでください。</p>') +
+    '<div class="att-savebar"><button class="primary" type="button" onclick="saveNg_()">都合を保存する</button>' +
+    '<p class="note" id="sm" style="margin:6px 0 0;"></p></div>' +
+    '<h3>みんなの入力状況</h3>' + status + '</div>';
+}
+function pickSupFam_(fid){ try { localStorage.setItem('repro_family_id', fid || ''); } catch(e){} supNgSel = {}; renderSupport_(); }
+async function saveNg_(){
+  var per = supPeriod_(); var fid = myFamId_();
+  var msg = document.getElementById('sm');
+  if (!per || !fid) { msg.textContent = '期間と名前を確認してください'; return; }
+  var dates = periodDates_(per);
+  var bad = dates.filter(function(ds){
+    var saved = (supNg[per.id] && supNg[per.id][fid]) || [];
+    return supNgSel[ds] !== undefined ? supNgSel[ds] : saved.indexOf(ds) >= 0;
+  });
+  await sb.from('support_ng').delete().eq('period_id', per.id).eq('family_id', fid);
+  if (bad.length) {
+    var r = await sb.from('support_ng').insert(bad.map(function(ds){ return { period_id: per.id, family_id: fid, date: ds }; }));
+    if (r.error) { msg.textContent = '保存できませんでした: ' + r.error.message; return; }
+  }
+  var r2 = await sb.from('support_answered').upsert({ period_id: per.id, family_id: fid, updated_at: new Date().toISOString() }, { onConflict: 'period_id,family_id' });
+  if (r2.error) { msg.textContent = '保存できませんでした: ' + r2.error.message; return; }
+  supNgSel = {};
+  await load(); supView = 'apply'; renderSupport_();
+  var m2 = document.getElementById('sm'); if (m2) m2.textContent = '保存しました';
+}
+function poolFor_(ds){
+  var all = [], single = [];
+  families.forEach(function(f){
+    var g = gradeOf_(f.kiki, ds);
+    var ok = (g === 1 || g === 2) || (g === 3 && ds <= schoolYear_(ds) + '-08-31');
+    if (!ok) return;
+    all.push(f.id);
+    if (f.kiki === 44) single.push(f.id);
+  });
+  return { all: all, single: single };
+}
+function openSupAssign(){ renderSupAssign_(); showView_('supassign'); window.scrollTo(0,0); }
+function saCurrent_(ds){
+  if (saSel[ds] !== undefined) return saSel[ds];
+  return supAssign.filter(function(a){ return a.date === ds; }).map(function(a){ return a.family_id; });
+}
+function renderSupAssign_(){
+  var box = document.getElementById('supAssignBox'); if (!box) return;
+  var per = supPeriod_();
+  var dates = periodDates_(per);
+  var perOpts = supPeriods.map(function(x){ return '<option value="' + x.id + '"' + (per && x.id===per.id?' selected':'') + '>' + esc(x.label) + '</option>'; }).join('');
+  var rows = dates.map(function(ds){
+    var pool = poolFor_(ds);
+    var cur = saCurrent_(ds);
+    var sels = [0, 1].map(function(slot){
+      var opts = '<option value="">（なし）</option>' + pool.all.map(function(fid){
+        var f = famById_(fid);
+        return '<option value="' + fid + '"' + (cur[slot]===fid?' selected':'') + '>' + esc(f ? f.name : '') + '（' + gradeOf_(f ? f.kiki : 0, ds) + '年）</option>';
+      }).join('');
+      return '<select onchange="saPick_(\'' + ds + '\',' + slot + ',this.value)">' + opts + '</select>';
+    }).join(' ');
+    var ngNames = pool.all.filter(function(fid){ return ((supNg[per.id] || {})[fid] || []).indexOf(ds) >= 0; }).map(function(fid){ var f = famById_(fid); return f ? f.name : ''; });
+    return '<div class="pl-row"><div class="pl-name">' + dateLabel_(ds) + (ngNames.length ? '<span class="gr">NG: ' + ngNames.join('・') + '</span>' : '') + '</div><div>' + sels + '</div></div>';
+  }).join('');
+  var breaks = supBreaks.map(function(b){
+    return '<div class="pl-row"><div class="pl-name">' + esc(b.start_date) + ' 〜 ' + esc(b.end_date) + (b.memo ? '<span class="gr">' + esc(b.memo) + '</span>' : '') + '</div>' +
+      '<button class="sub" type="button" onclick="delBreak_(\'' + b.id + '\')">削除</button></div>';
+  }).join('');
+  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">サポート割当</h3>' +
+    '<label class="field"><span>期間</span><select onchange="supPeriodId=this.value; saSel={}; renderSupAssign_();">' + perOpts + '</select></label>' +
+    rows +
+    '<div class="dt-row"><button class="sub" type="button" onclick="autoSup_()">自動で割り振る</button>' +
+    '<button class="sub" type="button" onclick="saveSup_()">保存する</button></div>' +
+    '<p class="note" id="sam" style="margin:6px 0 0;"></p></div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">活動休み</h3>' + (breaks || '<p class="note">登録はありません</p>') +
+    '<label class="field"><span>開始日</span><input type="date" id="sb-start"></label>' +
+    '<label class="field"><span>終了日</span><input type="date" id="sb-end"></label>' +
+    '<label class="field"><span>メモ</span><input type="text" id="sb-memo"></label>' +
+    '<button class="sub" type="button" onclick="addBreak_()">活動休みを追加</button></div>';
+}
+function saPick_(ds, slot, fid){
+  var cur = saCurrent_(ds).slice();
+  while (cur.length < 2) cur.push('');
+  cur[slot] = fid;
+  saSel[ds] = cur.filter(function(x){ return !!x; });
+  renderSupAssign_();
+}
+async function saveSup_(){
+  var per = supPeriod_(); if (!per) return;
+  var dates = periodDates_(per);
+  for (var i=0;i<dates.length;i++) await sb.from('support_assignments').delete().eq('date', dates[i]);
+  var rows = [];
+  dates.forEach(function(ds){ saCurrent_(ds).forEach(function(fid){ rows.push({ date: ds, family_id: fid }); }); });
+  var msg = document.getElementById('sam');
+  if (rows.length) { var r = await sb.from('support_assignments').insert(rows); if (r.error) { msg.textContent = '保存できませんでした: ' + r.error.message; return; } }
+  saSel = {};
+  await load(); renderSupAssign_();
+  document.getElementById('sam').textContent = '保存しました';
+}
+async function autoSup_(){
+  var per = supPeriod_(); if (!per) return;
+  var dates = periodDates_(per);
+  var counts = {}, result = {}, missing = [];
+  dates.forEach(function(ds){
+    var pool = poolFor_(ds);
+    var singleSet = {}; pool.single.forEach(function(fid){ singleSet[fid] = 1; });
+    var cands = pool.all.filter(function(fid){ return (((supNg[per.id] || {})[fid] || []).indexOf(ds) < 0); });
+    var picks = [];
+    for (var slot = 0; slot < 2; slot++) {
+      var singleUsed = picks.some(function(x){ return !!singleSet[x]; });
+      var avail = cands.filter(function(fid){ return picks.indexOf(fid) < 0 && !(singleUsed && singleSet[fid]); });
+      if (!avail.length) break;
+      var min = null;
+      avail.forEach(function(fid){ var c = counts[fid] || 0; if (min === null || c < min) min = c; });
+      var tied = avail.filter(function(fid){ return (counts[fid] || 0) === min; });
+      var pick = tied[Math.floor(Math.random() * tied.length)];
+      picks.push(pick); counts[pick] = (counts[pick] || 0) + 1;
+    }
+    result[ds] = picks;
+    if (picks.length < 2) missing.push(ds);
+  });
+  saSel = result;
+  renderSupAssign_();
+  document.getElementById('sam').textContent = '自動で割り振りました' + (missing.length ? '（2家そろわない日: ' + missing.map(dateLabel_).join('、') + '）' : '') + '。保存ボタンで確定します';
+}
+async function addBreak_(){
+  var st = document.getElementById('sb-start').value, en = document.getElementById('sb-end').value;
+  if (!st || !en) return;
+  var r = await sb.from('support_breaks').insert({ start_date: st, end_date: en, memo: document.getElementById('sb-memo').value });
+  if (r.error) { alert('追加できませんでした: ' + r.error.message); return; }
+  await load(); renderSupAssign_();
+}
+async function delBreak_(id){
+  await sb.from('support_breaks').delete().eq('id', id);
+  await load(); renderSupAssign_();
+}
+var peCalYm = '', peStatus = '暫定', peAfterSave = false;
+function openPlanList(){ openPlanEdit(''); }
+function blankGroup_(n){
+  return { num: String(n + 1), places: [''], cats: [], event: '', members: '', meet: '三角ベース駐車場', time: '', kind: '出発', endtime: '', end: '', schedule: '', free: '', carmemo: '' };
+}
+function openPlanEdit(pid){
+  var pl = pid ? planById_(pid) : null;
+  peId = pl ? pl.id : '';
+  peStatus = pl && pl.status !== '中止' ? pl.status : '暫定';
+  peAfterSave = false;
+  peCalYm = pl ? pl.date.slice(0, 7) : curMonth_();
+  peGroups = pl ? (groups[pl.id] || []).map(function(g){
+    var tm = String(g.start_time || '').match(/(\d{1,2})時(\d{2})分(集合|出発)/);
+    var cats = (g.cats || []).slice();
+    var ev = '';
+    cats = cats.filter(function(c){ if (EVENTS.indexOf(c) >= 0) { ev = c; return false; } return true; });
+    return { num: (g.num || '').replace(/[①②③④⑤]/, function(m){ return String('①②③④⑤'.indexOf(m) + 1); }) || '1',
+      places: (g.places && g.places.length ? g.places.slice() : ['']), cats: cats, event: ev,
+      members: g.members_note || '', meet: g.meet_place || '', time: tm ? tm[1] + ':' + tm[2] : (g.start_time || ''), kind: tm ? tm[3] : '出発',
+      endtime: g.dissolve_time || '', end: g.dissolve_place || '', schedule: g.schedule || '', free: g.free_text || '', carmemo: g.equip_memo || '' };
+  }) : [blankGroup_(0)];
+  if (!peGroups.length) peGroups = [blankGroup_(0)];
+  renderPlanEdit_(); showView_('planedit'); window.scrollTo(0,0);
+  if (pl) { var dEl = document.getElementById('pe-date'); if (dEl) dEl.value = pl.date; setPeTitle_(pl); }
+}
+var EVENTS = ['青葉カップ', '卒団式', '入団式', '三送会', 'スネークスデー', '体験会'];
+var PLAN_TITLES = ['活動予定のお知らせ&配車ご協力のお願い', 'ナイター練習&道具車決定のお知らせ', '予定変更のお知らせ'];
+function setPeTitle_(pl){
+  var t = document.getElementById('pe-title'); if (t) t.value = pl.title || '';
+  var dl = String(pl.car_deadline || '');
+  var m = dl.match(/(\d{4}-\d{2}-\d{2})/);
+  var de = document.getElementById('pe-dl-date'); if (de && m) de.value = m[1];
+  var mt = dl.match(/(\d{1,2}時)/);
+  var te = document.getElementById('pe-dl-time'); if (te && mt) te.value = mt[1];
+}
+function peCalNav_(delta){ peSync_(); peCalYm = shiftMonth_(peCalYm, delta); renderPlanEdit_(); }
+function peCalHtml_(){
+  var parts = peCalYm.split('-'), y = Number(parts[0]), m = Number(parts[1]);
+  var first = new Date(y, m - 1, 1), days = new Date(y, m, 0).getDate();
+  var byDate = {};
+  plans.forEach(function(pl){ byDate[pl.date] = pl; });
+  var cells = '';
+  for (var i = 0; i < first.getDay(); i++) cells += '<div></div>';
+  for (var dd = 1; dd <= days; dd++) {
+    var ds = peCalYm + '-' + ('0' + dd).slice(-2);
+    var pl = byDate[ds];
+    var mark = pl ? '<div style="font-size:9px;font-weight:700;color:' + (pl.status === '中止' ? '#b03a3a' : (pl.status === '確定' ? '#2ea36b' : '#e07b1f')) + ';">' + (pl.status === '中止' ? '中止' : pl.status) + '</div>' : '';
+    cells += '<div onclick="peCalPick_(\'' + ds + '\')" style="text-align:center;padding:4px 0;border-radius:8px;cursor:pointer;' + (pl ? 'background:#eef4fb;' : '') + '"><div style="font-size:13px;">' + dd + '</div>' + mark + '</div>';
+  }
+  return '<div style="display:flex;align-items:center;gap:8px;margin:4px 0 8px;">' +
+    '<button class="sav-mini" type="button" onclick="peCalNav_(-1)">‹ 前の月</button>' +
+    '<div style="font-weight:bold;flex:1;text-align:center;">' + y + '年' + m + '月</div>' +
+    '<button class="sav-mini" type="button" onclick="peCalNav_(1)">次の月 ›</button></div>' +
+    '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;">' + cells + '</div>' +
+    '<p class="note" style="margin:4px 0 0;">予定のある日を押すと、その予定を直せます。</p>';
+}
+function peCalPick_(ds){
+  var pl = null;
+  plans.forEach(function(x){ if (x.date === ds) pl = x; });
+  if (pl) { openPlanEdit(pl.id); return; }
+  peSync_();
+  peId = '';
+  renderPlanEdit_();
+  var dEl = document.getElementById('pe-date'); if (dEl) dEl.value = ds;
+}
+function peGroupHtml_(g, gi){
+  var placeInputs = g.places.map(function(pv, pi){
+    return '<label class="field" style="margin-bottom:6px;"><input type="text" class="pe-place" list="placeList" placeholder="例：美しが丘公園G" value="' + esc(pv) + '"></label>';
+  }).join('');
+  var chips = CATS.map(function(c){
+    var on = g.cats.indexOf(c) >= 0;
+    return '<button type="button" class="chipbtn' + (on ? ' on' : '') + '" onclick="peToggleCat_(' + gi + ',\'' + c + '\')">' + c + '</button>';
+  }).join('');
+  return '<div class="group-block">' +
+    '<label class="field"><span>グループ番号</span><select class="pe-num">' +
+    ['1','2','3'].map(function(n){ return '<option value="' + n + '"' + (g.num===n?' selected':'') + '>' + '①②③'[Number(n)-1] + '</option>'; }).join('') + '</select></label>' +
+    '<span class="note">活動場所</span><div>' + placeInputs + '</div>' +
+    '<button class="sub" type="button" onclick="peAddPlace_(' + gi + ')">＋ 活動場所を追加</button>' +
+    '<div style="height:8px"></div>' +
+    '<label class="field"><span>活動概要（このグループ）</span></label>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px;">' + chips + '</div>' +
+    (g.cats.indexOf('球団イベント') >= 0 ? '<label class="field"><span>イベントの種類</span><select class="pe-event"><option value="">（選んでください）</option>' +
+      EVENTS.map(function(e){ return '<option' + (g.event===e?' selected':'') + '>' + e + '</option>'; }).join('') + '</select></label>' : '<input type="hidden" class="pe-event" value="' + esc(g.event) + '">') +
+    '<label class="field"><span>メンバー説明</span><input type="text" class="pe-members" list="memberList" placeholder="例：2年生全員・1年生全員" value="' + esc(g.members) + '"></label>' +
+    '<label class="field"><span>集合場所</span><input type="text" class="pe-meet" list="placeList" placeholder="例：三角ベース駐車場" value="' + esc(g.meet) + '"></label>' +
+    '<div class="row2">' +
+      '<label class="field"><span>時刻</span><input type="text" class="pe-time" placeholder="例：7:00" value="' + esc(g.time) + '"></label>' +
+      '<label class="field"><span>集合／出発</span><select class="pe-kind"><option' + (g.kind==='集合'?' selected':'') + '>集合</option><option' + (g.kind==='出発'?' selected':'') + '>出発</option></select></label>' +
+    '</div>' +
+    '<div class="row2">' +
+      '<label class="field"><span>解散時刻（任意）</span><input type="text" class="pe-endtime" placeholder="例：15:30" value="' + esc(g.endtime) + '"></label>' +
+      '<label class="field"><span>解散場所（任意）</span><input type="text" class="pe-end" list="placeList" placeholder="例：三角ベース駐車場" value="' + esc(g.end) + '"></label>' +
+    '</div>' +
+    '<label class="field"><span>スケジュール本文</span><textarea class="pe-schedule" placeholder="到着・練習・試合などの流れを書きます">' + esc(g.schedule) + '</textarea></label>' +
+    '<label class="field"><span>自由記入（ナイター文の※書きなど）</span><textarea class="pe-free" placeholder="その回だけの注意書きを書きます">' + esc(g.free) + '</textarea></label>' +
+    '<label class="field"><span>道具車メモ（ナイター文用・自由記載）</span><textarea class="pe-car" placeholder="例：往復2年生: ○○父車">' + esc(g.carmemo) + '</textarea></label>' +
+    '<button class="sub danger" type="button" onclick="peDelGroup_(' + gi + ')">このグループを消す</button>' +
+    '</div>';
+}
+function renderPlanEdit_(){
+  var box = document.getElementById('planEditBox'); if (!box) return;
+  var pl = peId ? planById_(peId) : null;
+  var pastPlans = plans.filter(function(x){ return x.date < todayDs_(); });
+  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+    '<div class="card plan-admin" style="margin-top:10px;">' +
+    '<h2 style="margin-top:0;">' + (pl ? '予定を直す' : '予定を作る') + '</h2>' +
+    peCalHtml_() +
+    '<label class="field" style="width:calc(50% - 4px);"><span>日付</span><input type="date" id="pe-date" onchange="peDateChange_()"></label>' +
+    '<div style="display:flex;gap:8px;margin:2px 0 10px;">' +
+      '<button class="sub" type="button" style="flex:1;" onclick="openPlanEdit(\'\')">入力を消して新規にする</button>' +
+      '<button class="sub" type="button" style="flex:1;" onclick="peCopyToggle_()">過去の予定をコピー</button>' +
+    '</div>' +
+    '<div id="pe-copy-list" style="display:none;margin-bottom:10px;">' +
+      (pastPlans.length ? pastPlans.map(function(x){ return '<div class="mod-row" style="cursor:pointer;" onclick="peCopy_(\'' + x.id + '\')"><b>' + dateLabel_(x.date) + '</b> をコピー</div>'; }).join('') : '<p class="note">過去の予定はまだありません</p>') +
+    '</div>' +
+    '<label class="field"><span>タイトル</span><select id="pe-title"><option value="">（選択）</option>' +
+      PLAN_TITLES.map(function(t){ return '<option>' + t + '</option>'; }).join('') + '</select></label>' +
+    '<label class="field"><span>配車協力入力期限</span></label>' +
+    '<div class="row2">' +
+      '<label class="field"><span>日付</span><input type="date" id="pe-dl-date"></label>' +
+      '<label class="field"><span>時間</span><select id="pe-dl-time"><option value="">（選択）</option><option>9時</option><option>12時</option><option>15時</option><option>17時</option><option>18時</option><option>20時</option><option>21時</option></select></label>' +
+    '</div>' +
+    '<h3>グループ（同じ日に行き先が分かれる場合は複数）</h3>' +
+    peGroups.map(peGroupHtml_).join('') +
+    '<button class="sub" type="button" onclick="peAddGroup_()">＋ グループを追加</button>' +
+    '<p class="note">活動場所は「＋ 活動場所を追加」で増やせます。場所名はマスタの候補からも選べます。</p>' +
+    '<label class="field"><span>状態（あとから変えられます）</span></label>' +
+    '<div class="st-toggle">' +
+      '<button type="button" class="' + (peStatus==='暫定'?'on':'') + '" onclick="peStatus=\'暫定\'; peSync_(); renderPlanEdit_();">暫定</button>' +
+      '<button type="button" class="' + (peStatus==='確定'?'on':'') + '" onclick="peStatus=\'確定\'; peSync_(); renderPlanEdit_();">確定</button>' +
+    '</div>' +
+    '<p class="note">新しい予定は「暫定」で保存し、内容が固まったら「確定」に切り替えます。「更新あり」が出るのは、確定したあとに内容が変わったときだけです。</p>' +
+    '<div class="att-savebar"><button class="primary" type="button" onclick="savePlan_()">予定を保存する</button></div>' +
+    '<p class="note" id="pem" style="margin:6px 0 0;"></p>' +
+    (peAfterSave ? '<div style="margin-top:14px;"><button class="primary" type="button" onclick="openNoticeFor_(\'' + peId + '\')">このまま配信文を作る</button><p class="note">保存した予定を選んだ状態で、配信文作成の画面を開きます。</p></div>' : '') +
+    (pl ? '<div style="height:8px"></div><button class="danger" type="button" onclick="peDelete_()">この予定を削除する</button>' : '') +
+    (pl ? '<div style="margin-top:16px;"><h3>予定の中止</h3>' +
+      (pl.status === '中止'
+        ? '<p class="note">この予定は中止になっています。</p><button class="sub" type="button" onclick="setPlanStatus_(\'暫定\')">中止を取り消す</button>'
+        : '<button class="danger" type="button" onclick="setPlanStatus_(\'中止\')">予定を中止にする</button>') + '</div>' : '') +
+    '</div>' +
+    '<datalist id="placeList">' + places.map(function(x){ return '<option value="' + esc(x.name) + '">'; }).join('') + '<option value="三角ベース駐車場"><option value="現地集合"></datalist>' +
+    '<datalist id="memberList"><option value="1年生全員"><option value="2年生全員"><option value="3年生全員"><option value="全学年"></datalist>';
+  if (pl) { var dEl = document.getElementById('pe-date'); if (dEl) dEl.value = pl.date; setPeTitle_(pl); }
+}
+function todayDs_(){ var d = new Date(); return d.getFullYear() + '-' + ('0'+(d.getMonth()+1)).slice(-2) + '-' + ('0'+d.getDate()).slice(-2); }
+function peDateChange_(){
+  var v = peVal_('pe-date');
+  var pl = null;
+  plans.forEach(function(x){ if (x.date === v) pl = x; });
+  if (pl && pl.id !== peId) openPlanEdit(pl.id);
+}
+function peCopyToggle_(){ var el = document.getElementById('pe-copy-list'); if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none'; }
+function peCopy_(pid){ openPlanEdit(pid); peId = ''; peAfterSave = false; renderPlanEdit_(); var m = document.getElementById('pem'); if (m) m.textContent = 'コピーしました。日付を決めて保存してください'; }
+function peVal_(id){ var el = document.getElementById(id); return el ? el.value : ''; }
+function peSync_(){
+  var blocks = document.querySelectorAll('#planEditBox .group-block');
+  blocks.forEach(function(b, gi){
+    if (!peGroups[gi]) return;
+    var g = peGroups[gi];
+    g.num = b.querySelector('.pe-num').value;
+    g.places = []; b.querySelectorAll('.pe-place').forEach(function(i){ g.places.push(i.value); });
+    if (!g.places.length) g.places = [''];
+    var ev = b.querySelector('.pe-event'); g.event = ev ? ev.value : g.event;
+    g.members = b.querySelector('.pe-members').value;
+    g.meet = b.querySelector('.pe-meet').value;
+    g.time = b.querySelector('.pe-time').value;
+    g.kind = b.querySelector('.pe-kind').value;
+    g.endtime = b.querySelector('.pe-endtime').value;
+    g.end = b.querySelector('.pe-end').value;
+    g.schedule = b.querySelector('.pe-schedule').value;
+    g.free = b.querySelector('.pe-free').value;
+    g.carmemo = b.querySelector('.pe-car').value;
+  });
+}
+function peToggleCat_(gi, c){ peSync_(); var g = peGroups[gi]; var i = g.cats.indexOf(c); if (i >= 0) g.cats.splice(i, 1); else g.cats.push(c); renderPlanEdit_(); }
+function peAddPlace_(gi){ peSync_(); peGroups[gi].places.push(''); renderPlanEdit_(); }
+function peAddGroup_(){ peSync_(); peGroups.push(blankGroup_(peGroups.length)); renderPlanEdit_(); }
+function peDelGroup_(gi){ peSync_(); peGroups.splice(gi, 1); if (!peGroups.length) peGroups = [blankGroup_(0)]; renderPlanEdit_(); }
+async function savePlan_(){
+  peSync_();
+  var msg = document.getElementById('pem');
+  var date = peVal_('pe-date');
+  if (!date) { msg.textContent = '日付を選んでください'; return; }
+  var dup = null;
+  plans.forEach(function(x){ if (x.date === date && x.id !== peId) dup = x; });
+  if (dup) { msg.textContent = 'その日はすでに予定があります。カレンダーから選んで直してください'; return; }
+  var dlDate = peVal_('pe-dl-date'), dlTime = peVal_('pe-dl-time');
+  var deadline = '';
+  if (dlDate) { var dd = new Date(dlDate + 'T00:00:00'); deadline = dlDate + (dlTime ? ' ' + dlTime : ''); }
+  var row = { date: date, title: peVal_('pe-title'), status: peStatus, car_deadline: deadline, updated_at: new Date().toISOString() };
+  var pid = peId;
+  if (pid) {
+    var r = await sb.from('plans').update(row).eq('id', pid);
+    if (r.error) { msg.textContent = '保存できませんでした: ' + r.error.message; return; }
+  } else {
+    var r2 = await sb.from('plans').insert(row).select().single();
+    if (r2.error) { msg.textContent = '保存できませんでした: ' + r2.error.message; return; }
+    pid = r2.data.id; peId = pid;
+  }
+  await sb.from('plan_groups').delete().eq('plan_id', pid);
+  var grows = peGroups.map(function(g, i){
+    var cats = g.cats.slice();
+    if (g.event && cats.indexOf('球団イベント') >= 0) cats.push(g.event);
+    var tm = String(g.time || '').match(/(\d{1,2})[:：](\d{1,2})/);
+    var start = tm ? Number(tm[1]) + '時' + ('0' + Number(tm[2])).slice(-2) + '分' + g.kind : (g.time || '');
+    return { plan_id: pid, num: '①②③④⑤'[Number(g.num || 1) - 1] || '', places: g.places.map(function(x){ return x.trim(); }).filter(Boolean),
+      cats: cats, members_note: g.members, meet_place: g.meet, start_time: start, end_time: g.endtime,
+      dissolve_place: g.end, dissolve_time: g.endtime, schedule: g.schedule, free_text: g.free, equip_memo: g.carmemo, sort: i + 1 };
+  });
+  var r3 = await sb.from('plan_groups').insert(grows);
+  if (r3.error) { msg.textContent = 'グループの保存でエラー: ' + r3.error.message; return; }
+  peAfterSave = true;
+  await load(); renderPlanEdit_();
+  document.getElementById('pem').textContent = '保存しました';
+}
+async function peDelete_(){
+  if (!peId) return;
+  await sb.from('plan_groups').delete().eq('plan_id', peId);
+  var r = await sb.from('plans').delete().eq('id', peId);
+  if (r.error) { alert('削除できませんでした: ' + r.error.message); return; }
+  peId = '';
+  await load(); openPlanEdit('');
+}
+async function setPlanStatus_(st){
+  if (!peId) return;
+  var r = await sb.from('plans').update({ status: st, updated_at: new Date().toISOString() }).eq('id', peId);
+  if (r.error) { alert('エラー: ' + r.error.message); return; }
+  if (st !== '中止') peStatus = st;
+  await load(); openPlanEdit(peId);
+}
+function reportForDate_(ds){ for (var i=0;i<reports.length;i++) if (reports[i].date === ds && reports[i].status !== '取消') return reports[i]; return null; }
+function unsubmittedCount_(fid){
+  var n = 0, seen = {};
+  supAssign.forEach(function(a){
+    if (a.family_id !== fid || seen[a.date]) return;
+    seen[a.date] = 1;
+    var submitted = supAssign.some(function(b){ return b.date === a.date && reportSubmitted_(b.date); });
+    if (!submitted) n++;
+  });
+  return n;
+}
+function reportSubmitted_(ds){ return reports.some(function(r){ return r.date === ds && (r.status === '提出済み' || r.status === 'チェック済み' || r.status === '取込済み'); }); }
+var repFilter = 'all', repReporter = '', repDetailId = '', repGroupIdx = 0, repCancelOpen = false;
+function repById_(id){ for (var i=0;i<reports.length;i++) if (reports[i].id === id) return reports[i]; return null; }
+function blankRepGroup_(){
+  return { places: [''], reporter: '', reporterFree: '', departure: '三角ベース駐車場', departureFree: '', vehicles: [{ driver: '' }], vias: [], legs: [], parkings: [], tolls: [], notes: '' };
+}
+function repGroupTotals_(g){
+  var km = (g.legs || []).reduce(function(a, l){ return a + (Number(l.km) || 0); }, 0);
+  var pk = (g.parkings || []).reduce(function(a, x){ return a + (Number(x.fee) || 0); }, 0);
+  var tl = (g.tolls || []).reduce(function(a, x){ return a + (Number(x.fee) || 0); }, 0);
+  return { km: km, parking: pk, toll: tl, cost: pk + tl };
+}
+function repTotals_(){
+  var t = { km: 0, parking: 0, toll: 0, cost: 0 };
+  repGroups.forEach(function(g){ var x = repGroupTotals_(g); t.km += x.km; t.parking += x.parking; t.toll += x.toll; t.cost += x.cost; });
+  return t;
+}
+function repPoints_(g){
+  var dep = g.departure === '__other__' ? (g.departureFree || '') : g.departure;
+  var pts = [dep].concat((g.places || []).map(function(x){ return x.trim(); }).filter(Boolean)).concat((g.vias || []).map(function(x){ return x.trim(); }).filter(Boolean));
+  return pts.filter(Boolean);
+}
+function repRebuildLegs_(g){
+  var pts = repPoints_(g);
+  var old = {};
+  (g.legs || []).forEach(function(l){ old[l.from + '→' + l.to] = l.km; });
+  g.legs = [];
+  for (var i = 0; i + 1 < pts.length; i++) g.legs.push({ from: pts[i], to: pts[i + 1], km: old[pts[i] + '→' + pts[i + 1]] || '' });
+}
+function renderReportList_(box){
+  var planOpts = '<option value="">白紙から作る</option>' + plans.map(function(pl){ return '<option value="' + pl.date + '">' + dateLabel_(pl.date) + '</option>'; }).join('');
+  var filtered = reports.filter(function(r){
+    if (repFilter === 'draft' && r.status !== '下書き') return false;
+    if (repFilter === 'submitted' && !(r.status === '提出済み' || r.status === 'チェック済み' || r.status === '取込済み')) return false;
+    if (repFilter === 'cancelled' && r.status !== '取消') return false;
+    if (repReporter && r.reporter_name !== repReporter) return false;
+    return true;
+  });
+  var rows = filtered.map(function(r){
+    return '<div class="mod-row" style="cursor:pointer;" onclick="repDetailId=\'' + r.id + '\'; repCancelOpen=false; renderSupport_();"><div class="mod-r1"><b>' + dateLabel_(r.date) + '</b>' +
+      '<span style="margin-left:auto;"><span class="mpill ' + (r.status === '取消' ? 'ng' : 'ok') + '">' + esc(r.status) + '</span></span><span class="menu-chev">›</span></div>' +
+      '<div class="note">報告者: ' + esc(r.reporter_name || '') + ' ｜ 総距離 ' + r.total_distance + 'km ｜ 費用合計 ' + r.total_cost + '円</div></div>';
+  }).join('');
+  var reporters = [];
+  reports.forEach(function(r){ if (r.reporter_name && reporters.indexOf(r.reporter_name) < 0) reporters.push(r.reporter_name); });
+  var detail = repDetailId ? repDetailHtml_(repById_(repDetailId)) : '';
+  box.innerHTML = '<button class="sub" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
+    '<div class="card" style="margin-top:10px;"><p class="hint" style="margin-top:0;">報告の一覧です。新しく作るときは、予定を選ぶと配車などが入った状態で始められます。予定がない日は「白紙から作る」のままでどうぞ。</p>' +
+    '<label class="field"><span>予定から作る（日付で選ぶ）</span><select id="rp-newplan">' + planOpts + '</select></label>' +
+    '<button type="button" class="primary" onclick="repNew_()">新規報告を作成</button></div>' +
+    '<div class="card"><h3 style="margin-top:0;">報告一覧</h3>' +
+    '<div class="rp-tabs">' +
+    [['all','すべて'],['draft','下書き'],['submitted','提出済み'],['cancelled','取り消し済み']].map(function(t){
+      return '<button type="button" class="' + (repFilter===t[0]?'on':'') + '" onclick="repFilter=\'' + t[0] + '\'; renderSupport_();">' + t[1] + '</button>';
+    }).join('') + '</div>' +
+    '<label class="field"><span>報告者で絞り込む</span><select onchange="repReporter=this.value; renderSupport_();"><option value="">全員</option>' +
+    reporters.map(function(n){ return '<option' + (repReporter===n?' selected':'') + '>' + esc(n) + '</option>'; }).join('') + '</select></label>' +
+    (rows || '<p class="note">報告はまだありません</p>') + '</div>' + detail;
+}
+function repText_(r){
+  var d = new Date(r.date + 'T00:00:00');
+  var lines = ['【活動報告】' + (d.getMonth()+1) + '月' + d.getDate() + '日（' + WEEKDAYS[d.getDay()] + '）', '報告者：' + (r.reporter_name || '')];
+  var gs = (r.payload && r.payload.groups) || [];
+  gs.forEach(function(g, gi){
+    var t = repGroupTotals_(g);
+    lines.push('');
+    lines.push('■ グループ' + (gi + 1) + '：' + (g.places || []).filter(Boolean).join('→'));
+    var drivers = (g.vehicles || []).map(function(v){ return v.driver; }).filter(Boolean);
+    if (drivers.length) lines.push('配車：' + drivers.join('、'));
+    if ((g.legs || []).length) lines.push('距離：' + g.legs.map(function(l){ return l.from + '→' + l.to + ' ' + (l.km || 0) + 'km'; }).join(' / ') + '（合計 ' + t.km + 'km）');
+    if (t.parking) lines.push('駐車場代：' + t.parking + '円');
+    if (t.toll) lines.push('高速代：' + t.toll + '円');
+    if (g.notes) lines.push('備考：' + g.notes);
+  });
+  lines.push('');
+  lines.push('費用合計（駐車場代＋高速代） ' + r.total_cost + ' 円');
+  lines.push('★1日の合計　総距離 ' + r.total_distance + ' km ／ 費用合計 ' + r.total_cost + ' 円');
+  return lines.join('\n');
+}
+function repDetailHtml_(r){
+  if (!r) return '';
+  var gs = (r.payload && r.payload.groups) || [];
+  var body = gs.length ? gs.map(function(g, gi){
+    var t = repGroupTotals_(g);
+    return '<div style="margin-bottom:10px;"><b>グループ' + (gi + 1) + '</b>：' + esc((g.places || []).filter(Boolean).join('→')) +
+      '<div class="note">配車: ' + esc((g.vehicles || []).map(function(v){ return v.driver; }).filter(Boolean).join('、') || 'なし') + '</div>' +
+      '<div class="note">距離: ' + t.km + 'km ｜ 駐車場代: ' + t.parking + '円 ｜ 高速代: ' + t.toll + '円</div>' +
+      (g.notes ? '<div class="note">備考: ' + esc(g.notes) + '</div>' : '') + '</div>';
+  }).join('') : '<p class="note">総距離 ' + r.total_distance + 'km ｜ 費用合計 ' + r.total_cost + '円</p>';
+  var locked = (r.status === '取込済み' || r.status === 'チェック済み');
+  return '<div class="card"><h3 style="margin-top:0;">報告書</h3>' + body +
+    '<p class="hint" style="margin-top:14px;">報告書テキスト（LINEなどに貼る用）</p>' +
+    '<pre class="rp-text">' + esc(repText_(r)) + '</pre>' +
+    '<div class="btn-row"><button type="button" class="sub" onclick="repCopyText_()">報告書テキストをコピー</button>' +
+    '<button type="button" class="sub" onclick="repDetailId=\'\'; renderSupport_();">閉じる</button></div>' +
+    (r.status === '取消' ? '<p class="msg" style="color:#b91c1c;font-weight:bold;">取り消し済み' + (r.cancel_reason ? '（理由：' + esc(r.cancel_reason) + '）' : '') + '</p>' : '') +
+    '<p class="msg" style="font-weight:bold;">状態：' + esc(r.status) + '</p>' +
+    '<div class="btn-row">' +
+    (!locked && r.status !== '取消' ? '<button type="button" class="sub" onclick="repEdit_(\'' + r.id + '\')">編集する</button>' : '') +
+    (r.status === '下書き' ? '<button type="button" class="primary" onclick="repDetailSubmit_(\'' + r.id + '\')">提出する</button>' : '') +
+    (r.status !== '取消' && !locked ? '<button type="button" class="sub danger" onclick="repCancelOpen=true; renderSupport_();">この報告を取り消す</button>' : '') +
+    (r.status === '取消' ? '<button type="button" class="sub" onclick="repRestore_(\'' + r.id + '\')">取り消しを戻す</button>' : '') +
+    '</div>' +
+    (r.status === '提出済み' ? '<div class="btn-row"><button type="button" class="primary" onclick="repDetailCheck_(\'' + r.id + '\')">会計チェックOK（確定する）</button></div>' : '') +
+    (repCancelOpen && r.status !== '取消' ? '<div style="margin-top:10px;"><label for="rp-cancel-reason">取り消しの理由（必須）</label>' +
+      '<textarea id="rp-cancel-reason" placeholder="例：金額を間違えたので登録し直します"></textarea>' +
+      '<div class="btn-row"><button type="button" class="sub danger" onclick="repDetailCancel_(\'' + r.id + '\')">取り消しを実行する</button>' +
+      '<button type="button" class="sub" onclick="repCancelOpen=false; renderSupport_();">やめる</button></div></div>' : '') +
+    '</div>';
+}
+function repCopyText_(){
+  var r = repById_(repDetailId); if (!r) return;
+  if (navigator.clipboard) navigator.clipboard.writeText(repText_(r));
+  alert('コピーしました');
+}
+async function repDetailSubmit_(id){
+  var r = await sb.from('reports').update({ status: '提出済み', updated_at: new Date().toISOString() }).eq('id', id);
+  if (r.error) { alert('エラー: ' + r.error.message); return; }
+  await load(); renderSupport_();
+}
+async function repDetailCheck_(id){
+  var r = await sb.from('reports').update({ status: '取込済み', updated_at: new Date().toISOString() }).eq('id', id);
+  if (r.error) { alert('エラー: ' + r.error.message); return; }
+  await load(); renderSupport_();
+}
+async function repDetailCancel_(id){
+  var reason = document.getElementById('rp-cancel-reason').value.trim();
+  if (!reason) { alert('理由を書いてください'); return; }
+  var r = await sb.from('reports').update({ status: '取消', cancel_reason: reason, updated_at: new Date().toISOString() }).eq('id', id);
+  if (r.error) { alert('エラー: ' + r.error.message); return; }
+  repCancelOpen = false;
+  await load(); renderSupport_();
+}
+async function repRestore_(id){
+  var r = await sb.from('reports').update({ status: '下書き', cancel_reason: '', updated_at: new Date().toISOString() }).eq('id', id);
+  if (r.error) { alert('エラー: ' + r.error.message); return; }
+  await load(); renderSupport_();
+}
+function repNew_(){
+  var ds = document.getElementById('rp-newplan').value;
+  openReportForm(ds);
+}
+function openReportForm(ds){
+  repDate = ds || todayDs_();
+  repEditId = '';
+  repGroupIdx = 0;
+  var pl = null;
+  plans.forEach(function(x){ if (x.date === repDate) pl = x; });
+  repGroups = [blankRepGroup_()];
+  if (pl) {
+    repGroups = (groups[pl.id] || []).map(function(g){
+      var bg = blankRepGroup_();
+      bg.places = (g.places && g.places.length) ? g.places.slice() : [''];
+      var drivers = [];
+      (assigns[pl.id] || []).forEach(function(a){
+        if (!a.car_id) return;
+        var c = null; cars.forEach(function(x){ if (x.id === a.car_id) c = x; });
+        if (c && !c.is_team_car) { var f = famById_(c.family_id); var nm = f ? f.name : c.label; if (drivers.indexOf(nm) < 0) drivers.push(nm); }
+      });
+      if (drivers.length) bg.vehicles = drivers.map(function(nm){ return { driver: nm }; });
+      repRebuildLegs_(bg);
+      return bg;
+    });
+    if (!repGroups.length) repGroups = [blankRepGroup_()];
+  }
+  supView = 'repform'; renderSupport_(); window.scrollTo(0,0);
+}
+function repEdit_(id){
+  var r = repById_(id); if (!r) return;
+  repDate = r.date; repEditId = id; repGroupIdx = 0;
+  var gs = (r.payload && r.payload.groups) || [];
+  repGroups = gs.length ? JSON.parse(JSON.stringify(gs)) : [blankRepGroup_()];
+  supView = 'repform'; renderSupport_(); window.scrollTo(0,0);
+}
+function repSync_(){
+  var g = repGroups[repGroupIdx]; if (!g) return;
+  var box = document.getElementById('supportBox'); if (!box) return;
+  var q = function(sel){ return box.querySelector(sel); };
+  var qa = function(sel){ return box.querySelectorAll(sel); };
+  if (q('.rp-place')) { g.places = []; qa('.rp-place').forEach(function(i){ g.places.push(i.value); }); if (!g.places.length) g.places = ['']; }
+  var rep = q('#rp-reporter'); if (rep) g.reporter = rep.value;
+  var repF = q('#rp-reporter-free'); if (repF) g.reporterFree = repF.value;
+  var dep = q('#rp-departure'); if (dep) g.departure = dep.value;
+  var depF = q('#rp-departure-free'); if (depF) g.departureFree = depF.value;
+  if (q('.rp-driver')) { g.vehicles = []; qa('.rp-driver').forEach(function(i){ g.vehicles.push({ driver: i.value }); }); if (!g.vehicles.length) g.vehicles = [{ driver: '' }]; }
+  if (q('.rp-via') || qa('.rp-via').length) { g.vias = []; qa('.rp-via').forEach(function(i){ if (i.value.trim()) g.vias.push(i.value); }); }
+  if (qa('.rp-leg-km').length || g.legs.length) {
+    var kms = qa('.rp-leg-km');
+    g.legs.forEach(function(l, i){ if (kms[i]) l.km = kms[i].value; });
+  }
+  if (q('.rp-park-place') || qa('.rp-park-place').length) {
+    var pp = qa('.rp-park-place'), pf = qa('.rp-park-fee');
+    g.parkings = []; pp.forEach(function(i, ix){ g.parkings.push({ place: i.value, fee: pf[ix] ? pf[ix].value : '' }); });
+  }
+  if (q('.rp-toll-name') || qa('.rp-toll-name').length) {
+    var tn = qa('.rp-toll-name'), tf = qa('.rp-toll-fee');
+    g.tolls = []; tn.forEach(function(i, ix){ g.tolls.push({ name: i.value, fee: tf[ix] ? tf[ix].value : '' }); });
+  }
+  var nt = q('#rp-notes'); if (nt) g.notes = nt.value;
+  repRebuildLegs_(g);
+}
+function repSetGroup_(i){ repSync_(); repGroupIdx = i; renderSupport_(); }
+function repAddGroup_(){ repSync_(); repGroups.push(blankRepGroup_()); repGroupIdx = repGroups.length - 1; renderSupport_(); }
+function repDelGroup_(){ repSync_(); if (repGroups.length <= 1) return; repGroups.splice(repGroupIdx, 1); repGroupIdx = 0; renderSupport_(); }
+function renderReportForm_(box){
+  var g = repGroups[repGroupIdx] || blankRepGroup_();
+  repRebuildLegs_(g);
+  var t = repGroupTotals_(g);
+  var day = repTotals_();
+  var tabs = repGroups.map(function(x, i){
+    return '<button type="button" class="' + (i===repGroupIdx?'on':'') + '" onclick="repSetGroup_(' + i + ')">グループ' + (i + 1) + '</button>';
+  }).join('');
+  var cand = [];
+  supAssign.forEach(function(a){ if (a.date === repDate) { var f = famById_(a.family_id); if (f && cand.indexOf(f.name) < 0) cand.push(f.name); } });
+  if (!cand.length) families.forEach(function(f){ cand.push(f.name); });
+  var placeInputs = g.places.map(function(pv){
+    return '<label class="field" style="margin-bottom:6px;"><input type="text" class="rp-place" list="placeList" value="' + esc(pv) + '"></label>';
+  }).join('');
+  var vehicles = g.vehicles.map(function(v, vi){
+    return '<div class="row2"><label class="field"><span>運転者</span><input type="text" class="rp-driver" value="' + esc(v.driver) + '"></label>' +
+      '<div class="field"><span>　</span><button type="button" class="sub danger" style="width:100%;" onclick="repDelVehicle_(' + vi + ')">この車を消す</button></div></div>';
+  }).join('');
+  var legs = g.legs.map(function(l){
+    return '<div class="row2"><div class="field"><span>区間</span><div style="padding:10px 0;">' + esc(l.from) + ' → ' + esc(l.to) + '</div></div>' +
+      '<label class="field"><span>距離（km）</span><input type="number" step="0.1" min="0" class="rp-leg-km" value="' + esc(l.km) + '" oninput="repSync_(); repRefreshTotals_();"></label></div>';
+  }).join('');
+  var vias = (g.vias || []).map(function(v){
+    return '<label class="field" style="margin-bottom:6px;"><span>経由地</span><input type="text" class="rp-via" value="' + esc(v) + '"></label>';
+  }).join('');
+  var parkings = g.parkings.map(function(x, xi){
+    return '<div class="row2"><label class="field"><span>駐車場</span><input type="text" class="rp-park-place" value="' + esc(x.place) + '"></label>' +
+      '<label class="field"><span>料金（円）</span><input type="number" min="0" class="rp-park-fee" value="' + esc(x.fee) + '" oninput="repSync_(); repRefreshTotals_();"></label></div>';
+  }).join('');
+  var tolls = g.tolls.map(function(x, xi){
+    return '<div class="row2"><label class="field"><span>区間・インター名</span><input type="text" class="rp-toll-name" value="' + esc(x.name) + '"></label>' +
+      '<label class="field"><span>料金（円）</span><input type="number" min="0" class="rp-toll-fee" value="' + esc(x.fee) + '" oninput="repSync_(); repRefreshTotals_();"></label></div>';
+  }).join('');
+  box.innerHTML = '<div class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+    '<h2 style="margin:0;">' + (repEditId ? '報告を編集' : '新規報告') + '</h2>' +
+    '<button type="button" class="sub" style="flex:none;" onclick="supView=\'report\'; renderSupport_();">← 一覧に戻る</button></div></div>' +
+    '<div class="card"><h3 style="margin-top:0;">基本情報</h3>' +
+    '<div class="rp-datenum"><div class="date-box"><label>活動日</label><input type="date" value="' + repDate + '" onchange="repDate=this.value;"></div></div>' +
+    '<div class="rp-tabs">' + tabs + '</div>' +
+    '<div class="btn-row"><button type="button" class="sub" onclick="repAddGroup_()">＋ グループを追加</button>' +
+    '<button type="button" class="sub danger" onclick="repDelGroup_()">このグループを削除</button></div>' +
+    '<label>活動場所</label><div>' + placeInputs + '</div>' +
+    '<button type="button" class="sub" onclick="repAddPlace_()">＋ 活動場所を追加</button>' +
+    '<p class="hint">活動場所は複数追加できます。出発地と活動場所の並びで、下の「距離」の区間が自動で作られます。</p>' +
+    '<label for="rp-reporter">報告者</label>' +
+    '<select id="rp-reporter" style="max-width:260px;" onchange="repSync_(); renderSupport_();"><option value="">（候補から選ぶ）</option>' +
+    cand.map(function(n){ return '<option' + (g.reporter===n?' selected':'') + '>' + esc(n) + '</option>'; }).join('') +
+    '<option value="__other__"' + (g.reporter==='__other__'?' selected':'') + '>その他（下の欄に入力）</option></select>' +
+    (g.reporter === '__other__' ? '<input type="text" id="rp-reporter-free" placeholder="例：國弘" style="max-width:260px;margin-top:8px;" value="' + esc(g.reporterFree || '') + '">' : '<input type="hidden" id="rp-reporter-free" value="' + esc(g.reporterFree || '') + '">') +
+    '<label for="rp-departure">出発地</label>' +
+    '<select id="rp-departure" onchange="repSync_(); renderSupport_();">' +
+    ['三角ベース駐車場', '美東小'].map(function(n){ return '<option' + (g.departure===n?' selected':'') + '>' + n + '</option>'; }).join('') +
+    '<option value="__other__"' + (g.departure==='__other__'?' selected':'') + '>その他（下の欄に入力）</option></select>' +
+    (g.departure === '__other__' ? '<input type="text" id="rp-departure-free" style="margin-top:8px;" value="' + esc(g.departureFree || '') + '">' : '<input type="hidden" id="rp-departure-free" value="' + esc(g.departureFree || '') + '">') +
+    '</div>' +
+    '<div class="card"><h3 style="margin-top:0;">配車</h3>' + vehicles +
+    '<div class="btn-row"><button type="button" class="sub" onclick="repAddVehicle_()">＋ 車を追加</button></div></div>' +
+    '<div class="card"><h3 style="margin-top:0;">距離</h3>' +
+    '<p><a href="https://www.google.com/maps" target="_blank" rel="noopener">Googleマップでルートと距離を確認する</a></p>' +
+    '<div>' + vias + '</div>' +
+    '<div class="btn-row"><button type="button" class="sub" onclick="repAddVia_()">＋ 経由地を追加</button></div>' +
+    '<p class="hint">経由地は、活動場所ではない場所に寄る場合だけ追加してください（最後の活動場所の後ろに付きます）。</p>' +
+    legs +
+    '<p class="total">★総距離 <span id="rp-tot-km">' + t.km + '</span> km</p></div>' +
+    '<div class="card"><h3 style="margin-top:0;">駐車場代</h3>' + parkings +
+    '<div class="btn-row"><button type="button" class="sub" onclick="repAddParking_()">＋ 駐車場を追加</button></div>' +
+    '<p class="total">駐車場代 合計 <span id="rp-tot-park">' + t.parking + '</span> 円</p></div>' +
+    '<div class="card"><h3 style="margin-top:0;">高速代</h3>' + tolls +
+    '<div class="btn-row"><button type="button" class="sub" onclick="repAddToll_()">＋ 高速代を追加</button></div>' +
+    '<p class="hint">高速代がなければ、追加しないでください（合計0円＝「なし」になります）。</p>' +
+    '<p class="total">高速代 合計 <span id="rp-tot-toll">' + t.toll + '</span> 円</p></div>' +
+    '<div class="card"><h3 style="margin-top:0;">備考</h3>' +
+    '<label for="rp-notes">備考（直帰車のこと、領収書のことなど）</label>' +
+    '<textarea id="rp-notes" placeholder="例：※領収書は報告者が回収し、会計に提出済みです。">' + esc(g.notes || '') + '</textarea>' +
+    '<p class="total">費用合計（駐車場代＋高速代） <span id="rp-tot-cost">' + t.cost + '</span> 円</p>' +
+    '<p class="total">★1日の合計　総距離 <span id="rp-day-km">' + day.km + '</span> km ／ 費用合計 <span id="rp-day-cost">' + day.cost + '</span> 円</p>' +
+    '<div class="att-savebar"><button type="button" class="primary" onclick="saveReport_(\'下書き\')">下書きとして保存</button>' +
+    '<p class="att-save-hint">提出は、保存後に開く詳細画面からできます</p></div>' +
+    '<p class="note" id="repm" style="margin:6px 0 0;"></p></div>' +
+    '<datalist id="placeList">' + places.map(function(x){ return '<option value="' + esc(x.name) + '">'; }).join('') + '<option value="三角ベース駐車場"></datalist>';
+}
+function repRefreshTotals_(){
+  var g = repGroups[repGroupIdx]; if (!g) return;
+  var t = repGroupTotals_(g), day = repTotals_();
+  var set = function(id, v){ var el = document.getElementById(id); if (el) el.textContent = v; };
+  set('rp-tot-km', t.km); set('rp-tot-park', t.parking); set('rp-tot-toll', t.toll); set('rp-tot-cost', t.cost);
+  set('rp-day-km', day.km); set('rp-day-cost', day.cost);
+}
+function repAddPlace_(){ repSync_(); repGroups[repGroupIdx].places.push(''); renderSupport_(); }
+function repAddVehicle_(){ repSync_(); repGroups[repGroupIdx].vehicles.push({ driver: '' }); renderSupport_(); }
+function repDelVehicle_(vi){ repSync_(); repGroups[repGroupIdx].vehicles.splice(vi, 1); if (!repGroups[repGroupIdx].vehicles.length) repGroups[repGroupIdx].vehicles = [{ driver: '' }]; renderSupport_(); }
+function repAddVia_(){ repSync_(); repGroups[repGroupIdx].vias.push(''); renderSupport_(); }
+function repAddParking_(){ repSync_(); repGroups[repGroupIdx].parkings.push({ place: '', fee: '' }); renderSupport_(); }
+function repAddToll_(){ repSync_(); repGroups[repGroupIdx].tolls.push({ name: '', fee: '' }); renderSupport_(); }
+var repEditId = '';
+async function saveReport_(status){
+  repSync_();
+  var fid = myFamId_(); var fam = famById_(fid);
+  var t = repTotals_();
+  var g0 = repGroups[0] || {};
+  var reporterName = g0.reporter === '__other__' ? (g0.reporterFree || '') : (g0.reporter || (fam ? fam.name : ''));
+  var payload = { v: 2, groups: repGroups };
+  var obj = { date: repDate, reporter_family_id: fid || null, reporter_name: reporterName, status: status, payload: payload, total_distance: t.km, total_parking: t.parking, total_toll: t.toll, total_cost: t.cost, updated_at: new Date().toISOString() };
+  var existing = repEditId ? repById_(repEditId) : reportForDate_(repDate);
+  var res = existing ? await sb.from('reports').update(obj).eq('id', existing.id) : await sb.from('reports').insert(obj).select().single();
+  var msg = document.getElementById('repm');
+  if (res.error) { if (msg) msg.textContent = '保存できませんでした: ' + res.error.message; return; }
+  repDetailId = existing ? existing.id : (res.data && res.data.id) || '';
+  repEditId = '';
+  await load(); supView = 'report'; renderSupport_();
+}
+function allPlayers_(){
+  var out = [];
+  Object.keys(players).forEach(function(fid){ players[fid].forEach(function(pl){ out.push(pl); }); });
+  return out;
+}
+function openMasters(){ mstEdit = null; renderMasters_(); showView_('masters'); window.scrollTo(0,0); }
+function mstRow_(label, sub, kind, id){
+  return '<div class="pl-row"><div class="pl-name">' + label + (sub ? '<span class="gr">' + sub + '</span>' : '') + '</div>' +
+    '<span><button class="sub" type="button" onclick="mstEditStart_(\'' + kind + '\',\'' + id + '\')">編集</button> ' +
+    '<button class="sub" type="button" onclick="mstDelete_(\'' + kind + '\',\'' + id + '\')">削除</button></span></div>';
+}
+function renderMasters_(){
+  var box = document.getElementById('mastersBox'); if (!box) return;
+  var e = mstEdit || {};
+  var famOpts = function(sel){ return families.map(function(f){ return '<option value="' + f.id + '"' + (f.id===sel?' selected':'') + '>' + esc(f.name) + '</option>'; }).join(''); };
+  var famRows = families.map(function(f){ return mstRow_(esc(f.name) + 'さん', (f.kiki ? f.kiki + '期' : ''), 'families', f.id); }).join('');
+  var plRows = allPlayers_().map(function(pl){ var f = famById_(pl.family_id); return mstRow_(esc(pl.name), (f ? f.name : '') + '・' + (pl.grade || '') + '年', 'players', pl.id); }).join('');
+  var carRows = cars.map(function(c){ return mstRow_(esc(c.label), (c.is_team_car ? 'チーム車' : '') + ' 定員' + (c.capacity_total || '') + '／選手' + (c.capacity_players || '') + '／道具時' + (c.capacity_players_equip || ''), 'cars', c.id); }).join('');
+  var placeRows = places.map(function(x){ return mstRow_(esc(x.name), x.reservable ? '予約対象' : '', 'places', x.id); }).join('');
+  var staffRows = staffList.map(function(x){ return mstRow_(esc(x.name), x.role || '', 'staff', x.id); }).join('');
+  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">家族マスタ</h3>' + famRows +
+    '<label class="field"><span>姓</span><input type="text" id="mf-name" value="' + (e.kind==='families' ? esc(e.name || '') : '') + '"></label>' +
+    '<label class="field"><span>期</span><input type="number" id="mf-kiki" value="' + (e.kind==='families' ? (e.kiki || '') : '') + '"></label>' +
+    '<button class="sub" type="button" onclick="mstSaveFamily_()">' + (e.kind==='families' ? '更新する' : '追加する') + '</button></div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">選手マスタ</h3>' + plRows +
+    '<label class="field"><span>家族</span><select id="mp-fam">' + famOpts(e.kind==='players' ? e.family_id : '') + '</select></label>' +
+    '<label class="field"><span>名前</span><input type="text" id="mp-name" value="' + (e.kind==='players' ? esc(e.name || '') : '') + '"></label>' +
+    '<label class="field"><span>学年</span><select id="mp-grade">' + [1,2,3,4,5,6].map(function(g){ return '<option value="' + g + '"' + (e.kind==='players' && e.grade===g ? ' selected':'') + '>' + g + '年</option>'; }).join('') + '</select></label>' +
+    '<button class="sub" type="button" onclick="mstSavePlayer_()">' + (e.kind==='players' ? '更新する' : '追加する') + '</button></div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">車マスタ</h3>' + carRows +
+    '<label class="field"><span>家族</span><select id="mc-fam"><option value="">（チーム車）</option>' + famOpts(e.kind==='cars' ? e.family_id : '') + '</select></label>' +
+    '<label class="field"><span>表示名</span><input type="text" id="mc-label" placeholder="例：田中家の車" value="' + (e.kind==='cars' ? esc(e.label || '') : '') + '"></label>' +
+    '<label class="field"><span>定員（車全体）</span><input type="number" id="mc-cap" value="' + (e.kind==='cars' ? (e.capacity_total || '') : '') + '"></label>' +
+    '<label class="field"><span>選手が乗れる人数</span><input type="number" id="mc-capp" value="' + (e.kind==='cars' ? (e.capacity_players || '') : '') + '"></label>' +
+    '<label class="field"><span>選手が乗れる人数（道具を積むとき）</span><input type="number" id="mc-cappe" value="' + (e.kind==='cars' ? (e.capacity_players_equip || '') : '') + '"></label>' +
+    '<button class="sub" type="button" onclick="mstSaveCar_()">' + (e.kind==='cars' ? '更新する' : '追加する') + '</button></div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">場所マスタ</h3>' + placeRows +
+    '<label class="field"><span>名前</span><input type="text" id="mz-name" value="' + (e.kind==='places' ? esc(e.name || '') : '') + '"></label>' +
+    '<label style="display:block;margin:6px 0;"><input type="checkbox" id="mz-res"' + (e.kind==='places' && e.reservable ? ' checked' : '') + '> グランド予約の対象</label>' +
+    '<button class="sub" type="button" onclick="mstSavePlace_()">' + (e.kind==='places' ? '更新する' : '追加する') + '</button></div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">スタッフマスタ</h3>' + staffRows +
+    '<label class="field"><span>名前</span><input type="text" id="ms-name" value="' + (e.kind==='staff' ? esc(e.name || '') : '') + '"></label>' +
+    '<label class="field"><span>役割</span><select id="ms-role">' + ['', '監督', 'コーチ'].map(function(r){ return '<option value="' + r + '"' + (e.kind==='staff' && (e.role || '')===r ? ' selected':'') + '>' + (r || '（なし）') + '</option>'; }).join('') + '</select></label>' +
+    '<button class="sub" type="button" onclick="mstSaveStaff_()">' + (e.kind==='staff' ? '更新する' : '追加する') + '</button></div>';
+}
+function mstEditStart_(kind, id){
+  var src = kind === 'families' ? families : kind === 'players' ? allPlayers_() : kind === 'cars' ? cars : kind === 'places' ? places : staffList;
+  for (var i=0;i<src.length;i++) if (src[i].id === id) { mstEdit = Object.assign({ kind: kind }, src[i]); break; }
+  renderMasters_(); window.scrollTo(0, 0);
+}
+async function mstDelete_(kind, id){
+  if (!confirm('削除しますか？')) return;
+  var r = await sb.from(kind).delete().eq('id', id);
+  if (r.error) { alert('削除できませんでした: ' + r.error.message); return; }
+  mstEdit = null;
+  await load(); renderMasters_();
+}
+async function mstUpsert_(kind, obj){
+  var res = (mstEdit && mstEdit.kind === kind) ? await sb.from(kind).update(obj).eq('id', mstEdit.id) : await sb.from(kind).insert(obj);
+  if (res.error) { alert('保存できませんでした: ' + res.error.message); return; }
+  mstEdit = null;
+  await load(); renderMasters_();
+}
+function mstSaveFamily_(){ var n = document.getElementById('mf-name').value.trim(); if (!n) return; mstUpsert_('families', { name: n, kiki: parseInt(document.getElementById('mf-kiki').value, 10) || null }); }
+function mstSavePlayer_(){ var n = document.getElementById('mp-name').value.trim(); if (!n) return; mstUpsert_('players', { family_id: document.getElementById('mp-fam').value, name: n, grade: parseInt(document.getElementById('mp-grade').value, 10) }); }
+function mstSaveCar_(){
+  var l = document.getElementById('mc-label').value.trim(); if (!l) return;
+  var fid = document.getElementById('mc-fam').value;
+  mstUpsert_('cars', { family_id: fid || null, is_team_car: !fid, label: l, capacity_total: parseInt(document.getElementById('mc-cap').value, 10) || null, capacity_players: parseInt(document.getElementById('mc-capp').value, 10) || null, capacity_players_equip: parseInt(document.getElementById('mc-cappe').value, 10) || null });
+}
+function mstSavePlace_(){ var n = document.getElementById('mz-name').value.trim(); if (!n) return; mstUpsert_('places', { name: n, reservable: document.getElementById('mz-res').checked }); }
+function mstSaveStaff_(){ var n = document.getElementById('ms-name').value.trim(); if (!n) return; mstUpsert_('staff', { name: n, role: document.getElementById('ms-role').value || null }); }
+function staffById_(id){ for (var i=0;i<staffList.length;i++) if (staffList[i].id === id) return staffList[i]; return null; }
+function openStaffArea(){ renderStaffArea_(); showView_('staffarea'); window.scrollTo(0,0); }
+function staffDates_(){
+  var out = [], d = new Date(); d.setHours(0,0,0,0);
+  for (var i=0;i<21;i++){
+    var x = new Date(d.getTime() + i * 86400000);
+    var w = x.getDay();
+    if (w === 2 || w === 4 || w === 6 || w === 0) out.push(x.getFullYear() + '-' + ('0'+(x.getMonth()+1)).slice(-2) + '-' + ('0'+x.getDate()).slice(-2));
+  }
+  return out;
+}
+function monthOf_(ds){ return ds.slice(0, 7); }
+function curMonth_(){ var d = new Date(); return d.getFullYear() + '-' + ('0'+(d.getMonth()+1)).slice(-2); }
+function monthDates_(ym){
+  var parts = ym.split('-'), y = Number(parts[0]), m = Number(parts[1]);
+  var out = [], days = new Date(y, m, 0).getDate();
+  for (var dd=1; dd<=days; dd++){
+    var x = new Date(y, m-1, dd), w = x.getDay();
+    if (w === 2 || w === 4 || w === 6 || w === 0) out.push(ym + '-' + ('0'+dd).slice(-2));
+  }
+  return out;
+}
+function monthNav_(ym, fn){
+  var parts = ym.split('-');
+  return '<div style="display:flex;align-items:center;gap:8px;margin:4px 0 8px;">' +
+    '<button class="sav-mini" type="button" onclick="' + fn + '(-1)">‹ 前の月</button>' +
+    '<div style="font-weight:bold;flex:1;text-align:center;">' + Number(parts[0]) + '年' + Number(parts[1]) + '月</div>' +
+    '<button class="sav-mini" type="button" onclick="' + fn + '(1)">次の月 ›</button></div>';
+}
+function shiftMonth_(ym, delta){
+  var parts = ym.split('-'), y = Number(parts[0]), m = Number(parts[1]) + delta;
+  var d = new Date(y, m - 1, 1);
+  return d.getFullYear() + '-' + ('0'+(d.getMonth()+1)).slice(-2);
+}
+function renderStaffArea_(){
+  var box = document.getElementById('staffAreaBox'); if (!box) return;
+  var today = new Date(); today.setHours(0,0,0,0);
+  var upcoming = plans.filter(function(pl){ var d = new Date(pl.date + 'T00:00:00'); return d >= today && d.getTime() <= today.getTime() + 6 * 86400000 && pl.status !== '中止'; });
+  var top = upcoming.map(function(pl){
+    var names = [];
+    Object.keys(staffAvail).forEach(function(sid){
+      var a = staffAvail[sid] && staffAvail[sid][pl.date];
+      if (a && a.status === '参加') { var st = staffById_(sid); if (st) names.push(st.name); }
+    });
+    var glines = (groups[pl.id] || []).map(function(g){
+      return '<div class="stafftop-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + (g.cats && g.cats.length ? ' ' + esc(g.cats.join('・')) : '') + '</div>';
+    }).join('');
+    return '<div class="card"><div class="mod-r1"><b>' + dateLabel_(pl.date) + '</b><span style="margin-left:auto;">' + statusBadge_(pl.status) + '</span></div>' +
+      glines + '<div class="note" style="margin-top:4px;">参加スタッフ: ' + (names.length ? names.map(esc).join('、') : '（未入力）') + '</div></div>';
+  }).join('');
+  var eqOpen = eqReqs.filter(function(r){ return !r.done; }).length;
+  box.innerHTML = '<div class="st-sec first">直近の予定</div>' + (top || '<p class="note">直近の予定はありません</p>') +
+    '<div class="st-div"></div><div class="st-sec">スタッフメニュー</div>' +
+    '<div class="menu-grid">' +
+    menuCard_('mc-green', '👥', 'g', 'スタッフ予定一覧', '参加するスタッフを見る', 'openStaffList()') +
+    menuCard_('mc-purple', '🗓️', 'p', 'スタッフ予定入力', '自分の参加・不参加を入力', 'openStaffAvail()') +
+    '</div>' +
+    '<div class="st-div"></div><div class="st-sec">メニュー</div>' +
+    '<div class="menu-grid">' +
+    menuCard_('mc-blue', '📅', 'b', 'チーム予定', '一覧・詳細（保護者と同じ）', 'tabGo(\'pub\')') +
+    menuCard_('mc-green', '🏟️', 'g', 'グランド予約状況閲覧', '予約とキャンセル期日', 'openGround()') +
+    menuCard_('mc-orange', '🧰', 'o', '道具リスト確認', 'リストの確認（閲覧のみ）' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEquip()') +
+    menuCard_('mc-purple', '📩', 'p', '道具リクエスト', '道具係へ頼みたいことを書く', 'openEquip()') +
+    '</div>' +
+    '<p class="note" style="margin-top:12px;">スタッフ専用ページです。</p>';
+}
+function openStaffAvail(){
+  if (!savMonth) savMonth = curMonth_();
+  renderStaffAvail_(); showView_('staffarea'); window.scrollTo(0,0);
+}
+function savMonthNav_(delta){ savMonth = shiftMonth_(savMonth, delta); renderStaffAvail_(); }
+function renderStaffAvail_(){
+  var box = document.getElementById('staffAreaBox'); if (!box) return;
+  var coaches = staffList.filter(function(x){ return x.role === '監督' || x.role === 'コーチ'; });
+  if (!saStaffId && coaches.length) saStaffId = coaches[0].id;
+  var dates = monthDates_(savMonth);
+  var form = dates.map(function(ds){
+    var saved = (staffAvail[saStaffId] || {})[ds] || {};
+    var cur = saEdit[ds] !== undefined ? saEdit[ds] : (saved.status || '');
+    var memo = saEdit[ds + '_memo'] !== undefined ? saEdit[ds + '_memo'] : (saved.memo || '');
+    return '<div class="pl-row"><div class="pl-name">' + dateLabel_(ds) + '</div><div>' +
+      ['参加', '不参加'].map(function(st){ return '<label style="margin-right:6px;"><input type="radio" name="sa-' + ds + '"' + (cur===st?' checked':'') + ' onchange="saEdit[\'' + ds + '\']=\'' + st + '\'"> ' + st + '</label>'; }).join('') +
+      '<input type="text" placeholder="メモ" style="width:110px;" value="' + esc(memo) + '" onchange="saEdit[\'' + ds + '_memo\']=this.value">' +
+      '</div></div>';
+  }).join('');
+  box.innerHTML = '<div style="margin-bottom:8px;"><a href="#" onclick="openStaffArea();return false;" style="color:#1f5fa8;font-size:13px;">‹ スタッフ専用トップ</a></div>' +
+    '<div class="card"><label class="field" style="margin-bottom:0;"><span>あなたの名前</span><select onchange="saStaffId=this.value; saEdit={}; renderStaffAvail_();">' +
+    coaches.map(function(x){ return '<option value="' + x.id + '"' + (x.id===saStaffId?' selected':'') + '>' + esc(x.name) + '（' + esc(x.role || '') + '）</option>'; }).join('') + '</select></label></div>' +
+    monthNav_(savMonth, 'savMonthNav_') +
+    '<div style="display:flex;gap:8px;margin-bottom:10px;">' +
+    '<button class="sav-mini" type="button" style="flex:1;" onclick="savAll_(\'参加\')">全部参加にする</button>' +
+    '<button class="sav-mini" type="button" style="flex:1;" onclick="savAll_(\'\')">未入力に戻す</button></div>' +
+    form +
+    '<div class="att-savebar"><button class="primary" type="button" onclick="saveStaffAvail_()">保存する</button>' +
+    '<p class="note" id="savm" style="margin:6px 0 0;"></p></div>';
+}
+function savAll_(st){
+  monthDates_(savMonth).forEach(function(ds){ saEdit[ds] = st; });
+  renderStaffAvail_();
+}
+async function saveStaffAvail_(){
+  var msg = document.getElementById('savm');
+  if (!saStaffId) { if (msg) msg.textContent = '名前を選んでください'; return; }
+  var dates = monthDates_(savMonth);
+  var rows = [], dels = [];
+  dates.forEach(function(ds){
+    var saved = (staffAvail[saStaffId] || {})[ds] || {};
+    var st = saEdit[ds] !== undefined ? saEdit[ds] : (saved.status || '');
+    var memo = saEdit[ds + '_memo'] !== undefined ? saEdit[ds + '_memo'] : (saved.memo || '');
+    if (st) rows.push({ staff_id: saStaffId, date: ds, status: st, memo: memo, updated_at: new Date().toISOString() });
+    else if (saved.status) dels.push(ds);
+  });
+  for (var i=0;i<dels.length;i++) await sb.from('staff_availability').delete().eq('staff_id', saStaffId).eq('date', dels[i]);
+  if (rows.length) {
+    var r = await sb.from('staff_availability').upsert(rows, { onConflict: 'staff_id,date' });
+    if (r.error) { if (msg) msg.textContent = '保存できませんでした: ' + r.error.message; return; }
+  }
+  saEdit = {};
+  await load(); renderStaffAvail_();
+  document.getElementById('savm').textContent = '保存しました';
+}
+function openStaffList(){
+  if (!slMonth) slMonth = curMonth_();
+  renderStaffList_(); showView_('stafflist'); window.scrollTo(0,0);
+}
+function slMonthNav_(delta){ slMonth = shiftMonth_(slMonth, delta); renderStaffList_(); }
+function renderStaffList_(){
+  var box = document.getElementById('staffListBox'); if (!box) return;
+  var dates = monthDates_(slMonth);
+  var rows = dates.map(function(ds){
+    var names = [];
+    Object.keys(staffAvail).forEach(function(sid){
+      var a = staffAvail[sid] && staffAvail[sid][ds];
+      if (a && a.status === '参加') { var st = staffById_(sid); if (st) names.push(st.name + (a.memo ? '（' + a.memo + '）' : '')); }
+    });
+    if (!names.length) return '';
+    return '<div class="mod-row"><div class="mod-r1"><b>' + dateLabel_(ds) + '</b></div><div>' + names.map(esc).join('、') + '</div></div>';
+  }).join('');
+  box.innerHTML = '<div style="margin-bottom:8px;"><a href="#" onclick="openStaffArea();return false;" style="color:#1f5fa8;font-size:13px;">‹ スタッフ専用トップ</a></div>' +
+    monthNav_(slMonth, 'slMonthNav_') +
+    '<p class="note" style="margin:0 0 8px;">監督・コーチのうち、参加の人だけを表示します。</p>' +
+    (rows || '<p class="note">参加の入力はまだありません</p>');
+}
+function openFeedback(){ renderFeedback_(); showView_('feedback'); window.scrollTo(0,0); }
+function renderFeedback_(){
+  var box = document.getElementById('feedbackBox'); if (!box) return;
+  var rows = feedback.map(function(f){
+    return '<div class="mod-row"><div class="mod-r1"><b>' + esc(f.name || '匿名') + '</b>' +
+      '<span style="margin-left:auto;"><span class="mpill ' + (f.status === '対応済み' ? 'ok' : 'ng') + '">' + esc(f.status) + '</span></span></div>' +
+      '<div>' + esc(f.body) + '</div>' +
+      (f.status !== '対応済み' ? '<button class="sub" type="button" onclick="fbDone_(\'' + f.id + '\')">対応済みにする</button>' : '') + '</div>';
+  }).join('');
+  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">ご意見箱</h3>' +
+    '<label class="field"><span>名前（任意）</span><input type="text" id="fb-name"></label>' +
+    '<label class="field"><span>ご意見・ご要望</span><input type="text" id="fb-body"></label>' +
+    '<button class="primary" type="button" onclick="fbSubmit_()">送信する</button>' +
+    '<p class="note" id="fbm" style="margin:6px 0 0;"></p></div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">届いた意見</h3>' + (rows || '<p class="note">まだありません</p>') + '</div>';
+}
+async function fbSubmit_(){
+  var body = document.getElementById('fb-body').value.trim();
+  var msg = document.getElementById('fbm');
+  if (!body) { msg.textContent = '内容を書いてください'; return; }
+  var r = await sb.from('feedback').insert({ name: document.getElementById('fb-name').value.trim(), body: body });
+  if (r.error) { msg.textContent = '送信できませんでした: ' + r.error.message; return; }
+  await load(); renderFeedback_();
+  document.getElementById('fbm').textContent = 'ありがとうございました';
+}
+async function fbDone_(id){
+  var r = await sb.from('feedback').update({ status: '対応済み' }).eq('id', id);
+  if (r.error) { alert('エラー: ' + r.error.message); return; }
+  await load(); renderFeedback_();
+}
+function openEquip(){ if (!eqPlanId && plans.length) eqPlanId = plans[0].id; renderEquip_(); showView_('equip'); window.scrollTo(0,0); }
+function renderEquip_(){
+  var box = document.getElementById('equipBox'); if (!box) return;
+  var pl = planById_(eqPlanId);
+  var opts = plans.map(function(x){ return '<option value="' + x.id + '"' + (x.id===eqPlanId?' selected':'') + '>' + dateLabel_(x.date) + '</option>'; }).join('');
+  var checks = eqChecks[eqPlanId] || {};
+  var items = eqItems.map(function(it){
+    return '<label style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #e3ebf3;">' +
+      '<input type="checkbox" style="width:22px;height:22px;"' + (checks[it.id] ? ' checked' : '') + ' onchange="eqToggle_(\'' + it.id + '\',this.checked)">' +
+      '<span>' + esc(it.name) + '</span></label>';
+  }).join('');
+  var memos = pl ? (groups[pl.id] || []).filter(function(g){ return g.equip_memo; }).map(function(g){ return '<p class="note" style="margin:2px 0;">' + esc(g.num || '') + ' 道具車メモ: ' + esc(g.equip_memo) + '</p>'; }).join('') : '';
+  var reqs = eqReqs.filter(function(r){ return r.plan_id === eqPlanId; }).map(function(r){
+    return '<div class="mod-row"><div class="mod-r1"><b>' + esc(r.family_name || '') + '</b>' +
+      '<span style="margin-left:auto;"><span class="mpill ' + (r.done ? 'ok' : 'ng') + '">' + (r.done ? '対応済み' : '未対応') + '</span></span></div>' +
+      '<div>' + esc(r.body) + '</div>' +
+      (r.done ? '' : '<button class="sub" type="button" onclick="eqReqDone_(\'' + r.id + '\')">対応済みにする</button>') + '</div>';
+  }).join('');
+  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">道具リスト</h3>' +
+    '<label class="field"><span>予定</span><select onchange="eqPlanId=this.value; renderEquip_();">' + opts + '</select></label>' +
+    memos + items + '</div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">道具係へのリクエスト</h3>' + (reqs || '<p class="note">リクエストはありません</p>') +
+    '<label class="field"><span>名前</span><input type="text" id="eqr-name"></label>' +
+    '<label class="field"><span>リクエスト内容</span><input type="text" id="eqr-body"></label>' +
+    '<button class="sub" type="button" onclick="eqReqSubmit_()">リクエストを送る</button>' +
+    '<p class="note" id="eqrm" style="margin:6px 0 0;"></p></div>';
+}
+async function eqToggle_(itemId, on){
+  var r = await sb.from('equipment_checks').upsert({ plan_id: eqPlanId, item_id: itemId, checked: on, updated_at: new Date().toISOString() }, { onConflict: 'plan_id,item_id' });
+  if (r.error) { alert('保存できませんでした: ' + r.error.message); return; }
+  (eqChecks[eqPlanId] = eqChecks[eqPlanId] || {})[itemId] = on;
+}
+async function eqReqSubmit_(){
+  var body = document.getElementById('eqr-body').value.trim();
+  var msg = document.getElementById('eqrm');
+  if (!body) { msg.textContent = '内容を書いてください'; return; }
+  var r = await sb.from('equipment_requests').insert({ plan_id: eqPlanId, family_name: document.getElementById('eqr-name').value.trim(), body: body });
+  if (r.error) { msg.textContent = '送信できませんでした: ' + r.error.message; return; }
+  await load(); renderEquip_();
+}
+async function eqReqDone_(id){
+  var r = await sb.from('equipment_requests').update({ done: true }).eq('id', id);
+  if (r.error) { alert('エラー: ' + r.error.message); return; }
+  await load(); renderEquip_();
+}
+function dashTile_(st, cls, label, onclick){
+  var cc = cls === 'done' ? 'c-done' : (cls === 'open' ? 'c-open' : 'c-todo');
+  return '<div class="dash-tile ' + cc + '" onclick="' + onclick + '"><div class="st">' + st + '</div><div class="sl">' + label + '</div></div>';
+}
+function dashPlans_(){
+  var today = new Date(); today.setHours(0,0,0,0);
+  var sun = new Date(today.getTime() + (7 - today.getDay()) * 86400000);
+  var list = plans.filter(function(pl){ var d = new Date(pl.date + 'T00:00:00'); return d >= today && d <= sun && pl.status !== '中止'; });
+  if (!list.length) list = plans.filter(function(pl){ return new Date(pl.date + 'T00:00:00') >= today && pl.status !== '中止'; }).slice(0, 3);
+  return list;
+}
+function answeredCount_(pl){
+  var done = {};
+  Object.keys(resp[pl.id] || {}).forEach(function(fid){ done[fid] = 1; });
+  Object.keys(att[pl.id] || {}).forEach(function(){});
+  var attFam = {};
+  (function(){
+    var byPlayer = {};
+    Object.keys(players).forEach(function(fid){ players[fid].forEach(function(x){ byPlayer[x.id] = fid; }); });
+    Object.keys(att[pl.id] || {}).forEach(function(pid){ if (byPlayer[pid]) attFam[byPlayer[pid]] = 1; });
+  })();
+  Object.keys(attFam).forEach(function(fid){ done[fid] = 1; });
+  return Object.keys(done).length;
+}
+function carsNeeded_(pl){
+  var gs = groups[pl.id] || [];
+  if (!gs.length) return false;
+  return !gs.every(function(g){
+    var ps = g.places || [];
+    return ps.length && ps.every(function(x){ return x.indexOf('美東小') >= 0; }) || (g.meet_place === '現地集合' && ps.length < 2);
+  });
+}
+function dashCard_(pl){
+  var d = new Date(pl.date + 'T00:00:00');
+  var tiles = '';
+  tiles += dashTile_(pl.status || '―', pl.status === '確定' ? 'done' : 'mid', '予定', "openPlanEdit('" + pl.id + "')");
+  var exc = 0;
+  Object.keys(att[pl.id] || {}).forEach(function(pid){ var st = att[pl.id][pid]; if (st === '遅刻' || st === '欠席' || st === '早退') exc++; });
+  tiles += dashTile_(exc + '件', exc > 0 ? 'mid' : 'done', '遅刻・欠席', "openAttFor_('" + pl.id + "')");
+  var ans = answeredCount_(pl), tot = families.length;
+  tiles += dashTile_(ans >= tot ? '全家庭済' : ans + '/' + tot, ans >= tot ? 'done' : 'mid', '父母出欠', "openAttFor_('" + pl.id + "')");
+  if (!carsNeeded_(pl)) tiles += dashTile_('対象外', 'wait', '配車', "openAssign('" + pl.id + "')");
+  else if (confs[pl.id]) tiles += dashTile_('確定済', 'done', '配車', "openAssign('" + pl.id + "')");
+  else if (Object.keys(planCars[pl.id] || {}).length) tiles += dashTile_('未確定', 'mid', '配車', "openAssign('" + pl.id + "')");
+  else tiles += dashTile_('未', 'wait', '配車', "openAssign('" + pl.id + "')");
+  var eqDone = Object.keys(eqChecks[pl.id] || {}).length > 0;
+  tiles += dashTile_(eqDone ? '作成済' : '未', eqDone ? 'done' : 'wait', '道具', "openEquipFor_('" + pl.id + "')");
+  tiles += dashTile_('開く', 'open', '配信文', "openNoticeFor_('" + pl.id + "')");
+  var glines = (groups[pl.id] || []).map(function(g){
+    return '<div class="stafftop-g" style="font-size:14px;">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + (g.cats && g.cats.length ? ' ' + esc(g.cats.join('・')) : '') + '</div>';
+  }).join('');
+  return '<div class="dash-card"><div class="dash-hd"><div class="dash-date"><div class="m">' + (d.getMonth()+1) + '月</div><div class="d">' + d.getDate() + '</div><div class="w">(' + WEEKDAYS[d.getDay()] + ')</div></div>' +
+    '<div>' + glines + '</div></div>' +
+    '<div class="dash-tiles">' + tiles + '</div>' +
+    '<p class="note" style="margin:6px 0 0;">順番は目安です。タイルを押すとその画面が開きます。</p>' +
+    '<div style="text-align:right;margin-top:2px;"><a href="javascript:void(0)" style="color:#b03a3a;font-size:12px;" onclick="openPlanEdit(\'' + pl.id + '\')">中止の連絡をする</a></div></div>';
+}
+function openAttFor_(pid){ curAtt = pid; tabGo('att'); }
+function openEquipFor_(pid){ eqPlanId = pid; openEquip(); }
+function openNoticeFor_(pid){ noticePlanId = pid; renderNotice_(); showView_('notice'); window.scrollTo(0,0); }
+function menuCard_(cls, icon, icCls, title, sub, onclick, badge){
+  return '<div class="menu-card ' + cls + '" onclick="' + onclick + '"><div class="sup-ic ' + icCls + '">' + icon + '</div>' +
+    '<div class="menu-card-title">' + title + (badge || '') + '</div><div class="menu-card-sub">' + sub + '</div></div>';
+}
+function renderStaff_(){
+  var box = document.getElementById('staffList'); if (!box) return;
+  var dash = dashPlans_();
+  var eqOpen = eqReqs.filter(function(r){ return !r.done; }).length;
+  var fbOpenN = feedback.filter(function(f){ return f.status !== '対応済み'; }).length;
+  var html = '<a class="jump-link" href="javascript:void(0)" onclick="document.getElementById(\'staffMenuGrid\').scrollIntoView({behavior:\'smooth\'});">各係メニューへ ↓</a>' +
+    '<h3 style="margin:4px 0 8px;">直近予定ダッシュボード</h3>' +
+    (dash.length ? dash.map(dashCard_).join('') : '<p class="note">直近の予定はありません。</p>') +
+    '<div class="st-div"></div><div class="st-sec">各係メニュー</div>' +
+    '<div class="menu-grid" id="staffMenuGrid">' +
+    menuCard_('mc-orange', '🗓️', 'o', '予定入力', '週末・ナイターの予定', 'openPlanList()') +
+    menuCard_('mc-orange', '✉️', 'o', '配信文作成', 'LINE用テキスト', 'openNotice()') +
+    menuCard_('mc-blue', '🚗', 'b', '配車割当', '車と役割・割振り', 'openAssignPick()') +
+    menuCard_('mc-green', '🧰', 'g', '道具リスト作成', 'リスト作成・チェック管理' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEquip()') +
+    menuCard_('mc-purple', '🤝', 'p', 'サポート割当', '期間と自動割当', 'openSupAssign()') +
+    menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '予約とキャンセル期日', 'openGround()') +
+    menuCard_('mc-orange', '📚', 'b', 'マスタ管理', '確認・編集と書き出し', 'openMasters()') +
+    menuCard_('mc-orange', '📮', 'o', 'ご意見箱', '届いた声を見る （未対応 ' + fbOpenN + '件）', 'fbToggle_()') +
+    '</div>' +
+    '<div id="fbPanel" class="fb-panel" style="display:' + (fbOpen ? 'block' : 'none') + ';">' + (fbOpen ? fbListHtml_() : '') + '</div>' +
+    '<div class="note" style="text-align:center;margin-top:16px;">再現プロジェクト版（Supabase）</div>' +
+    '<div style="text-align:center;margin-top:8px;"><button class="sub" type="button" onclick="location.reload()">アプリを再読み込み</button></div>' +
+    '<div class="note" style="text-align:center;margin-top:6px;"><a href="#" onclick="openStaffArea();return false;" style="color:#1f5fa8;">スタッフ専用トップ ›</a></div>';
+  box.innerHTML = html;
+}
+function fbToggle_(){ fbOpen = !fbOpen; renderStaff_(); }
+function fbListHtml_(){
+  if (!feedback.length) return '<p class="note">届いた意見はまだありません</p>';
+  return feedback.map(function(f){
+    return '<div class="mod-row"><div class="mod-r1"><b>' + esc(f.name || '匿名') + '</b>' +
+      '<span style="margin-left:auto;"><span class="mpill ' + (f.status === '対応済み' ? 'ok' : 'ng') + '">' + esc(f.status) + '</span></span></div>' +
+      '<div>' + esc(f.body) + '</div>' +
+      (f.status !== '対応済み' ? '<button class="sub" type="button" onclick="fbDone2_(\'' + f.id + '\')">対応済みにする</button>' : '') + '</div>';
+  }).join('');
+}
+async function fbDone2_(id){
+  var r = await sb.from('feedback').update({ status: '対応済み' }).eq('id', id);
+  if (r.error) { alert('エラー: ' + r.error.message); return; }
+  await load(); renderStaff_();
+}
+function openAssignPick(){
+  var box = document.getElementById('assignBox');
+  var rows = plans.map(function(pl){
+    return '<div class="mod-row" style="cursor:pointer;" onclick="openAssign(\'' + pl.id + '\')"><div class="mod-r1"><b>' + dateLabel_(pl.date) + '</b><span style="margin-left:auto;">' + statusBadge_(pl.status) + '</span><span class="menu-chev">›</span></div></div>';
+  }).join('');
+  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">配車割当</h3>' + rows + '</div>';
+  showView_('assign'); window.scrollTo(0,0);
+}
+function openNotice(){ if (!noticePlanId && plans.length) noticePlanId = plans[0].id; renderNotice_(); showView_('notice'); window.scrollTo(0,0); }
+function noticeText_(pl){
+  var d = new Date(pl.date + 'T00:00:00');
+  var lines = ['【予定のお知らせ】', (d.getMonth()+1) + '月' + d.getDate() + '日（' + WEEKDAYS[d.getDay()] + '）' + (pl.title ? ' ' + pl.title : '')];
+  (groups[pl.id] || []).forEach(function(g){
+    lines.push('');
+    lines.push((g.num || '') + ' ' + (g.places || []).join('→') + ((g.cats && g.cats.length) ? '（' + g.cats.join('・') + '）' : ''));
+    if (g.members_note) lines.push('対象：' + g.members_note);
+    if (g.meet_place || g.start_time) lines.push('集合：' + (g.meet_place || '') + ' ' + (g.start_time || ''));
+    if (g.schedule) lines.push(g.schedule);
+    if (g.dissolve_place || g.dissolve_time) lines.push('解散：' + (g.dissolve_place || '') + ' ' + (g.dissolve_time || ''));
+    if (g.free_text) lines.push(g.free_text);
+  });
+  return lines.join('\n');
+}
+function carNoticeText_(pl){
+  if (!confs[pl.id]) return '配車はまだ決まっていません。';
+  var lines = ['【配車のお知らせ】'];
+  var byCar = {};
+  (assigns[pl.id] || []).forEach(function(a){ if (a.car_id) (byCar[a.car_id] = byCar[a.car_id] || []).push(a); });
+  Object.keys(byCar).forEach(function(cid){
+    var c = null; cars.forEach(function(x){ if (x.id === cid) c = x; });
+    if (!c) return;
+    var role = (planCars[pl.id] || {})[cid] || '';
+    var names = byCar[cid].map(function(a){
+      var nm = '';
+      Object.keys(players).forEach(function(fid){ players[fid].forEach(function(x){ if (x.id === a.player_id) nm = x.name; }); });
+      return nm;
+    }).filter(Boolean);
+    lines.push((role ? '【' + role + '】' : '') + c.label + '：' + names.join('、'));
+  });
+  return lines.join('\n');
+}
+function renderNotice_(){
+  var box = document.getElementById('noticeBox'); if (!box) return;
+  var pl = planById_(noticePlanId);
+  var opts = plans.map(function(x){ return '<option value="' + x.id + '"' + (x.id===noticePlanId?' selected':'') + '>' + dateLabel_(x.date) + '</option>'; }).join('');
+  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">配信文作成</h3>' +
+    '<label class="field"><span>予定</span><select onchange="noticePlanId=this.value; renderNotice_();">' + opts + '</select></label>' +
+    (pl ? '<span class="fld-label">予定のお知らせ</span><textarea class="notice" rows="10" readonly>' + esc(noticeText_(pl)) + '</textarea>' +
+    '<button class="sub" type="button" onclick="copyText_(this)">コピーする</button>' +
+    '<span class="fld-label" style="margin-top:10px;">配車のお知らせ</span><textarea class="notice" rows="8" readonly>' + esc(carNoticeText_(pl)) + '</textarea>' +
+    '<button class="sub" type="button" onclick="copyText_(this)">コピーする</button>' : '<p class="note">予定がありません</p>') +
+    '</div>';
+}
+function copyText_(btn){
+  var ta = btn.previousElementSibling;
+  if (!ta) return;
+  ta.select();
+  if (navigator.clipboard) navigator.clipboard.writeText(ta.value);
+  btn.textContent = 'コピーしました';
+}
+function pickFam(pid, fid){ selFam[pid] = fid; delete selResp[pid]; delete selSt[pid]; try { localStorage.setItem('repro_family_id', fid || ''); } catch(e){} renderAtt_(); }
+function pickSt(pid, plid, v){ selSt[pid] = selSt[pid] || {}; selSt[pid][plid] = v; }
+function pickResp(pid, key, v){
+  if (!selResp[pid]) selResp[pid] = respOf_(pid, selFam[pid]);
+  selResp[pid][key] = v;
+  if (selResp[pid].father === '不参加' && selResp[pid].mother === '不参加') selResp[pid].car = '不可';
+  renderAtt_();
+}
+async function saveAtt(pid){
+  var fid = selFam[pid];
+  var msg = document.getElementById('m-' + pid);
+  if (!fid) { msg.textContent = '名前を選んでください'; return; }
+  var mine = players[fid] || [];
+  var rows = [];
+  for (var i=0;i<mine.length;i++) {
+    var st = (selSt[pid] && selSt[pid][mine[i].id]) || (att[pid] && att[pid][mine[i].id]) || '';
+    if (!st) { msg.textContent = '選手の出欠を全部選んでください'; return; }
+    rows.push({ plan_id: pid, player_id: mine[i].id, status: st, updated_at: new Date().toISOString() });
+  }
+  var rp = respOf_(pid, fid);
+  if (!rp.father || !rp.mother) { msg.textContent = '父・母の参加を選んでください'; return; }
+  if (!rp.car) { msg.textContent = '配車の可否を選んでください'; return; }
+  if (rp.car === '可' && !rp.driver) { msg.textContent = '運転する人を選んでください'; return; }
+  var r1 = await sb.from('attendance').upsert(rows, { onConflict: 'plan_id,player_id' });
+  if (r1.error) { msg.textContent = '保存できませんでした: ' + r1.error.message; return; }
+  var r2 = await sb.from('family_responses').upsert({
+    plan_id: pid, family_id: fid,
+    father_status: rp.father, mother_status: rp.mother,
+    car_ok: rp.car === '可', driver: rp.car === '可' ? rp.driver : null,
+    rider_memo: document.getElementById('r-' + pid).value,
+    comment: document.getElementById('c-' + pid).value,
+    updated_at: new Date().toISOString()
+  }, { onConflict: 'plan_id,family_id' });
+  if (r2.error) { msg.textContent = '保存できませんでした: ' + r2.error.message; return; }
+  delete selResp[pid]; delete selSt[pid];
+  await load();
+  var m2 = document.getElementById('m-' + pid); if (m2) m2.textContent = '保存しました';
+}
+function showView_(v){
+  ['pub','detail','att','support','staff','assign','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist'].forEach(function(k){
+    document.getElementById('view-' + k).classList.toggle('active', k === v);
+  });
+  var tab = v === 'detail' ? 'pub' : ((v === 'assign' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist') ? 'staff' : v);
+  ['pub','att','support','staff'].forEach(function(k){
+    document.getElementById('btab-' + k).classList.toggle('active', k === tab);
+  });
+}
+function tabGo(t){ showView_(t); if (t === 'support') renderSupport_(); window.scrollTo(0, 0); }
+function q_(p){
+  return Promise.race([p, new Promise(function(res){ setTimeout(function(){ res({ data: null, error: new Error('timeout') }); }, 10000); })]);
+}
+// 1,000行上限対策：行数の多いテーブルは範囲をずらしながら全部取り切る
+async function qAll_(table, ord1, ord2){
+  var all = []; var from = 0; var size = 1000;
+  while (true) {
+    var q = sb.from(table).select('*').order(ord1).order(ord2).range(from, from + size - 1);
+    var r = await q_(q);
+    if (r.error || !r.data) return { data: null, error: r.error || new Error('no data') };
+    all = all.concat(r.data);
+    if (r.data.length < size) break;
+    from += size;
+  }
+  return { data: all, error: null };
+}
+var loadTried_ = 0;
+async function load(){
+  var timer = setTimeout(function(){ if (loadTried_ < 1) { loadTried_++; load(); } }, 25000);
+  var rs = await Promise.allSettled([
+    q_(sb.from('plans').select('*').order('date')),
+    q_(sb.from('plan_groups').select('*').order('sort')),
+    q_(sb.from('families').select('*').order('name')),
+    q_(sb.from('players').select('*').order('grade', { ascending: false })),
+    qAll_('attendance', 'plan_id', 'player_id'),
+    qAll_('family_responses', 'plan_id', 'family_id'),
+    q_(sb.from('cars').select('*')),
+    q_(sb.from('car_confirmations').select('*')),
+    qAll_('assignments', 'plan_id', 'player_id'),
+    q_(sb.from('plan_cars').select('*')),
+    q_(sb.from('places').select('*').order('name')),
+    q_(sb.from('ground_reservations').select('*').order('date')),
+    q_(sb.from('support_periods').select('*').order('start_date')),
+    q_(sb.from('support_ng').select('*')),
+    q_(sb.from('support_answered').select('*')),
+    q_(sb.from('support_assignments').select('*').order('date')),
+    q_(sb.from('support_breaks').select('*')),
+    q_(sb.from('reports').select('*').order('date')),
+    q_(sb.from('staff').select('*').order('name')),
+    q_(sb.from('staff_availability').select('*')),
+    q_(sb.from('feedback').select('*').order('created_at', { ascending: false })),
+    q_(sb.from('equipment_items').select('*').order('sort')),
+    q_(sb.from('equipment_checks').select('*')),
+    q_(sb.from('equipment_requests').select('*').order('created_at')),
+    q_(sb.from('absence_contacts').select('*').order('sort'))
+  ]);
+  clearTimeout(timer); loadTried_ = 0;
+  rs = rs.map(function(r){ return r.status === 'fulfilled' ? r.value : { data: null, error: r.reason }; });
+  plans = rs[0].data || [];
+  groups = {}; (rs[1].data || []).forEach(function(g){ (groups[g.plan_id] = groups[g.plan_id] || []).push(g); });
+  families = rs[2].data || [];
+  players = {}; (rs[3].data || []).forEach(function(p){ (players[p.family_id] = players[p.family_id] || []).push(p); });
+  att = {}; (rs[4].data || []).forEach(function(r){ (att[r.plan_id] = att[r.plan_id] || {})[r.player_id] = r.status; });
+  resp = {}; (rs[5].data || []).forEach(function(r){ (resp[r.plan_id] = resp[r.plan_id] || {})[r.family_id] = r; });
+  cars = rs[6].data || [];
+  confs = {}; (rs[7].data || []).forEach(function(r){ confs[r.plan_id] = r.confirmed_at; });
+  assigns = {}; (rs[8].data || []).forEach(function(r){ (assigns[r.plan_id] = assigns[r.plan_id] || []).push(r); });
+  planCars = {}; (rs[9].data || []).forEach(function(r){ (planCars[r.plan_id] = planCars[r.plan_id] || {})[r.car_id] = r.role; });
+  places = rs[10].data || [];
+  grounds = rs[11].data || [];
+  supPeriods = rs[12].data || [];
+  if (!supPeriodId && supPeriods.length) supPeriodId = supPeriods[0].id;
+  supNg = {}; (rs[13].data || []).forEach(function(r){ ((supNg[r.period_id] = supNg[r.period_id] || {})[r.family_id] = (supNg[r.period_id][r.family_id] || [])).push(r.date); });
+  supAns = {}; (rs[14].data || []).forEach(function(r){ (supAns[r.period_id] = supAns[r.period_id] || {})[r.family_id] = 1; });
+  supAssign = rs[15].data || [];
+  supBreaks = rs[16].data || [];
+  reports = rs[17].data || [];
+  staffList = rs[18].data || [];
+  staffAvail = {}; (rs[19].data || []).forEach(function(r){ (staffAvail[r.staff_id] = staffAvail[r.staff_id] || {})[r.date] = r; });
+  feedback = rs[20].data || [];
+  eqItems = rs[21].data || [];
+  eqChecks = {}; (rs[22].data || []).forEach(function(r){ (eqChecks[r.plan_id] = eqChecks[r.plan_id] || {})[r.item_id] = r.checked; });
+  eqReqs = rs[23].data || [];
+  absenceContacts = rs[24].data || [];
+  if (!curAtt && plans.length) { var today = new Date(); today.setHours(0,0,0,0); var up = plans.filter(function(p){ return new Date(p.date + 'T00:00:00') >= today; }); curAtt = (up[0] || plans[plans.length-1]).id; }
+  try { var mf = localStorage.getItem('repro_family_id'); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
+  render();
+}
+load();
+var h = location.hash.replace('#',''); if (['att','support','staff'].indexOf(h) >= 0) tabGo(h);
+</script>
+</body>
+</html>
