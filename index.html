@@ -726,6 +726,12 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .pl-chips label { flex:none; }
   .pl-chips .chip { min-width:52px; height:38px; font-size:13px; padding:0 6px; }
   .fld-label { display:block; font-size:12px; font-weight:700; color:#46617c; margin:12px 0 4px; }
+  .clickable { cursor:pointer; }
+  .dt-row { display:flex; gap:8px; margin:10px 0; }
+  .dt-row .sub { flex:1; }
+  .kv { margin:6px 0; font-size:14px; }
+  .kv b { color:#46617c; font-size:12px; display:block; }
+  #a-picker { display:none; } #a-picker.open { display:block; }
 </style>
 </head>
 <body>
@@ -746,8 +752,26 @@ body.parent.pub-on main section#view-pub { display: block !important; }
     <div id="pubList"><p class="note">読み込み中…</p></div>
   </section>
 
+  <section id="view-detail" class="view">
+    <div id="detailBox"></div>
+  </section>
+
   <section id="view-att" class="view">
-    <div id="attList"><p class="note">読み込み中…</p></div>
+    <div id="attBox"><p class="note">読み込み中…</p></div>
+    <div class="card">
+      <h2>みんなの回答</h2>
+      <div id="attTable"></div>
+      <p class="note">未回答の家族も一覧に出ます。締め切り前に声かけの目安にしてください。</p>
+    </div>
+    <div id="a-picker">
+      <div class="att-pick-dim" onclick="pickerClose_()"></div>
+      <div class="att-pick-sheet">
+        <div class="att-pick-grab"></div>
+        <h3 style="margin:0 0 4px;">予定を選ぶ</h3>
+        <p class="note" style="margin:0 0 8px;">出欠を入力する予定を選んでください</p>
+        <div id="a-picker-list"></div>
+      </div>
+    </div>
   </section>
 
   <section id="view-support" class="view">
@@ -774,10 +798,13 @@ var sb = supabase.createClient('https://nyyzvuazgngtgwafsurf.supabase.co', 'sb_p
 var WEEKDAYS = ['日','月','火','水','木','金','土'];
 var STS = ['参加','欠席','遅刻','早退'];
 var PSTS = ['参加','不参加','未定'];
-var plans = [], groups = {}, families = [], players = {}, att = {}, resp = {}, cars = [], confs = {};
+var plans = [], groups = {}, families = [], players = {}, att = {}, resp = {}, cars = [], confs = {}, assigns = {};
 var selFam = {};   // planId -> familyId
 var selSt = {};    // planId -> {playerId: status}
 var selResp = {};  // planId -> {father, mother, car, driver}
+var curAtt = '';   // 出欠で表示中の予定
+var detailId = '';
+var attFilter = 'all';
 
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function dateBlock_(ds){
@@ -798,15 +825,15 @@ function catHtml_(cats){
     return '<span class="' + cls + '">' + esc(t) + '</span>';
   }).join('');
 }
-function playerById_(id){ for (var fid in players) { var arr = players[fid]; for (var i=0;i<arr.length;i++) if (arr[i].id === id) return arr[i]; } return null; }
-function answeredFams_(pid){ var set = {}; Object.keys(resp[pid] || {}).forEach(function(fid){ set[fid] = 1; }); return Object.keys(set).length; }
-function planCard_(pl){
+function answeredFams_(pid){ return Object.keys(resp[pid] || {}).length; }
+function planById_(pid){ for (var i=0;i<plans.length;i++) if (plans[i].id === pid) return plans[i]; return null; }
+function planCard_(pl, click){
   var gl = (groups[pl.id] || []).map(function(g){
     return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
       '<div class="att-pcard-s">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') + (g.meet_place ? ' ｜ 集合: ' + esc(g.meet_place) : '') + '</div>';
   }).join('');
-  return '<div class="att-pcard">' + dateBlock_(pl.date) +
-    '<div class="att-pcard-main"><div style="margin-bottom:2px;">' + statusBadge_(pl.status) + '</div>' + gl +
+  return '<div class="att-pcard' + (click ? ' clickable' : '') + '"' + (click ? ' onclick="openDetail(\'' + pl.id + '\')"' : '') + '>' + dateBlock_(pl.date) +
+    '<div class="att-pcard-main"><div style="margin-bottom:2px;">' + statusBadge_(pl.status) + (pl.title ? ' <span style="font-weight:700;">' + esc(pl.title) + '</span>' : '') + '</div>' + gl +
     '<div class="att-pcard-s">回答 ' + answeredFams_(pl.id) + ' / ' + families.length + '家族</div></div></div>';
 }
 function chips_(pid, key, values, cur, dis){
@@ -820,38 +847,162 @@ function respOf_(pid, fid){
   return { father: r.father_status || '', mother: r.mother_status || '', car: (r.car_ok === true ? '可' : r.car_ok === false ? '不可' : ''), driver: r.driver || '' };
 }
 function render(){
-  document.getElementById('pubList').innerHTML = plans.map(planCard_).join('') || '<p class="note">予定がありません</p>';
-  document.getElementById('attList').innerHTML = plans.map(function(pl){
-    var fid = selFam[pl.id] || '';
-    var opts = families.map(function(f){ return '<option value="' + f.id + '"' + (fid===f.id?' selected':'') + '>' + esc(f.name) + '</option>'; }).join('');
-    var inner = '<label class="field"><span>名前</span><select onchange="pickFam(\'' + pl.id + '\', this.value)"><option value="">（名前を選択）</option>' + opts + '</select></label>';
-    if (!fid) {
-      inner += '<span class="note">選手</span><p class="note">まず名前を選んでください。選ぶと、その家の選手の出欠が出ます。</p>';
-    } else {
-      var saved = (resp[pl.id] && resp[pl.id][fid]) || {};
-      var rp = respOf_(pl.id, fid);
-      var rows = (players[fid] || []).map(function(p){
-        var cur = (selSt[pl.id] && selSt[pl.id][p.id]) || (att[pl.id] && att[pl.id][p.id]) || '';
-        var ch = STS.map(function(v){
-          return '<label><input type="radio" name="st-' + pl.id + '-' + p.id + '" value="' + v + '"' + (cur===v?' checked':'') + ' onchange="pickSt(\'' + pl.id + '\',\'' + p.id + '\',\'' + v + '\')"><span class="chip">' + v + '</span></label>';
-        }).join('');
-        return '<div class="pl-row"><div class="pl-name">' + esc(p.name) + '<span class="gr">' + (p.grade ? p.grade + '年' : '') + '</span></div><div class="chips pl-chips">' + ch + '</div></div>';
-      }).join('');
-      var bothOut = (rp.father === '不参加' && rp.mother === '不参加');
-      inner += '<span class="note">選手</span>' + rows +
-        '<span class="fld-label">父</span>' + chips_(pl.id, 'father', PSTS, rp.father) +
-        '<span class="fld-label">母</span>' + chips_(pl.id, 'mother', PSTS, rp.mother) +
-        '<span class="fld-label">配車の可否（車を出せるか）</span>' + chips_(pl.id, 'car', ['可','不可'], rp.car, bothOut ? ['可'] : null) +
-        (rp.car === '可' ? '<span class="fld-label">運転する人</span>' + chips_(pl.id, 'driver', ['父','母'], rp.driver) : '') +
-        '<label class="field"><span>同乗者メモ（母や兄弟姉妹が乗る場合など）</span><input type="text" id="r-' + pl.id + '" placeholder="例：母･妹同乗" value="' + esc(saved.rider_memo || '') + '"></label>' +
-        '<label class="field"><span>コメント（任意）</span><input type="text" id="c-' + pl.id + '" placeholder="例：帰りだけ参加します" value="' + esc(saved.comment || '') + '"></label>' +
-        '<div class="att-savebar"><button class="primary" type="button" onclick="saveAtt(\'' + pl.id + '\')">出欠を保存する</button>' +
-        '<p class="att-save-hint">保存すると「みんなの回答」に反映されます</p></div>';
-    }
-    return planCard_(pl) + '<div class="card">' + inner + '<p class="note" id="m-' + pl.id + '" style="margin:8px 0 0;"></p></div>';
-  }).join('') || '<p class="note">予定がありません</p>';
+  document.getElementById('pubList').innerHTML = plans.map(function(pl){ return planCard_(pl, true); }).join('') || '<p class="note">予定がありません</p>';
+  renderDetail_();
+  renderAtt_();
   renderStaff_();
 }
+function openDetail(pid){ detailId = pid; renderDetail_(); showView_('detail'); window.scrollTo(0,0); }
+function carNoticeHtml_(pl){
+  if (!confs[pl.id]) return '<p class="note">まだ決まっていません</p>';
+  var byCar = {};
+  (assigns[pl.id] || []).forEach(function(a){ (byCar[a.car_id] = byCar[a.car_id] || []).push(a); });
+  var keys = Object.keys(byCar);
+  if (!keys.length) return '<p class="note">割り当てはまだありません</p>';
+  return keys.map(function(cid){
+    var car = cars.filter(function(c){ return c.id === cid; })[0];
+    var names = byCar[cid].map(function(a){ var p = playerById_(a.player_id); return p ? esc(p.name) : ''; }).join('、');
+    return '<div class="kv"><b>' + esc(car ? car.name : '車') + '</b>' + names + '</div>';
+  }).join('');
+}
+function playerById_(id){ for (var fid in players) { var arr = players[fid]; for (var i=0;i<arr.length;i++) if (arr[i].id === id) return arr[i]; } return null; }
+function renderDetail_(){
+  var box = document.getElementById('detailBox'); if (!box) return;
+  var pl = planById_(detailId);
+  if (!pl) { box.innerHTML = ''; return; }
+  var today = new Date(); today.setHours(0,0,0,0);
+  var past = new Date(pl.date + 'T00:00:00') < today;
+  var canAtt = !past && pl.status !== '中止';
+  var ghtml = (groups[pl.id] || []).map(function(g){
+    var rows = '';
+    if (g.members_note) rows += '<div class="kv"><b>対象</b>' + esc(g.members_note) + '</div>';
+    rows += '<div class="kv"><b>集合</b>' + esc(g.meet_place || '') + (g.start_time ? ' ' + esc(g.start_time) : '') + '</div>';
+    if (g.schedule) rows += '<div class="kv"><b>スケジュール</b>' + esc(g.schedule) + '</div>';
+    if (g.dissolve_place || g.dissolve_time) rows += '<div class="kv"><b>解散</b>' + esc(g.dissolve_place || '') + (g.dissolve_time ? ' ' + esc(g.dissolve_time) : '') + '</div>';
+    if (g.free_text) rows += '<div class="kv"><b>連絡事項</b>' + esc(g.free_text) + '</div>';
+    if (g.equip_memo) rows += '<div class="kv"><b>道具車メモ</b>' + esc(g.equip_memo) + '</div>';
+    var plinks = (g.places || []).map(function(pn){ return '<a href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(pn) + '" target="_blank" rel="noopener">' + esc(pn) + '</a>'; }).join('→');
+    return '<div class="card"><div class="att-pcard-g" style="font-size:16px;">' + esc(g.num || '') + ' ' + plinks + catHtml_(g.cats) + '</div>' + rows +
+      '<div class="dt-row"><button class="sub" type="button" onclick="notYet_()">道具リスト ›</button>' +
+      '<button class="sub" type="button" onclick="toggleCars_()">配車のお知らせ ›</button></div>' +
+      '<div id="cars-' + g.id + '" style="display:none;">' + carNoticeHtml_(pl) + '</div></div>';
+  }).join('');
+  var carChip = '<span class="pub-badge ' + (confs[pl.id] ? 'kakutei' : 'zantei') + '">🚗 配車 ' + (confs[pl.id] ? '確定' : '未確定') + '</span>';
+  var carBlock = '';
+  if (pl.car_deadline) {
+    var targets = (groups[pl.id] || []).filter(function(g){
+      var ps = g.places || [];
+      if (ps.length && ps.every(function(p){ return p.indexOf('美東小') >= 0; })) return false;
+      if (g.meet_place === '現地集合' && ps.length < 2) return false;
+      return true;
+    }).map(function(g){ return esc(g.num || '') + ' ' + esc((g.places || []).join(' → ')); });
+    if (targets.length) carBlock = '<div class="pub-car"><div class="pub-car-hd">《配車ご協力のお願い》</div>' +
+      targets.map(function(t){ return '<div class="pub-car-line">' + t + '</div>'; }).join('') +
+      '<div class="pub-car-msg">◎配車にご協力可能な方は、上の「出欠を入力」から、<b class="pub-car-dl">【' + esc(pl.car_deadline) + '】</b>までに入力してください。</div></div>';
+  }
+  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'pub\')">‹ 予定一覧</button>' +
+    '<div class="card" style="margin-top:10px;"><div style="display:flex;gap:10px;align-items:flex-start;">' + dateBlock_(pl.date) +
+    '<div style="flex:1;"><div>' + statusBadge_(pl.status) + ' ' + carChip + '</div>' +
+    (pl.title ? '<div style="font-weight:800;font-size:16px;margin-top:4px;">' + esc(pl.title) + '</div>' : '') + '</div></div>' +
+    '<button class="primary" type="button" style="margin-top:10px;" ' + (canAtt ? '' : 'disabled') + ' onclick="goAtt(\'' + pl.id + '\')">出欠を入力</button>' +
+    (past ? '<p class="note">過去の予定のため、出欠は変更できません。</p>' : '') + '</div>' +
+    ghtml + carBlock;
+}
+function toggleCars_(){ var pl = planById_(detailId); (groups[pl.id] || []).forEach(function(g){ var el = document.getElementById('cars-' + g.id); if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none'; }); }
+function notYet_(){ alert('再現プロジェクト版では、まだ作っていません'); }
+function goAtt(pid){ curAtt = pid; tabGo('att'); }
+function renderAtt_(){
+  var box = document.getElementById('attBox'); if (!box) return;
+  var pl = planById_(curAtt) || plans[0];
+  if (!pl) { box.innerHTML = '<p class="note">予定がありません</p>'; document.getElementById('attTable').innerHTML = ''; return; }
+  curAtt = pl.id;
+  var fid = selFam[pl.id] || '';
+  var opts = families.map(function(f){ return '<option value="' + f.id + '"' + (fid===f.id?' selected':'') + '>' + esc(f.name) + '</option>'; }).join('');
+  var inner = '<div onclick="pickerOpen_()">' + planCard_(pl, false) + '</div>' +
+    '<div class="card"><label class="field"><span>名前</span><select onchange="pickFam(\'' + pl.id + '\', this.value)"><option value="">（名前を選択）</option>' + opts + '</select></label>';
+  if (!fid) {
+    inner += '<span class="note">選手</span><p class="note">まず名前を選んでください。選ぶと、その家の選手の出欠が出ます。</p>';
+  } else {
+    var saved = (resp[pl.id] && resp[pl.id][fid]) || {};
+    var rp = respOf_(pl.id, fid);
+    var rows = (players[fid] || []).map(function(p){
+      var cur = (selSt[pl.id] && selSt[pl.id][p.id]) || (att[pl.id] && att[pl.id][p.id]) || '';
+      var ch = STS.map(function(v){
+        return '<label><input type="radio" name="st-' + pl.id + '-' + p.id + '" value="' + v + '"' + (cur===v?' checked':'') + ' onchange="pickSt(\'' + pl.id + '\',\'' + p.id + '\',\'' + v + '\')"><span class="chip">' + v + '</span></label>';
+      }).join('');
+      return '<div class="pl-row"><div class="pl-name">' + esc(p.name) + '<span class="gr">' + (p.grade ? p.grade + '年' : '') + '</span></div><div class="chips pl-chips">' + ch + '</div></div>';
+    }).join('');
+    var bothOut = (rp.father === '不参加' && rp.mother === '不参加');
+    inner += '<span class="note">選手</span>' + rows +
+      '<span class="fld-label">父</span>' + chips_(pl.id, 'father', PSTS, rp.father) +
+      '<span class="fld-label">母</span>' + chips_(pl.id, 'mother', PSTS, rp.mother) +
+      '<span class="fld-label">配車の可否（車を出せるか）</span>' + chips_(pl.id, 'car', ['可','不可'], rp.car, bothOut ? ['可'] : null) +
+      (rp.car === '可' ? '<span class="fld-label">運転する人</span>' + chips_(pl.id, 'driver', ['父','母'], rp.driver) : '') +
+      '<label class="field"><span>同乗者メモ（母や兄弟姉妹が乗る場合など）</span><input type="text" id="r-' + pl.id + '" placeholder="例：母･妹同乗" value="' + esc(saved.rider_memo || '') + '"></label>' +
+      '<label class="field"><span>コメント（任意）</span><input type="text" id="c-' + pl.id + '" placeholder="例：帰りだけ参加します" value="' + esc(saved.comment || '') + '"></label>' +
+      '<div class="att-savebar"><button class="primary" type="button" onclick="saveAtt(\'' + pl.id + '\')">出欠を保存する</button>' +
+      '<p class="att-save-hint">保存すると「みんなの回答」に反映されます</p></div>';
+  }
+  inner += '<p class="note" id="m-' + pl.id + '" style="margin:8px 0 0;"></p></div>';
+  box.innerHTML = inner;
+  renderAttTable_(pl);
+}
+function renderAttTable_(pl){
+  var t = document.getElementById('attTable'); if (!t) return;
+  var entries = families.map(function(f){
+    var r = (resp[pl.id] || {})[f.id];
+    var ps = players[f.id] || [];
+    var sts = ps.map(function(p){ return (att[pl.id] || {})[p.id] || ''; });
+    var answered = !!r || sts.some(function(s){ return !!s; });
+    return { f: f, r: r, ps: ps, sts: sts, answered: answered, hasAbsent: sts.indexOf('欠席') >= 0 };
+  });
+  var total = entries.length;
+  var ans = entries.filter(function(e){ return e.answered; }).length;
+  var pct = total ? Math.round(ans * 100 / total) : 0;
+  var html = '<div class="mod-prog"><div style="width:' + pct + '%"></div></div>' +
+    '<p class="note" style="margin:2px 0 0;">回答 ' + ans + ' / ' + total + '家族' + (ans < total ? '（あと' + (total - ans) + '家族）' : '（全家入力済み）') + '</p>' +
+    '<div class="mod-chips">' +
+    '<span class="mod-fchip' + (attFilter==='all'?' on':'') + '" onclick="setFilter_(\'all\')">全員</span>' +
+    '<span class="mod-fchip' + (attFilter==='unans'?' on':'') + '" onclick="setFilter_(\'unans\')">未回答のみ</span>' +
+    '<span class="mod-fchip' + (attFilter==='absent'?' on':'') + '" onclick="setFilter_(\'absent\')">欠席のみ</span></div>' +
+    '<p class="note" style="margin:4px 0 0;">名前を押すと、その人の回答を表示して直せます。</p>';
+  entries.forEach(function(e){
+    if (attFilter === 'unans' && e.answered) return;
+    if (attFilter === 'absent' && !e.hasAbsent) return;
+    if (!e.answered) {
+      html += '<div class="mod-row" style="cursor:pointer;" onclick="editFam_(\'' + pl.id + '\',\'' + e.f.id + '\')"><div class="mod-r1"><b>' + esc(e.f.name) + '</b><span class="mpill wait" style="margin-left:auto;">未回答</span><span class="menu-chev">›</span></div></div>';
+      return;
+    }
+    var pills = e.ps.map(function(p, i){
+      var st = e.sts[i];
+      var cls = st === '欠席' ? 'ng' : (st ? 'ok' : 'wait');
+      var label = st || '未回答';
+      if (e.ps.length === 1) return '<span class="mpill ' + cls + '">選手 ' + esc(label) + '</span>';
+      var nm = p.name.indexOf(e.f.name) === 0 ? p.name.slice(e.f.name.length) : p.name;
+      return '<span class="mpill ' + cls + '">' + esc(nm) + ' ' + esc(label) + '</span>';
+    }).join(' ');
+    html += '<div class="mod-row" style="cursor:pointer;" onclick="editFam_(\'' + pl.id + '\',\'' + e.f.id + '\')"><div class="mod-r1"><b>' + esc(e.f.name) + '</b><span style="margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">' + pills + '</span><span class="menu-chev">›</span></div>';
+    var r2 = '';
+    if (e.r) {
+      if (e.r.father_status) r2 += '<span class="mpill ' + (e.r.father_status === '参加' ? 'pm' : 'pmoff') + '">父 ' + esc(e.r.father_status) + '</span> ';
+      if (e.r.mother_status) r2 += '<span class="mpill ' + (e.r.mother_status === '参加' ? 'pm' : 'pmoff') + '">母 ' + esc(e.r.mother_status) + '</span> ';
+      if (e.r.car_ok) r2 += '<span class="mcar">車OK' + (e.r.driver ? '・運転は' + esc(e.r.driver) : '') + '</span> ';
+      if (e.r.rider_memo) r2 += '<span class="note">同乗: ' + esc(e.r.rider_memo) + '</span> ';
+      if (e.r.comment) r2 += '<span class="note">' + esc(e.r.comment) + '</span>';
+    }
+    if (r2) html += '<div class="mod-r2">' + r2 + '</div>';
+    html += '</div>';
+  });
+  t.innerHTML = html;
+}
+function setFilter_(f){ attFilter = f; renderAtt_(); }
+function editFam_(pid, fid){ selFam[pid] = fid; delete selResp[pid]; delete selSt[pid]; renderAtt_(); window.scrollTo(0, 0); }
+function pickerOpen_(){
+  document.getElementById('a-picker-list').innerHTML = plans.map(function(pl){ return '<div onclick="pickPlan_(\'' + pl.id + '\')">' + planCard_(pl, false) + '</div>'; }).join('');
+  document.getElementById('a-picker').classList.add('open');
+}
+function pickerClose_(){ document.getElementById('a-picker').classList.remove('open'); }
+function pickPlan_(pid){ curAtt = pid; pickerClose_(); renderAtt_(); }
 function renderStaff_(){
   var box = document.getElementById('staffList'); if (!box) return;
   box.innerHTML = plans.map(function(pl){
@@ -861,7 +1012,7 @@ function renderStaff_(){
     Object.keys(resp[pl.id] || {}).forEach(function(fid){
       if (resp[pl.id][fid].car_ok) { var f = families.filter(function(x){ return x.id === fid; })[0]; if (f) ok.push(f.name); }
     });
-    return planCard_(pl) + '<div class="card">' +
+    return planCard_(pl, false) + '<div class="card">' +
       '<div style="font-weight:800;font-size:15px;margin-bottom:6px;">配車の状況</div>' +
       '<p class="note" style="margin:2px 0;">参加する選手: ' + attending + '人</p>' +
       '<p class="note" style="margin:2px 0;">配車「可」の回答: ' + ok.length + '家族' + (ok.length ? '（' + ok.join('、') + '）' : '') + '</p>' +
@@ -869,13 +1020,13 @@ function renderStaff_(){
       '<p class="note" style="margin:6px 0 0;">※ 割当ての操作は次の段階で作ります</p></div>';
   }).join('') || '<p class="note">予定がありません</p>';
 }
-function pickFam(pid, fid){ selFam[pid] = fid; delete selResp[pid]; delete selSt[pid]; try { localStorage.setItem('repro_family_id', fid || ''); } catch(e){} render(); }
+function pickFam(pid, fid){ selFam[pid] = fid; delete selResp[pid]; delete selSt[pid]; try { localStorage.setItem('repro_family_id', fid || ''); } catch(e){} renderAtt_(); }
 function pickSt(pid, plid, v){ selSt[pid] = selSt[pid] || {}; selSt[pid][plid] = v; }
 function pickResp(pid, key, v){
   if (!selResp[pid]) selResp[pid] = respOf_(pid, selFam[pid]);
   selResp[pid][key] = v;
   if (selResp[pid].father === '不参加' && selResp[pid].mother === '不参加') selResp[pid].car = '不可';
-  render();
+  renderAtt_();
 }
 async function saveAtt(pid){
   var fid = selFam[pid];
@@ -905,15 +1056,18 @@ async function saveAtt(pid){
   if (r2.error) { msg.textContent = '保存できませんでした: ' + r2.error.message; return; }
   delete selResp[pid]; delete selSt[pid];
   await load();
-  document.getElementById('m-' + pid).textContent = '保存しました';
+  var m2 = document.getElementById('m-' + pid); if (m2) m2.textContent = '保存しました';
 }
-function tabGo(t){
-  ['pub','att','support','staff'].forEach(function(k){
-    document.getElementById('view-' + k).classList.toggle('active', k === t);
-    document.getElementById('btab-' + k).classList.toggle('active', k === t);
+function showView_(v){
+  ['pub','detail','att','support','staff'].forEach(function(k){
+    document.getElementById('view-' + k).classList.toggle('active', k === v);
   });
-  window.scrollTo(0, 0);
+  var tab = v === 'detail' ? 'pub' : v;
+  ['pub','att','support','staff'].forEach(function(k){
+    document.getElementById('btab-' + k).classList.toggle('active', k === tab);
+  });
 }
+function tabGo(t){ showView_(t); window.scrollTo(0, 0); }
 async function load(){
   var rs = await Promise.all([
     sb.from('plans').select('*').order('date'),
@@ -923,7 +1077,8 @@ async function load(){
     sb.from('attendance').select('*'),
     sb.from('family_responses').select('*'),
     sb.from('cars').select('*'),
-    sb.from('car_confirmations').select('*')
+    sb.from('car_confirmations').select('*'),
+    sb.from('assignments').select('*')
   ]);
   plans = rs[0].data || [];
   groups = {}; (rs[1].data || []).forEach(function(g){ (groups[g.plan_id] = groups[g.plan_id] || []).push(g); });
@@ -933,6 +1088,8 @@ async function load(){
   resp = {}; (rs[5].data || []).forEach(function(r){ (resp[r.plan_id] = resp[r.plan_id] || {})[r.family_id] = r; });
   cars = rs[6].data || [];
   confs = {}; (rs[7].data || []).forEach(function(r){ confs[r.plan_id] = r.confirmed_at; });
+  assigns = {}; (rs[8].data || []).forEach(function(r){ (assigns[r.plan_id] = assigns[r.plan_id] || []).push(r); });
+  if (!curAtt && plans.length) { var today = new Date(); today.setHours(0,0,0,0); var up = plans.filter(function(p){ return new Date(p.date + 'T00:00:00') >= today; }); curAtt = (up[0] || plans[plans.length-1]).id; }
   try { var mf = localStorage.getItem('repro_family_id'); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
   render();
 }
