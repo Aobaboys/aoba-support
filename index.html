@@ -1809,8 +1809,10 @@ function showView_(v){
   });
 }
 function tabGo(t){ showView_(t); if (t === 'support') renderSupport_(); window.scrollTo(0, 0); }
+var loadTried_ = 0;
 async function load(){
-  var rs = await Promise.all([
+  var timer = setTimeout(function(){ if (loadTried_ < 1) { loadTried_++; load(); } }, 20000);
+  var rs = await Promise.allSettled([
     sb.from('plans').select('*').order('date'),
     sb.from('plan_groups').select('*').order('sort'),
     sb.from('families').select('*').order('name'),
@@ -1830,6 +1832,8 @@ async function load(){
     sb.from('support_breaks').select('*'),
     sb.from('reports').select('*').order('date')
   ]);
+  clearTimeout(timer); loadTried_ = 0;
+  rs = rs.map(function(r){ return r.status === 'fulfilled' ? r.value : { data: null, error: r.reason }; });
   plans = rs[0].data || [];
   groups = {}; (rs[1].data || []).forEach(function(g){ (groups[g.plan_id] = groups[g.plan_id] || []).push(g); });
   families = rs[2].data || [];
