@@ -834,6 +834,7 @@ var grounds = [], places = [];
 var supPeriods = [], supNg = {}, supAns = {}, supAssign = [], supBreaks = [];
 var supPeriodId = '', supView = 'home', supNgSel = {}, saSel = {};
 var peId = '', peGroups = [];
+var reports = [], repView = '', repDate = '', repGroups = [];
 var CATS = ['練習', '練習試合', '公式戦', '球団イベント'];
 var GNUMS = ['①', '②', '③', '④', '⑤'];
 var gMonth = '', gSelDate = '', gEditId = '';
@@ -1305,6 +1306,8 @@ function renderSupport_(){
   var box = document.getElementById('supportBox'); if (!box) return;
   if (supView === 'roster') { renderRoster_(box); return; }
   if (supView === 'apply') { renderApply_(box); return; }
+  if (supView === 'report') { renderReportList_(box); return; }
+  if (supView === 'repform') { renderReportForm_(box); return; }
   var fid = myFamId_();
   var fam = famById_(fid);
   var per = supPeriod_();
@@ -1317,11 +1320,11 @@ function renderSupport_(){
     '<h3 style="margin:12px 0 6px;">あなたのダッシュボード</h3>' +
     '<div style="display:flex;gap:8px;">' +
     '<div class="card" style="flex:1;margin:0;"><div class="note">次のサポート</div><div style="font-weight:800;">' + (nextSup ? dateLabel_(nextSup.date) : 'なし') + '</div></div>' +
-    '<div class="card" style="flex:1;margin:0;"><div class="note">未提出の活動報告</div><div style="font-weight:800;">0件</div></div>' +
+    '<div class="card" style="flex:1;margin:0;"><div class="note">未提出の活動報告</div><div style="font-weight:800;">' + unsubmittedCount_(fid) + '件</div></div>' +
     '<div class="card" style="flex:1;margin:0;"><div class="note">申告の状態</div><div style="font-weight:800;">' + (per ? (answered ? '回答済み' : '未入力') : '―') + '</div></div>' +
     '</div>' +
     '<h3 style="margin:14px 0 6px;">サポートメニュー</h3>' +
-    '<div class="card clickable" onclick="notYet_()"><b>活動報告</b> ›</div>' +
+    '<div class="card clickable" onclick="supView='report'; renderSupport_(); window.scrollTo(0,0);"><b>活動報告</b> ›</div>' +
     '<div class="card clickable" onclick="supView=\'roster\'; renderSupport_(); window.scrollTo(0,0);"><b>サポート予定</b> ›</div>' +
     '<div class="card clickable" onclick="supView=\'apply\'; renderSupport_(); window.scrollTo(0,0);"><b>サポート予定申告</b> ›</div>';
 }
@@ -1605,6 +1608,130 @@ async function setPlanStatus_(st){
   if (r.error) { alert('変更できませんでした: ' + r.error.message); return; }
   await load(); openPlanEdit(peId);
 }
+function reportForDate_(ds){ for (var i=0;i<reports.length;i++) if (reports[i].date === ds && reports[i].status !== '取消') return reports[i]; return null; }
+function unsubmittedCount_(fid){
+  if (!fid) return 0;
+  var mine = {};
+  supAssign.forEach(function(a){ if (a.family_id === fid) mine[a.date] = 1; });
+  return Object.keys(mine).filter(function(ds){
+    var r = reportForDate_(ds);
+    return !(r && (r.status === '提出済み' || r.status === 'チェック済み' || r.status === '取込済み'));
+  }).length;
+}
+function renderReportList_(box){
+  var fid = myFamId_();
+  var myDates = {};
+  supAssign.forEach(function(a){ if (a.family_id === fid) myDates[a.date] = 1; });
+  var dates = plans.map(function(pl){ return pl.date; }).sort().reverse();
+  var rows = dates.map(function(ds){
+    var r = reportForDate_(ds);
+    var mine = !!myDates[ds];
+    return '<div class="mod-row"' + (mine || !r ? ' style="cursor:pointer;" onclick="openReportForm(\'' + ds + '\')"' : '') + '><div class="mod-r1"><b>' + dateLabel_(ds) + '</b>' +
+      '<span style="margin-left:auto;">' + (r ? '<span class="mpill ok">' + esc(r.status) + '</span>' : '<span class="mpill ng">未提出</span>') + (mine ? ' <span class="mpill ok">担当</span>' : '') + '</span>' +
+      ((mine || !r) ? '<span class="menu-chev">›</span>' : '') + '</div>' +
+      (r ? '<div class="note">報告者: ' + esc(r.reporter_name || '') + ' ｜ 費用合計 ' + (r.total_cost || 0) + '円</div>' : '') + '</div>';
+  }).join('');
+  box.innerHTML = '<button class="sub" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
+    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">活動報告</h3>' + (rows || '<p class="note">予定がありません</p>') + '</div>';
+}
+function openReportForm(ds){
+  repDate = ds;
+  var r = reportForDate_(ds);
+  var pl = null;
+  plans.forEach(function(x){ if (x.date === ds) pl = x; });
+  var gs = pl ? (groups[pl.id] || []) : [];
+  if (r && r.payload && r.payload.groups) {
+    repGroups = r.payload.groups;
+  } else {
+    repGroups = gs.map(function(g){
+      return { num: g.num || '', place: (g.places || []).join('→'), cars: [{ driver: '', km: '', parking: '', toll: '' }], note: '' };
+    });
+  }
+  supView = 'repform'; renderSupport_(); window.scrollTo(0,0);
+}
+function repSync_(){
+  repGroups.forEach(function(g, gi){
+    g.note = (document.getElementById('rep-note-' + gi) || {}).value || '';
+    g.cars.forEach(function(c, ci){
+      c.driver = (document.getElementById('rep-drv-' + gi + '-' + ci) || {}).value || '';
+      c.km = (document.getElementById('rep-km-' + gi + '-' + ci) || {}).value || '';
+      c.parking = (document.getElementById('rep-pk-' + gi + '-' + ci) || {}).value || '';
+      c.toll = (document.getElementById('rep-tl-' + gi + '-' + ci) || {}).value || '';
+    });
+  });
+}
+function repTotals_(){
+  var km = 0, pk = 0, tl = 0;
+  repGroups.forEach(function(g){ g.cars.forEach(function(c){ km += parseFloat(c.km) || 0; pk += parseInt(c.parking, 10) || 0; tl += parseInt(c.toll, 10) || 0; }); });
+  return { km: Math.round(km * 10) / 10, parking: pk, toll: tl, cost: pk + tl };
+}
+function renderReportForm_(box){
+  var r = reportForDate_(repDate);
+  var locked = r && (r.status === 'チェック済み' || r.status === '取込済み');
+  var t = repTotals_();
+  var gs = repGroups.map(function(g, gi){
+    var cars = g.cars.map(function(c, ci){
+      return '<div class="dt-row" style="flex-wrap:wrap;gap:6px;">' +
+        '<input type="text" placeholder="運転者" style="flex:1;min-width:90px;" id="rep-drv-' + gi + '-' + ci + '" value="' + esc(c.driver) + '"' + (locked?' disabled':'') + '>' +
+        '<input type="number" placeholder="距離km" style="width:80px;" id="rep-km-' + gi + '-' + ci + '" value="' + esc(c.km) + '"' + (locked?' disabled':'') + '>' +
+        '<input type="number" placeholder="駐車場代" style="width:90px;" id="rep-pk-' + gi + '-' + ci + '" value="' + esc(c.parking) + '"' + (locked?' disabled':'') + '>' +
+        '<input type="number" placeholder="高速代" style="width:90px;" id="rep-tl-' + gi + '-' + ci + '" value="' + esc(c.toll) + '"' + (locked?' disabled':'') + '>' +
+        (locked ? '' : '<button class="sub" type="button" onclick="repDelCar_(' + gi + ',' + ci + ')">消す</button>') + '</div>';
+    }).join('');
+    return '<div class="card"><h3 style="margin:0 0 6px;">' + esc(g.num) + ' ' + esc(g.place) + '</h3>' + cars +
+      (locked ? '' : '<button class="sub" type="button" onclick="repAddCar_(' + gi + ')">車を足す</button>') +
+      '<label class="field"><span>備考</span><input type="text" id="rep-note-' + gi + '" value="' + esc(g.note) + '"' + (locked?' disabled':'') + '></label></div>';
+  }).join('');
+  box.innerHTML = '<button class="sub" type="button" onclick="supView=\'report\'; renderSupport_();">‹ 活動報告</button>' +
+    '<div class="card" style="margin-top:10px;"><h3 style="margin:0;">' + dateLabel_(repDate) + ' の活動報告</h3>' +
+    '<p class="note">状態: ' + (r ? esc(r.status) : '未提出') + ' ｜ 総距離 ' + t.km + 'km ｜ 駐車場代 ' + t.parking + '円 ｜ 高速代 ' + t.toll + '円 ｜ 費用合計 ' + t.cost + '円</p></div>' +
+    gs +
+    (locked ? '<p class="note">チェック済みのため、この画面では直せません。</p>' :
+      '<div class="att-savebar"><button class="sub" type="button" onclick="saveReport_(\'下書き\')">下書き保存</button> ' +
+      '<button class="primary" type="button" onclick="saveReport_(\'提出済み\')">提出する</button>' +
+      '<p class="note" id="repm" style="margin:6px 0 0;"></p></div>');
+}
+function repAddCar_(gi){ repSync_(); repGroups[gi].cars.push({ driver: '', km: '', parking: '', toll: '' }); renderReportForm_(document.getElementById('supportBox')); }
+function repDelCar_(gi, ci){ repSync_(); repGroups[gi].cars.splice(ci, 1); renderReportForm_(document.getElementById('supportBox')); }
+async function saveReport_(status){
+  repSync_();
+  var fid = myFamId_(); var fam = famById_(fid);
+  var t = repTotals_();
+  var r0 = reportForDate_(repDate);
+  var payload = { groups: repGroups };
+  var obj = { date: repDate, reporter_family_id: fid || null, reporter_name: fam ? fam.name : '', status: status, payload: payload, total_distance: t.km, total_parking: t.parking, total_toll: t.toll, total_cost: t.cost, updated_at: new Date().toISOString() };
+  var res = r0 ? await sb.from('reports').update(obj).eq('id', r0.id) : await sb.from('reports').insert(obj);
+  var msg = document.getElementById('repm');
+  if (res.error) { if (msg) msg.textContent = '保存できませんでした: ' + res.error.message; return; }
+  await load(); supView = 'repform'; renderSupport_();
+  var m2 = document.getElementById('repm'); if (m2) m2.textContent = '保存しました（' + status + '）';
+}
+function openRepCheck(){
+  var box = document.getElementById('supAssignBox');
+  var rows = reports.slice().sort(function(a,b){ return a.date < b.date ? 1 : -1; }).map(function(r){
+    return '<div class="mod-row"><div class="mod-r1"><b>' + dateLabel_(r.date) + '</b>' +
+      '<span style="margin-left:auto;"><span class="mpill ok">' + esc(r.status) + '</span></span></div>' +
+      '<div class="note">報告者: ' + esc(r.reporter_name || '') + ' ｜ 総距離 ' + r.total_distance + 'km ｜ 費用合計 ' + r.total_cost + '円</div>' +
+      (r.status === '提出済み' ? '<button class="sub" type="button" onclick="repCheckOk_(\'' + r.id + '\')">チェックOK（取り込み）</button>' : '') +
+      (r.status === '取込済み' ? '<button class="sub" type="button" onclick="repCancel_(\'' + r.id + '\')">取り込みを取り消す</button>' : '') +
+      '</div>';
+  }).join('');
+  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">活動報告チェック</h3>' + (rows || '<p class="note">報告はまだありません</p>') + '</div>';
+  showView_('supassign'); window.scrollTo(0,0);
+}
+async function repCheckOk_(id){
+  var r = await sb.from('reports').update({ status: '取込済み', updated_at: new Date().toISOString() }).eq('id', id);
+  if (r.error) { alert('エラー: ' + r.error.message); return; }
+  await load(); openRepCheck();
+}
+async function repCancel_(id){
+  var reason = prompt('取り消す理由を入力してください');
+  if (reason === null) return;
+  var r = await sb.from('reports').update({ status: '取消', cancel_reason: reason, updated_at: new Date().toISOString() }).eq('id', id);
+  if (r.error) { alert('エラー: ' + r.error.message); return; }
+  await load(); openRepCheck();
+}
 function renderStaff_(){
   var box = document.getElementById('staffList'); if (!box) return;
   box.innerHTML = '<div class="card"><div style="font-weight:800;font-size:15px;">予定入力</div>' +
@@ -1616,6 +1743,9 @@ function renderStaff_(){
     '<div class="card"><div style="font-weight:800;font-size:15px;">サポート割当</div>' +
     '<p class="note" style="margin:2px 0;">サポート当番の割り当てと活動休みの登録</p>' +
     '<button class="sub" type="button" style="margin-top:6px;" onclick="openSupAssign()">サポート割当 ›</button></div>' +
+    '<div class="card"><div style="font-weight:800;font-size:15px;">活動報告チェック</div>' +
+    '<p class="note" style="margin:2px 0;">提出された活動報告のチェックと取り込み</p>' +
+    '<button class="sub" type="button" style="margin-top:6px;" onclick="openRepCheck()">活動報告チェック ›</button></div>' +
     plans.map(function(pl){
     var attending = 0;
     Object.keys(att[pl.id] || {}).forEach(function(plid){ var st = att[pl.id][plid]; if (st === '参加' || st === '遅刻' || st === '早退') attending++; });
@@ -1697,7 +1827,8 @@ async function load(){
     sb.from('support_ng').select('*'),
     sb.from('support_answered').select('*'),
     sb.from('support_assignments').select('*').order('date'),
-    sb.from('support_breaks').select('*')
+    sb.from('support_breaks').select('*'),
+    sb.from('reports').select('*').order('date')
   ]);
   plans = rs[0].data || [];
   groups = {}; (rs[1].data || []).forEach(function(g){ (groups[g.plan_id] = groups[g.plan_id] || []).push(g); });
@@ -1717,6 +1848,7 @@ async function load(){
   supAns = {}; (rs[14].data || []).forEach(function(r){ (supAns[r.period_id] = supAns[r.period_id] || {})[r.family_id] = 1; });
   supAssign = rs[15].data || [];
   supBreaks = rs[16].data || [];
+  reports = rs[17].data || [];
   if (!curAtt && plans.length) { var today = new Date(); today.setHours(0,0,0,0); var up = plans.filter(function(p){ return new Date(p.date + 'T00:00:00') >= today; }); curAtt = (up[0] || plans[plans.length-1]).id; }
   try { var mf = localStorage.getItem('repro_family_id'); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
   render();
