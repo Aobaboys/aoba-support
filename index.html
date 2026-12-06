@@ -756,6 +756,10 @@ body.parent.pub-on main section#view-pub { display: block !important; }
     <div id="detailBox"></div>
   </section>
 
+  <section id="view-assign" class="view">
+    <div id="assignBox"></div>
+  </section>
+
   <section id="view-att" class="view">
     <div id="attBox"><p class="note">読み込み中…</p></div>
     <div class="card">
@@ -803,6 +807,12 @@ var selFam = {};   // planId -> familyId
 var selSt = {};    // planId -> {playerId: status}
 var selResp = {};  // planId -> {father, mother, car, driver}
 var curAtt = '';   // 出欠で表示中の予定
+var planCars = {}; // planId -> {carId: role}
+var selRoles = {}; // carId -> role（編集中）
+var selAssign = {}; // playerId -> carId（編集中）
+var assignId = '';
+var CAR_ROLES = ['選手配車', 'サポート道具車', '野球道具車', 'サポート配車', 'チーム道具車', '本部当番車', '本部スタッフ車', 'スタッフ車', '監督車'];
+var EQUIP_ROLES = ['サポート道具車', '野球道具車', 'チーム道具車', '本部当番車'];
 var detailId = '';
 var attFilter = 'all';
 
@@ -1009,6 +1019,149 @@ function pickerOpen_(){
 }
 function pickerClose_(){ document.getElementById('a-picker').classList.remove('open'); }
 function pickPlan_(pid){ curAtt = pid; pickerClose_(); renderAtt_(); }
+function roleCap_(car, role){ return EQUIP_ROLES.indexOf(role) >= 0 ? (car.capacity_players_equip || 0) : (car.capacity_players || 0); }
+function availCars_(pid){
+  return cars.filter(function(c){
+    if (c.is_team_car) return true;
+    var r = (resp[pid] || {})[c.family_id];
+    return !!(r && r.car_ok);
+  });
+}
+function roleOf_(pid, car){
+  if (selRoles[car.id] !== undefined) return selRoles[car.id];
+  if (planCars[pid] && planCars[pid][car.id]) return planCars[pid][car.id];
+  return car.is_team_car ? 'チーム道具車' : '選手配車';
+}
+function groupGrades_(g){
+  var m = String(g.members_note || '').match(/([1-6])年生/g);
+  if (!m) return null;
+  return m.map(function(x){ return Number(x.charAt(0)); });
+}
+function attending_(pid){
+  var out = [];
+  Object.keys(players).forEach(function(fid){ (players[fid] || []).forEach(function(p){
+    var st = (att[pid] || {})[p.id];
+    if (st === '参加' || st === '遅刻' || st === '早退') out.push(p);
+  }); });
+  return out;
+}
+function openAssign(pid){ assignId = pid; selRoles = {}; selAssign = {}; renderAssign_(); showView_('assign'); window.scrollTo(0,0); }
+function renderAssign_(){
+  var box = document.getElementById('assignBox'); if (!box) return;
+  var pl = planById_(assignId); if (!pl) { box.innerHTML = ''; return; }
+  var pid = pl.id;
+  var av = availCars_(pid);
+  var roleRows = av.map(function(c){
+    var cur = roleOf_(pid, c);
+    var opts = CAR_ROLES.concat(['役割なし']).map(function(r){ return '<option value="' + r + '"' + (cur===r?' selected':'') + '>' + r + '</option>'; }).join('');
+    return '<div class="pl-row"><div class="pl-name">' + esc(c.label) + '<span class="gr">選手 ' + roleCap_(c, cur) + '人まで</span></div>' +
+      '<select onchange="selRoles[\'' + c.id + '\']=this.value; renderAssign_();">' + opts + '</select></div>';
+  }).join('');
+  var playerCars = av.filter(function(c){ return roleOf_(pid, c) === '選手配車' && roleCap_(c, '選手配車') > 0; });
+  var attAll = attending_(pid);
+  var ghtml = (groups[pid] || []).map(function(g){
+    var ps = g.places || [];
+    if (ps.length && ps.every(function(x){ return x.indexOf('美東小') >= 0; })) return '';
+    var grades = groupGrades_(g);
+    var members = attAll.filter(function(p){ return !grades || grades.indexOf(p.grade) >= 0; });
+    if (!members.length) return '';
+    var rows = members.map(function(p){
+      var cur = selAssign[p.id] !== undefined ? selAssign[p.id] : ((assigns[pid] || []).filter(function(a){ return a.player_id === p.id; })[0] || {}).car_id || '';
+      var opts = '<option value="">未割当</option>' + playerCars.map(function(c){ return '<option value="' + c.id + '"' + (cur===c.id?' selected':'') + '>' + esc(c.label) + '</option>'; }).join('');
+      return '<div class="pl-row"><div class="pl-name">' + esc(p.name) + '<span class="gr">' + (p.grade ? p.grade + '年' : '') + '</span></div>' +
+        '<select onchange="selAssign[\'' + p.id + '\']=this.value">' + opts + '</select></div>';
+    }).join('');
+    return '<div style="margin-top:10px;"><div class="att-pcard-g" style="font-size:15px;">' + esc(g.num || '') + ' ' + esc(ps.join('→')) + '</div>' + rows + '</div>';
+  }).join('');
+  var unassigned = attAll.filter(function(p){
+    var cur = selAssign[p.id] !== undefined ? selAssign[p.id] : ((assigns[pid] || []).filter(function(a){ return a.player_id === p.id; })[0] || {}).car_id || '';
+    return !cur;
+  }).map(function(p){ return p.name; });
+  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+    '<div style="margin-top:10px;">' + planCard_(pl, false) + '</div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">使う車と役割</h3>' +
+    (roleRows || '<p class="note">予定を選ぶと、出欠で「車を出せる」と答えた家の車が出ます。</p>') +
+    '<button class="primary" type="button" style="margin-top:10px;" onclick="saveRoles_()">車と役割を保存する</button>' +
+    '<div class="edit-banner">車と役割を変えたら、必ず先に保存してください。</div>' +
+    '<p class="note" id="am1" style="margin:6px 0 0;"></p></div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">割り振り</h3>' + ghtml +
+    '<div class="dt-row"><button class="sub" type="button" onclick="autoAssign_()">自動で割り振る</button>' +
+    '<button class="sub" type="button" onclick="saveAssign_()">割り振りを保存する</button></div>' +
+    '<p class="note" id="am2" style="margin:6px 0 0;">' + (unassigned.length ? '未割当: ' + unassigned.join('、') : '全員割り振り済みです') + '</p></div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">配車の確定</h3>' +
+    '<p class="note" style="margin:2px 0;">状態: ' + (confs[pid] ? '確定済み（保護者に見えています）' : '未確定（保護者には見えません）') + '</p>' +
+    (confs[pid]
+      ? '<button class="sub" type="button" onclick="setConfirm_(false)">確定を取り消す</button>'
+      : '<button class="primary" type="button" onclick="setConfirm_(true)">配車を確定する</button>') +
+    '<p class="note" id="am3" style="margin:6px 0 0;"></p></div>';
+}
+async function clearConfirm_(pid){ await sb.from('car_confirmations').delete().eq('plan_id', pid); delete confs[pid]; }
+async function saveRoles_(){
+  var pid = assignId;
+  var av = availCars_(pid);
+  await sb.from('plan_cars').delete().eq('plan_id', pid);
+  var rows = av.map(function(c){ return { plan_id: pid, car_id: c.id, role: roleOf_(pid, c), updated_at: new Date().toISOString() }; });
+  if (rows.length) { var r = await sb.from('plan_cars').upsert(rows, { onConflict: 'plan_id,car_id' }); if (r.error) { document.getElementById('am1').textContent = '保存できませんでした: ' + r.error.message; return; } }
+  var noRole = {}; av.forEach(function(c){ if (roleOf_(pid, c) === '役割なし') noRole[c.id] = 1; });
+  var cur = assigns[pid] || [];
+  for (var i=0;i<cur.length;i++) if (noRole[cur[i].car_id]) await sb.from('assignments').delete().eq('plan_id', pid).eq('player_id', cur[i].player_id);
+  await clearConfirm_(pid);
+  selRoles = {};
+  await load(); openAssign(pid);
+  document.getElementById('am1').textContent = '保存しました';
+}
+async function saveAssign_(){
+  var pid = assignId;
+  await sb.from('assignments').delete().eq('plan_id', pid);
+  var rows = [];
+  attending_(pid).forEach(function(p){
+    var cid = selAssign[p.id] !== undefined ? selAssign[p.id] : ((assigns[pid] || []).filter(function(a){ return a.player_id === p.id; })[0] || {}).car_id || '';
+    if (cid) rows.push({ plan_id: pid, group_num: '', car_id: cid, player_id: p.id, updated_at: new Date().toISOString() });
+  });
+  if (rows.length) { var r = await sb.from('assignments').insert(rows); if (r.error) { document.getElementById('am2').textContent = '保存できませんでした: ' + r.error.message; return; } }
+  await clearConfirm_(pid);
+  selAssign = {};
+  await load(); openAssign(pid);
+  document.getElementById('am2').textContent = '保存しました';
+}
+async function autoAssign_(){
+  var pid = assignId;
+  var av = availCars_(pid);
+  var playerCars = av.filter(function(c){ return roleOf_(pid, c) === '選手配車' && roleCap_(c, '選手配車') > 0; });
+  var attAll = attending_(pid);
+  var result = {};
+  (groups[pid] || []).forEach(function(g){
+    var ps = g.places || [];
+    if (ps.length && ps.every(function(x){ return x.indexOf('美東小') >= 0; })) return;
+    var grades = groupGrades_(g);
+    var members = attAll.filter(function(p){ return !grades || grades.indexOf(p.grade) >= 0; });
+    if (!members.length) return;
+    var famsInGroup = {}; members.forEach(function(p){ famsInGroup[p.family_id] = 1; });
+    var cand = playerCars.filter(function(c){ return famsInGroup[c.family_id]; })
+      .sort(function(a, b){ return roleCap_(b, '選手配車') - roleCap_(a, '選手配車'); });
+    var chosen = [], capSum = 0;
+    for (var i=0;i<cand.length && capSum < members.length;i++) { chosen.push(cand[i]); capSum += roleCap_(cand[i], '選手配車'); }
+    var load = {}; chosen.forEach(function(c){ load[c.id] = 0; });
+    members.filter(function(p){ return chosen.some(function(c){ return c.family_id === p.family_id; }); }).forEach(function(p){
+      var own = chosen.filter(function(c){ return c.family_id === p.family_id; })[0];
+      if (load[own.id] < roleCap_(own, '選手配車')) { result[p.id] = own.id; load[own.id]++; }
+    });
+    members.forEach(function(p){
+      if (result[p.id]) return;
+      for (var j=0;j<chosen.length;j++) { if (load[chosen[j].id] < roleCap_(chosen[j], '選手配車')) { result[p.id] = chosen[j].id; load[chosen[j].id]++; break; } }
+    });
+  });
+  selAssign = result;
+  renderAssign_();
+  var un = attAll.filter(function(p){ return !result[p.id]; }).map(function(p){ return p.name; });
+  document.getElementById('am2').textContent = un.length ? ('自動で割り振りました。未割当: ' + un.join('、') + '（保存ボタンで確定）') : '自動で割り振りました（保存ボタンで確定）';
+}
+async function setConfirm_(on){
+  var pid = assignId;
+  if (on) { var r = await sb.from('car_confirmations').upsert({ plan_id: pid, confirmed_at: new Date().toISOString() }, { onConflict: 'plan_id' }); if (r.error) { document.getElementById('am3').textContent = r.error.message; return; } confs[pid] = new Date().toISOString(); }
+  else await clearConfirm_(pid);
+  renderAssign_(); renderStaff_();
+}
 function renderStaff_(){
   var box = document.getElementById('staffList'); if (!box) return;
   box.innerHTML = plans.map(function(pl){
@@ -1023,7 +1176,7 @@ function renderStaff_(){
       '<p class="note" style="margin:2px 0;">参加する選手: ' + attending + '人</p>' +
       '<p class="note" style="margin:2px 0;">配車「可」の回答: ' + ok.length + '家族' + (ok.length ? '（' + ok.join('、') + '）' : '') + '</p>' +
       '<p class="note" style="margin:2px 0;">配車の確定: ' + (confs[pl.id] ? '確定済み' : '未確定') + '</p>' +
-      '<p class="note" style="margin:6px 0 0;">※ 割当ての操作は次の段階で作ります</p></div>';
+      '<button class="sub" type="button" style="margin-top:8px;" onclick="openAssign(\'' + pl.id + '\')">配車割当 ›</button></div>';
   }).join('') || '<p class="note">予定がありません</p>';
 }
 function pickFam(pid, fid){ selFam[pid] = fid; delete selResp[pid]; delete selSt[pid]; try { localStorage.setItem('repro_family_id', fid || ''); } catch(e){} renderAtt_(); }
@@ -1065,10 +1218,10 @@ async function saveAtt(pid){
   var m2 = document.getElementById('m-' + pid); if (m2) m2.textContent = '保存しました';
 }
 function showView_(v){
-  ['pub','detail','att','support','staff'].forEach(function(k){
+  ['pub','detail','att','support','staff','assign'].forEach(function(k){
     document.getElementById('view-' + k).classList.toggle('active', k === v);
   });
-  var tab = v === 'detail' ? 'pub' : v;
+  var tab = v === 'detail' ? 'pub' : (v === 'assign' ? 'staff' : v);
   ['pub','att','support','staff'].forEach(function(k){
     document.getElementById('btab-' + k).classList.toggle('active', k === tab);
   });
@@ -1084,7 +1237,8 @@ async function load(){
     sb.from('family_responses').select('*'),
     sb.from('cars').select('*'),
     sb.from('car_confirmations').select('*'),
-    sb.from('assignments').select('*')
+    sb.from('assignments').select('*'),
+    sb.from('plan_cars').select('*')
   ]);
   plans = rs[0].data || [];
   groups = {}; (rs[1].data || []).forEach(function(g){ (groups[g.plan_id] = groups[g.plan_id] || []).push(g); });
@@ -1095,6 +1249,7 @@ async function load(){
   cars = rs[6].data || [];
   confs = {}; (rs[7].data || []).forEach(function(r){ confs[r.plan_id] = r.confirmed_at; });
   assigns = {}; (rs[8].data || []).forEach(function(r){ (assigns[r.plan_id] = assigns[r.plan_id] || []).push(r); });
+  planCars = {}; (rs[9].data || []).forEach(function(r){ (planCars[r.plan_id] = planCars[r.plan_id] || {})[r.car_id] = r.role; });
   if (!curAtt && plans.length) { var today = new Date(); today.setHours(0,0,0,0); var up = plans.filter(function(p){ return new Date(p.date + 'T00:00:00') >= today; }); curAtt = (up[0] || plans[plans.length-1]).id; }
   try { var mf = localStorage.getItem('repro_family_id'); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
   render();
