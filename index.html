@@ -790,7 +790,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   </section>
 
   <section id="view-support" class="view">
-    <div class="card"><p style="margin:0;">再現プロジェクト版では、この画面はまだ作っていません。</p></div>
+    <div id="supportBox"></div>
   </section>
 
   <section id="view-staff" class="view">
@@ -823,6 +823,8 @@ var selRoles = {}; // carId -> role（編集中）
 var selAssign = {}; // playerId -> carId（編集中）
 var assignId = '';
 var grounds = [], places = [];
+var supPeriods = [], supNg = {}, supAns = {}, supAssign = [], supBreaks = [];
+var supPeriodId = '', supView = 'home', supNgSel = {};
 var gMonth = '', gSelDate = '', gEditId = '';
 var GROUND_STATUS = ['抽選待ち', '確定', '落選', 'キャンセル済'];
 var CAR_ROLES = ['選手配車', 'サポート道具車', '野球道具車', 'サポート配車', 'チーム道具車', '本部当番車', '本部スタッフ車', 'スタッフ車', '監督車'];
@@ -1275,6 +1277,99 @@ async function gDel_(id){
   if (gEditId === id) gEditId = '';
   await load(); openGround();
 }
+function schoolYear_(ds){ var d = new Date(ds + 'T00:00:00'); return d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; }
+function gradeOf_(kiki, ds){ if (!kiki) return 0; return (schoolYear_(ds) - 2026) + 46 - kiki; }
+function supPeriod_(){ for (var i=0;i<supPeriods.length;i++) if (supPeriods[i].id === supPeriodId) return supPeriods[i]; return supPeriods[0] || null; }
+function periodDates_(per){
+  if (!per) return [];
+  return plans.filter(function(pl){ return pl.date >= per.start_date && pl.date <= per.end_date && pl.status !== '中止'; })
+    .map(function(pl){ return pl.date; })
+    .filter(function(ds){ return !supBreaks.some(function(b){ return ds >= b.start_date && ds <= b.end_date; }); })
+    .sort();
+}
+function myFamId_(){ try { return localStorage.getItem('repro_family_id') || ''; } catch(e){ return ''; } }
+function famById_(fid){ for (var i=0;i<families.length;i++) if (families[i].id === fid) return families[i]; return null; }
+function dateLabel_(ds){ var d = new Date(ds + 'T00:00:00'); return (d.getMonth()+1) + '/' + d.getDate() + '（' + WEEKDAYS[d.getDay()] + '）'; }
+function renderSupport_(){
+  var box = document.getElementById('supportBox'); if (!box) return;
+  if (supView === 'roster') { renderRoster_(box); return; }
+  if (supView === 'apply') { renderApply_(box); return; }
+  var fid = myFamId_();
+  var fam = famById_(fid);
+  var per = supPeriod_();
+  var today = new Date(); today.setHours(0,0,0,0);
+  var nextSup = supAssign.filter(function(a){ return a.family_id === fid && new Date(a.date + 'T00:00:00') >= today; }).sort(function(a,b){ return a.date < b.date ? -1 : 1; })[0];
+  var answered = !!(per && (supAns[per.id] || {})[fid]);
+  box.innerHTML =
+    '<div class="card" style="background:#eef4fb;"><div style="font-weight:800;font-size:16px;">' + (fam ? esc(fam.name) + 'さん' : '名前が未選択です') + '</div>' +
+    (fam ? '' : '<p class="note" style="margin:2px 0 0;">出欠の画面で名前を選ぶと、ここにあなたの状態が出ます。</p>') + '</div>' +
+    '<h3 style="margin:12px 0 6px;">あなたのダッシュボード</h3>' +
+    '<div style="display:flex;gap:8px;">' +
+    '<div class="card" style="flex:1;margin:0;"><div class="note">次のサポート</div><div style="font-weight:800;">' + (nextSup ? dateLabel_(nextSup.date) : 'なし') + '</div></div>' +
+    '<div class="card" style="flex:1;margin:0;"><div class="note">未提出の活動報告</div><div style="font-weight:800;">0件</div></div>' +
+    '<div class="card" style="flex:1;margin:0;"><div class="note">申告の状態</div><div style="font-weight:800;">' + (per ? (answered ? '回答済み' : '未入力') : '―') + '</div></div>' +
+    '</div>' +
+    '<h3 style="margin:14px 0 6px;">サポートメニュー</h3>' +
+    '<div class="card clickable" onclick="notYet_()"><b>活動報告</b> ›</div>' +
+    '<div class="card clickable" onclick="supView=\'roster\'; renderSupport_(); window.scrollTo(0,0);"><b>サポート予定</b> ›</div>' +
+    '<div class="card clickable" onclick="supView=\'apply\'; renderSupport_(); window.scrollTo(0,0);"><b>サポート予定申告</b> ›</div>';
+}
+function renderRoster_(box){
+  var today = new Date(); today.setHours(0,0,0,0);
+  var rows = supAssign.filter(function(a){ return new Date(a.date + 'T00:00:00') >= today; })
+    .sort(function(a,b){ return a.date < b.date ? -1 : 1; })
+    .map(function(a){
+      var f = famById_(a.family_id);
+      var g = f ? gradeOf_(f.kiki, a.date) : 0;
+      return '<div class="mod-row"><div class="mod-r1"><b>' + dateLabel_(a.date) + '</b>' +
+        '<span style="margin-left:auto;"><b>' + esc(f ? f.name : '') + '</b>' + (g ? ' <span class="mpill ok">' + g + '年</span>' : '') + (a.group_num ? ' ' + esc(a.group_num) : '') + '</span></div></div>';
+    }).join('');
+  box.innerHTML = '<button class="sub" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
+    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">サポート予定</h3>' + (rows || '<p class="note">予定はまだありません</p>') + '</div>';
+}
+function renderApply_(box){
+  var per = supPeriod_();
+  var fid = myFamId_();
+  var dates = periodDates_(per);
+  var savedNg = (per && supNg[per.id] && supNg[per.id][fid]) || [];
+  var checks = dates.map(function(ds){
+    var on = supNgSel[ds] !== undefined ? supNgSel[ds] : savedNg.indexOf(ds) >= 0;
+    return '<label style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #e3ebf3;">' +
+      '<input type="checkbox" style="width:22px;height:22px;"' + (on ? ' checked' : '') + ' onchange="supNgSel[\'' + ds + '\']=this.checked">' +
+      '<span>' + dateLabel_(ds) + '</span><span class="note">都合が悪い</span></label>';
+  }).join('');
+  var perOpts = supPeriods.map(function(x){ return '<option value="' + x.id + '"' + (per && x.id===per.id?' selected':'') + '>' + esc(x.label) + '</option>'; }).join('');
+  var ansCount = per ? Object.keys(supAns[per.id] || {}).length : 0;
+  box.innerHTML = '<button class="sub" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
+    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">サポート予定申告</h3>' +
+    '<label class="field"><span>期間</span><select onchange="supPeriodId=this.value; supNgSel={}; renderSupport_();">' + perOpts + '</select></label>' +
+    (fid ? '' : '<p class="note">先に出欠の画面で名前を選んでください。</p>') +
+    '<p class="note">都合の悪い日にチェックして保存してください。無い場合も、そのまま保存すると「回答済み」になります。</p>' +
+    checks +
+    '<div class="att-savebar"><button class="primary" type="button" onclick="saveNg_()">申告を保存する</button>' +
+    '<p class="note" id="sm" style="margin:6px 0 0;"></p></div></div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">回答状況</h3><p class="note" style="margin:0;">回答 ' + ansCount + ' / ' + families.length + '家族</p></div>';
+}
+async function saveNg_(){
+  var per = supPeriod_(); var fid = myFamId_();
+  var msg = document.getElementById('sm');
+  if (!per || !fid) { msg.textContent = '期間と名前を確認してください'; return; }
+  var dates = periodDates_(per);
+  var bad = dates.filter(function(ds){
+    var saved = (supNg[per.id] && supNg[per.id][fid]) || [];
+    return supNgSel[ds] !== undefined ? supNgSel[ds] : saved.indexOf(ds) >= 0;
+  });
+  await sb.from('support_ng').delete().eq('period_id', per.id).eq('family_id', fid);
+  if (bad.length) {
+    var r = await sb.from('support_ng').insert(bad.map(function(ds){ return { period_id: per.id, family_id: fid, date: ds }; }));
+    if (r.error) { msg.textContent = '保存できませんでした: ' + r.error.message; return; }
+  }
+  var r2 = await sb.from('support_answered').upsert({ period_id: per.id, family_id: fid, updated_at: new Date().toISOString() }, { onConflict: 'period_id,family_id' });
+  if (r2.error) { msg.textContent = '保存できませんでした: ' + r2.error.message; return; }
+  supNgSel = {};
+  await load(); supView = 'apply'; renderSupport_();
+  var m2 = document.getElementById('sm'); if (m2) m2.textContent = '保存しました';
+}
 function renderStaff_(){
   var box = document.getElementById('staffList'); if (!box) return;
   box.innerHTML = '<div class="card"><div style="font-weight:800;font-size:15px;">グランド予約</div>' +
@@ -1342,7 +1437,7 @@ function showView_(v){
     document.getElementById('btab-' + k).classList.toggle('active', k === tab);
   });
 }
-function tabGo(t){ showView_(t); window.scrollTo(0, 0); }
+function tabGo(t){ showView_(t); if (t === 'support') renderSupport_(); window.scrollTo(0, 0); }
 async function load(){
   var rs = await Promise.all([
     sb.from('plans').select('*').order('date'),
@@ -1356,7 +1451,12 @@ async function load(){
     sb.from('assignments').select('*'),
     sb.from('plan_cars').select('*'),
     sb.from('places').select('*').order('name'),
-    sb.from('ground_reservations').select('*').order('date')
+    sb.from('ground_reservations').select('*').order('date'),
+    sb.from('support_periods').select('*').order('start_date'),
+    sb.from('support_ng').select('*'),
+    sb.from('support_answered').select('*'),
+    sb.from('support_assignments').select('*').order('date'),
+    sb.from('support_breaks').select('*')
   ]);
   plans = rs[0].data || [];
   groups = {}; (rs[1].data || []).forEach(function(g){ (groups[g.plan_id] = groups[g.plan_id] || []).push(g); });
@@ -1370,6 +1470,12 @@ async function load(){
   planCars = {}; (rs[9].data || []).forEach(function(r){ (planCars[r.plan_id] = planCars[r.plan_id] || {})[r.car_id] = r.role; });
   places = rs[10].data || [];
   grounds = rs[11].data || [];
+  supPeriods = rs[12].data || [];
+  if (!supPeriodId && supPeriods.length) supPeriodId = supPeriods[0].id;
+  supNg = {}; (rs[13].data || []).forEach(function(r){ ((supNg[r.period_id] = supNg[r.period_id] || {})[r.family_id] = (supNg[r.period_id][r.family_id] || [])).push(r.date); });
+  supAns = {}; (rs[14].data || []).forEach(function(r){ (supAns[r.period_id] = supAns[r.period_id] || {})[r.family_id] = 1; });
+  supAssign = rs[15].data || [];
+  supBreaks = rs[16].data || [];
   if (!curAtt && plans.length) { var today = new Date(); today.setHours(0,0,0,0); var up = plans.filter(function(p){ return new Date(p.date + 'T00:00:00') >= today; }); curAtt = (up[0] || plans[plans.length-1]).id; }
   try { var mf = localStorage.getItem('repro_family_id'); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
   render();
