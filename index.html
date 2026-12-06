@@ -764,6 +764,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
       <h3 style="margin-top:0;">遅刻・欠席・早退の連絡</h3>
       <div id="pubContacts"></div>
     </div>
+    <div class="card" id="profBox"></div>
   </section>
 
   <section id="view-detail" class="view">
@@ -846,6 +847,18 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   </div>
 </div>
 
+<div id="passGate" style="display:none;position:fixed;inset:0;background:rgba(20,30,45,.55);z-index:200;align-items:flex-start;justify-content:center;padding:60px 16px 16px;">
+  <div class="card" style="max-width:420px;width:100%;margin:0;">
+    <h3 style="margin-top:0;" id="pgTitle">パスワード</h3>
+    <p class="note" id="pgNote"></p>
+    <label class="field"><span>パスワード</span><input type="password" id="pgInput" autocomplete="off"></label>
+    <p class="msg" id="pgMsg" style="color:#b03a3a;"></p>
+    <div class="btn-row">
+      <button type="button" class="primary" id="pgOk">開く</button>
+      <button type="button" class="sub" id="pgCancel">キャンセル</button>
+    </div>
+  </div>
+</div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
@@ -930,6 +943,7 @@ function respOf_(pid, fid){
   return { father: r.father_status || '', mother: r.mother_status || '', car: (r.car_ok === true ? '可' : r.car_ok === false ? '不可' : ''), driver: r.driver || '' };
 }
 function render(){
+  renderProfile_();
   document.getElementById('pubList').innerHTML = (plans.map(function(pl){ return planCard_(pl, true); }).join('') || '<p class="note">予定がありません</p>') + histBtn_('過去の予定も読み込む（2ヶ月より前）');
   renderPubContacts_();
   renderDetail_();
@@ -1623,6 +1637,7 @@ function gMove_(d){
 function gPick_(ds){ gSelDate = ds; gEditId = ''; renderGround_(); }
 function gEdit_(id){ gEditId = id; renderGround_(); window.scrollTo(0, document.body.scrollHeight); }
 async function gSave_(){
+  if (!await passGateP_('admin', 'グランド予約', 'パスワードを入力してください。')) return;
   var sel = document.getElementById('gf-place');
   var place = sel.value === '__other' ? document.getElementById('gf-place-other').value.trim() : sel.value;
   var msg = document.getElementById('gm');
@@ -1647,6 +1662,7 @@ async function gSave_(){
   await load(); openGround();
 }
 async function gDel_(id){
+  if (!await passGateP_('admin', 'グランド予約', 'パスワードを入力してください。')) return;
   var r = await sb.from('ground_reservations').delete().eq('id', id);
   if (r.error) { alert('削除できませんでした: ' + r.error.message); return; }
   if (gEditId === id) gEditId = '';
@@ -1670,7 +1686,7 @@ function periodDates_(per){
   }
   return out;
 }
-function myFamId_(){ try { return localStorage.getItem('repro_family_id') || ''; } catch(e){ return ''; } }
+function myFamId_(){ if (profile.familyId) return profile.familyId; try { return localStorage.getItem('repro_family_id') || ''; } catch(e){ return ''; } }
 function famById_(fid){ for (var i=0;i<families.length;i++) if (families[i].id === fid) return families[i]; return null; }
 function dateLabel_(ds){ var d = new Date(ds + 'T00:00:00'); return (d.getMonth()+1) + '/' + d.getDate() + '（' + WEEKDAYS[d.getDay()] + '）'; }
 function supGo_(v){ supView = v; renderSupport_(); window.scrollTo(0,0); }
@@ -1745,7 +1761,7 @@ function renderApply_(box){
     '<p class="note" id="sm" style="margin:6px 0 0;"></p></div>' +
     '<h3>みんなの入力状況</h3>' + status + '</div>';
 }
-function pickSupFam_(fid){ try { localStorage.setItem('repro_family_id', fid || ''); } catch(e){} supNgSel = {}; renderSupport_(); }
+function pickSupFam_(fid){ profile.familyId = fid || ''; saveProfile_(); supNgSel = {}; renderSupport_(); }
 async function saveNg_(){
   var per = supPeriod_(); var fid = myFamId_();
   var msg = document.getElementById('sm');
@@ -2184,6 +2200,7 @@ async function peDelete_(){
   await load(); openPlanEdit('');
 }
 async function setPlanStatus_(st){
+  if (st === '中止' && !await passGateP_('admin', '予定の中止', '管理者パスワードを入力してください。')) return;
   if (!peId) return;
   var r = await sb.from('plans').update({ status: st, updated_at: new Date().toISOString() }).eq('id', peId);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
@@ -2356,6 +2373,7 @@ async function repDetailSubmit_(id){
   await load(); renderSupport_();
 }
 async function repDetailCheck_(id){
+  if (!await passGateP_('account', '会計チェック', 'パスワードを入力してください。')) return;
   var r = await sb.from('reports').update({ status: '取込済み', updated_at: new Date().toISOString() }).eq('id', id);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
   await load(); renderSupport_();
@@ -2561,7 +2579,7 @@ function allPlayers_(){
 var meTab = '家族', meEditId = null, meExportOpen = false;
 var ME_TABS2 = ['家族', '選手', '車', '同乗者', '場所', '道具', 'スタッフ'];
 var ME_TABLE2 = { '家族': 'families', '選手': 'players', '車': 'cars', '同乗者': 'riders', '場所': 'places', '道具': 'equipment_items', 'スタッフ': 'staff' };
-function openMasters(){ meEditId = null; renderMasters_(); showView_('masters'); window.scrollTo(0,0); }
+function openMasters(){ ensurePass_('admin', 'マスタ管理', '管理者パスワードを入力してください。', function(){ meEditId = null; renderMasters_(); showView_('masters'); window.scrollTo(0,0); }); }
 function meRows_(tab){
   if (tab === '家族') return families.map(function(f){ return { id: f.id, t: f.name + 'さん', s: f.kiki ? f.kiki + '期' : '' }; });
   if (tab === '選手') return allPlayers_().map(function(p){ var f = famById_(p.family_id); return { id: p.id, t: p.name, s: (f ? f.name : '?') + '・' + (p.grade || '') + '年' }; });
@@ -2733,7 +2751,7 @@ function meExport_(){
   }
 }
 function staffById_(id){ for (var i=0;i<staffList.length;i++) if (staffList[i].id === id) return staffList[i]; return null; }
-function openStaffArea(){ renderStaffArea_(); showView_('staffarea'); window.scrollTo(0,0); }
+function openStaffArea(){ ensurePass_('staff', 'スタッフ専用', 'スタッフパスワードを入力してください。', function(){ renderStaffArea_(); showView_('staffarea'); window.scrollTo(0,0); }); }
 function staffDates_(){
   var out = [], d = new Date(); d.setHours(0,0,0,0);
   for (var i=0;i<21;i++){
@@ -3352,12 +3370,14 @@ async function eqPublish2_(){
   alert('道具リストを確定しました。');
 }
 async function eqUnpublish2_(){
+  if (!await passGateP_('admin', '道具リスト', 'パスワードを入力してください。')) return;
   if (!window.confirm('下書きに戻しますか？（チェックは残りますが、確定するまでチェックできません）')) return;
   var r = await sb.from('eq_lists').update({ state: '下書き', updated_at: new Date().toISOString() }).eq('id', eqListId);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
   await load(); eqOpenList_(eqListId);
 }
 async function eqDeleteList2_(){
+  if (!await passGateP_('admin', '道具リスト', 'パスワードを入力してください。')) return;
   if (!window.confirm('この道具リストを削除しますか？')) return;
   var r = await sb.from('eq_lists').delete().eq('id', eqListId);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
@@ -3652,11 +3672,11 @@ function renderStaff_(){
     '<div class="st-div"></div><div class="st-sec">各係メニュー</div>' +
     '<div class="menu-grid" id="staffMenuGrid">' +
     menuCard_('mc-orange', '🗓️', 'o', '予定入力', '週末・ナイターの予定', 'openPlanList()') +
-    menuCard_('mc-orange', '✉️', 'o', '配信文作成', 'LINE用テキスト', 'openNotice()') +
-    menuCard_('mc-blue', '🚗', 'b', '配車割当', '車と役割・割振り', 'openAssignPick()') +
-    menuCard_('mc-green', '🧰', 'g', '道具リスト作成', 'リスト作成・チェック管理' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEquip()') +
+    menuCard_('mc-orange', '✉️', 'o', '配信文作成', 'LINE用テキスト', 'openNotice()', profBadge_('配信')) +
+    menuCard_('mc-blue', '🚗', 'b', '配車割当', '車と役割・割振り', 'openAssignPick()', profBadge_('配車')) +
+    menuCard_('mc-green', '🧰', 'g', '道具リスト作成', 'リスト作成・チェック管理' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEquip()', profBadge_('道具')) +
     menuCard_('mc-purple', '🤝', 'p', 'サポート割当', '期間と自動割当', 'openSupAssign()') +
-    menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '予約とキャンセル期日', 'openGround()') +
+    menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '予約とキャンセル期日', 'openGround()', profBadge_('グランド')) +
     menuCard_('mc-orange', '📚', 'b', 'マスタ管理', '確認・編集と書き出し', 'openMasters()') +
     menuCard_('mc-orange', '📮', 'o', 'ご意見箱', '届いた声を見る （未対応 ' + fbOpenN + '件）', 'fbToggle_()') +
     '</div>' +
@@ -4147,7 +4167,7 @@ if (!ta ||!ta.value) return;
 ta.select();
 if (navigator.clipboard) navigator.clipboard.writeText(ta.value);
 }
-function pickFam(pid, fid){ selFam[pid] = fid; delete selResp[pid]; delete selSt[pid]; try { localStorage.setItem('repro_family_id', fid || ''); } catch(e){} renderAtt_(); }
+function pickFam(pid, fid){ selFam[pid] = fid; delete selResp[pid]; delete selSt[pid]; profile.familyId = fid || ''; saveProfile_(); renderAtt_(); }
 function pickSt(pid, plid, v){ selSt[pid] = selSt[pid] || {}; selSt[pid][plid] = v; }
 function pickResp(pid, key, v){
   if (!selResp[pid]) selResp[pid] = respOf_(pid, selFam[pid]);
@@ -4212,6 +4232,93 @@ async function qAll_(table, ord1, ord2){
   return { data: all, error: null };
 }
 var loadTried_ = 0;
+var passFlags = {};
+var pgCb_ = null, pgRole_ = '';
+async function loadPassFlags_(){
+  var roles = ['page', 'admin', 'staff', 'account'];
+  try {
+    var rs = await Promise.all(roles.map(function(r){ return sb.rpc('has_pass', { p_role: r }); }));
+    roles.forEach(function(r, i){ passFlags[r] = !!(rs[i] && rs[i].data); });
+  } catch (e) { roles.forEach(function(r){ passFlags[r] = false; }); }
+}
+function passRemembered_(role){
+  try {
+    if (role === 'page') return localStorage.getItem('repro_pass_page') === '1';
+    return sessionStorage.getItem('repro_pass_' + role) === '1';
+  } catch (e) { return false; }
+}
+function passRemember_(role){
+  try {
+    if (role === 'page') localStorage.setItem('repro_pass_page', '1');
+    else sessionStorage.setItem('repro_pass_' + role, '1');
+  } catch (e) {}
+}
+function ensurePass_(role, title, note, cb){
+  if (!passFlags[role] || passRemembered_(role)) { cb(); return; }
+  pgRole_ = role; pgCb_ = cb;
+  document.getElementById('pgTitle').textContent = title;
+  document.getElementById('pgNote').textContent = note || '';
+  document.getElementById('pgInput').value = '';
+  document.getElementById('pgMsg').textContent = '';
+  var g = document.getElementById('passGate');
+  g.style.display = 'flex';
+  setTimeout(function(){ var i = document.getElementById('pgInput'); if (i) i.focus(); }, 50);
+}
+async function pgSubmit_(){
+  var v = document.getElementById('pgInput').value;
+  var msg = document.getElementById('pgMsg');
+  if (!v) { msg.textContent = 'パスワードを入力してください。'; return; }
+  msg.textContent = '確認中…';
+  var r = await sb.rpc('check_pass', { p_role: pgRole_, p_input: v });
+  if (r && r.data === true) {
+    passRemember_(pgRole_);
+    document.getElementById('passGate').style.display = 'none';
+    var cb = pgCb_; pgCb_ = null;
+    if (cb) cb();
+  } else {
+    msg.textContent = 'パスワードが違います。';
+  }
+}
+function pgClose_(){ document.getElementById('passGate').style.display = 'none'; pgCb_ = null; if (pgCancelHook_) { var h = pgCancelHook_; pgCancelHook_ = null; h(); } }
+var pgCancelHook_ = null;
+function passGateP_(role, title, note){
+  return new Promise(function(res){
+    ensurePass_(role, title, note, function(){ pgCancelHook_ = null; res(true); });
+    if (passFlags[role] && !passRemembered_(role)) pgCancelHook_ = function(){ res(false); };
+  });
+}
+var profile = { familyId: '', role: '' };
+try { var pj = JSON.parse(localStorage.getItem('repro_profile') || '{}'); if (pj && typeof pj === 'object') profile = { familyId: pj.familyId || '', role: pj.role || '' }; } catch (e) {}
+if (!profile.familyId) { try { profile.familyId = localStorage.getItem('repro_family_id') || ''; } catch (e) {} }
+function saveProfile_(){
+  try { localStorage.setItem('repro_profile', JSON.stringify(profile)); localStorage.setItem('repro_family_id', profile.familyId || ''); } catch (e) {}
+}
+function profSaveUi_(){
+  profile.familyId = document.getElementById('profFam').value;
+  profile.role = document.getElementById('profRole').value;
+  saveProfile_();
+  plans.forEach(function(pl){ selFam[pl.id] = profile.familyId; });
+  render(); renderSupport_(); renderStaff_();
+  var m = document.getElementById('profMsg'); if (m) m.textContent = '保存しました。';
+}
+function renderProfile_(){
+  var box = document.getElementById('profBox'); if (!box) return;
+  var famOpts = '<option value="">（未設定）</option>' + families.map(function(f){ return '<option value="' + f.id + '"' + (profile.familyId === f.id ? ' selected' : '') + '>' + esc(f.name) + 'さん</option>'; }).join('');
+  var roles = ['', '配信', '配車', '道具', 'グランド', '会計'];
+  var roleOpts = roles.map(function(r){ return '<option value="' + r + '"' + (profile.role === r ? ' selected' : '') + '>' + (r ? r + '係' : '（係はなし）') + '</option>'; }).join('');
+  box.innerHTML = '<h3 style="margin-top:0;">プロファイル設定</h3>' +
+    '<p class="note">自分の名前と係をこの端末に覚えさせます。出欠やダッシュボードが自分の家の表示になります。</p>' +
+    '<label class="field"><span>自分の名前（家族）</span><select id="profFam">' + famOpts + '</select></label>' +
+    '<label class="field"><span>係</span><select id="profRole">' + roleOpts + '</select></label>' +
+    '<div class="btn-row"><button type="button" class="primary" onclick="profSaveUi_()">保存する</button></div>' +
+    '<p class="msg" id="profMsg"></p>';
+}
+function profBadge_(roleName){
+  return (profile.role && profile.role === roleName) ? ' <span class="mpill ok">あなたの係</span>' : '';
+}
+document.getElementById('pgOk').addEventListener('click', pgSubmit_);
+document.getElementById('pgCancel').addEventListener('click', pgClose_);
+document.getElementById('pgInput').addEventListener('keydown', function(e){ if (e.key === 'Enter') pgSubmit_(); });
 var historyLoaded = false;
 var loadFloor = '';
 function loadFloor_(){
@@ -4340,7 +4447,7 @@ async function load(){
   applyData_(pd);
   clearTimeout(timer); loadTried_ = 0;
   if (!curAtt && plans.length) { var today = new Date(); today.setHours(0,0,0,0); var up = plans.filter(function(p){ return new Date(p.date + 'T00:00:00') >= today; }); curAtt = (up[0] || plans[plans.length-1]).id; }
-  try { var mf = localStorage.getItem('repro_family_id'); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
+  try { var mf = myFamId_(); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
   render();
 }
 async function loadHistory_(){
@@ -4367,13 +4474,14 @@ async function loadHistory_(){
   var pd = await fetchPlanData_(oldPlans.map(function(p){ return p.id; }));
   applyData_(pd);
   historyLoaded = true;
-  try { var mf = localStorage.getItem('repro_family_id'); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
+  try { var mf = myFamId_(); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
   render(); renderSupport_(); renderGround_();
 }
 function histBtn_(label){
   return historyLoaded ? '' : '<div style="margin-top:10px;"><button type="button" class="sub hist-btn" onclick="loadHistory_()">' + label + '</button></div>';
 }
 load();
+loadPassFlags_().then(function(){ ensurePass_('page', '活動サポートツール', '入口のパスワードを入力してください。', function(){}); });
 var h = location.hash.replace('#',''); if (['att','support','staff'].indexOf(h) >= 0) tabGo(h);
 </script>
 </body>
