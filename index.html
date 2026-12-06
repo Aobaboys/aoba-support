@@ -825,7 +825,13 @@ function catHtml_(cats){
     return '<span class="' + cls + '">' + esc(t) + '</span>';
   }).join('');
 }
-function answeredFams_(pid){ return Object.keys(resp[pid] || {}).length; }
+function answeredFams_(pid){
+  var set = {};
+  Object.keys(resp[pid] || {}).forEach(function(fid){ set[fid] = 1; });
+  var pmap = {}; Object.keys(players).forEach(function(fid){ (players[fid] || []).forEach(function(pl){ pmap[pl.id] = fid; }); });
+  Object.keys(att[pid] || {}).forEach(function(plid){ if (pmap[plid]) set[pmap[plid]] = 1; });
+  return Object.keys(set).length;
+}
 function planById_(pid){ for (var i=0;i<plans.length;i++) if (plans[i].id === pid) return plans[i]; return null; }
 function planCard_(pl, click){
   var gl = (groups[pl.id] || []).map(function(g){
