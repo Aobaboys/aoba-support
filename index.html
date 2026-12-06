@@ -767,6 +767,10 @@ body.parent.pub-on main section#view-pub { display: block !important; }
     <div id="assignBox"></div>
   </section>
 
+  <section id="view-masters" class="view">
+    <div id="mastersBox"></div>
+  </section>
+
   <section id="view-planedit" class="view">
     <div id="planEditBox"></div>
   </section>
@@ -835,6 +839,7 @@ var supPeriods = [], supNg = {}, supAns = {}, supAssign = [], supBreaks = [];
 var supPeriodId = '', supView = 'home', supNgSel = {}, saSel = {};
 var peId = '', peGroups = [];
 var reports = [], repView = '', repDate = '', repGroups = [];
+var staffList = [], mstEdit = null;
 var CATS = ['練習', '練習試合', '公式戦', '球団イベント'];
 var GNUMS = ['①', '②', '③', '④', '⑤'];
 var gMonth = '', gSelDate = '', gEditId = '';
@@ -1732,6 +1737,79 @@ async function repCancel_(id){
   if (r.error) { alert('エラー: ' + r.error.message); return; }
   await load(); openRepCheck();
 }
+function allPlayers_(){
+  var out = [];
+  Object.keys(players).forEach(function(fid){ players[fid].forEach(function(pl){ out.push(pl); }); });
+  return out;
+}
+function openMasters(){ mstEdit = null; renderMasters_(); showView_('masters'); window.scrollTo(0,0); }
+function mstRow_(label, sub, kind, id){
+  return '<div class="pl-row"><div class="pl-name">' + label + (sub ? '<span class="gr">' + sub + '</span>' : '') + '</div>' +
+    '<span><button class="sub" type="button" onclick="mstEditStart_(\'' + kind + '\',\'' + id + '\')">編集</button> ' +
+    '<button class="sub" type="button" onclick="mstDelete_(\'' + kind + '\',\'' + id + '\')">削除</button></span></div>';
+}
+function renderMasters_(){
+  var box = document.getElementById('mastersBox'); if (!box) return;
+  var e = mstEdit || {};
+  var famOpts = function(sel){ return families.map(function(f){ return '<option value="' + f.id + '"' + (f.id===sel?' selected':'') + '>' + esc(f.name) + '</option>'; }).join(''); };
+  var famRows = families.map(function(f){ return mstRow_(esc(f.name) + 'さん', (f.kiki ? f.kiki + '期' : ''), 'families', f.id); }).join('');
+  var plRows = allPlayers_().map(function(pl){ var f = famById_(pl.family_id); return mstRow_(esc(pl.name), (f ? f.name : '') + '・' + (pl.grade || '') + '年', 'players', pl.id); }).join('');
+  var carRows = cars.map(function(c){ return mstRow_(esc(c.label), (c.is_team_car ? 'チーム車' : '') + ' 定員' + (c.capacity_total || '') + '／選手' + (c.capacity_players || '') + '／道具時' + (c.capacity_players_equip || ''), 'cars', c.id); }).join('');
+  var placeRows = places.map(function(x){ return mstRow_(esc(x.name), x.reservable ? '予約対象' : '', 'places', x.id); }).join('');
+  var staffRows = staffList.map(function(x){ return mstRow_(esc(x.name), x.role || '', 'staff', x.id); }).join('');
+  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">家族マスタ</h3>' + famRows +
+    '<label class="field"><span>姓</span><input type="text" id="mf-name" value="' + (e.kind==='families' ? esc(e.name || '') : '') + '"></label>' +
+    '<label class="field"><span>期</span><input type="number" id="mf-kiki" value="' + (e.kind==='families' ? (e.kiki || '') : '') + '"></label>' +
+    '<button class="sub" type="button" onclick="mstSaveFamily_()">' + (e.kind==='families' ? '更新する' : '追加する') + '</button></div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">選手マスタ</h3>' + plRows +
+    '<label class="field"><span>家族</span><select id="mp-fam">' + famOpts(e.kind==='players' ? e.family_id : '') + '</select></label>' +
+    '<label class="field"><span>名前</span><input type="text" id="mp-name" value="' + (e.kind==='players' ? esc(e.name || '') : '') + '"></label>' +
+    '<label class="field"><span>学年</span><select id="mp-grade">' + [1,2,3,4,5,6].map(function(g){ return '<option value="' + g + '"' + (e.kind==='players' && e.grade===g ? ' selected':'') + '>' + g + '年</option>'; }).join('') + '</select></label>' +
+    '<button class="sub" type="button" onclick="mstSavePlayer_()">' + (e.kind==='players' ? '更新する' : '追加する') + '</button></div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">車マスタ</h3>' + carRows +
+    '<label class="field"><span>家族</span><select id="mc-fam"><option value="">（チーム車）</option>' + famOpts(e.kind==='cars' ? e.family_id : '') + '</select></label>' +
+    '<label class="field"><span>表示名</span><input type="text" id="mc-label" placeholder="例：田中家の車" value="' + (e.kind==='cars' ? esc(e.label || '') : '') + '"></label>' +
+    '<label class="field"><span>定員（車全体）</span><input type="number" id="mc-cap" value="' + (e.kind==='cars' ? (e.capacity_total || '') : '') + '"></label>' +
+    '<label class="field"><span>選手が乗れる人数</span><input type="number" id="mc-capp" value="' + (e.kind==='cars' ? (e.capacity_players || '') : '') + '"></label>' +
+    '<label class="field"><span>選手が乗れる人数（道具を積むとき）</span><input type="number" id="mc-cappe" value="' + (e.kind==='cars' ? (e.capacity_players_equip || '') : '') + '"></label>' +
+    '<button class="sub" type="button" onclick="mstSaveCar_()">' + (e.kind==='cars' ? '更新する' : '追加する') + '</button></div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">場所マスタ</h3>' + placeRows +
+    '<label class="field"><span>名前</span><input type="text" id="mz-name" value="' + (e.kind==='places' ? esc(e.name || '') : '') + '"></label>' +
+    '<label style="display:block;margin:6px 0;"><input type="checkbox" id="mz-res"' + (e.kind==='places' && e.reservable ? ' checked' : '') + '> グランド予約の対象</label>' +
+    '<button class="sub" type="button" onclick="mstSavePlace_()">' + (e.kind==='places' ? '更新する' : '追加する') + '</button></div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">スタッフマスタ</h3>' + staffRows +
+    '<label class="field"><span>名前</span><input type="text" id="ms-name" value="' + (e.kind==='staff' ? esc(e.name || '') : '') + '"></label>' +
+    '<label class="field"><span>役割</span><select id="ms-role">' + ['', '監督', 'コーチ'].map(function(r){ return '<option value="' + r + '"' + (e.kind==='staff' && (e.role || '')===r ? ' selected':'') + '>' + (r || '（なし）') + '</option>'; }).join('') + '</select></label>' +
+    '<button class="sub" type="button" onclick="mstSaveStaff_()">' + (e.kind==='staff' ? '更新する' : '追加する') + '</button></div>';
+}
+function mstEditStart_(kind, id){
+  var src = kind === 'families' ? families : kind === 'players' ? allPlayers_() : kind === 'cars' ? cars : kind === 'places' ? places : staffList;
+  for (var i=0;i<src.length;i++) if (src[i].id === id) { mstEdit = Object.assign({ kind: kind }, src[i]); break; }
+  renderMasters_(); window.scrollTo(0, 0);
+}
+async function mstDelete_(kind, id){
+  if (!confirm('削除しますか？')) return;
+  var r = await sb.from(kind).delete().eq('id', id);
+  if (r.error) { alert('削除できませんでした: ' + r.error.message); return; }
+  mstEdit = null;
+  await load(); renderMasters_();
+}
+async function mstUpsert_(kind, obj){
+  var res = (mstEdit && mstEdit.kind === kind) ? await sb.from(kind).update(obj).eq('id', mstEdit.id) : await sb.from(kind).insert(obj);
+  if (res.error) { alert('保存できませんでした: ' + res.error.message); return; }
+  mstEdit = null;
+  await load(); renderMasters_();
+}
+function mstSaveFamily_(){ var n = document.getElementById('mf-name').value.trim(); if (!n) return; mstUpsert_('families', { name: n, kiki: parseInt(document.getElementById('mf-kiki').value, 10) || null }); }
+function mstSavePlayer_(){ var n = document.getElementById('mp-name').value.trim(); if (!n) return; mstUpsert_('players', { family_id: document.getElementById('mp-fam').value, name: n, grade: parseInt(document.getElementById('mp-grade').value, 10) }); }
+function mstSaveCar_(){
+  var l = document.getElementById('mc-label').value.trim(); if (!l) return;
+  var fid = document.getElementById('mc-fam').value;
+  mstUpsert_('cars', { family_id: fid || null, is_team_car: !fid, label: l, capacity_total: parseInt(document.getElementById('mc-cap').value, 10) || null, capacity_players: parseInt(document.getElementById('mc-capp').value, 10) || null, capacity_players_equip: parseInt(document.getElementById('mc-cappe').value, 10) || null });
+}
+function mstSavePlace_(){ var n = document.getElementById('mz-name').value.trim(); if (!n) return; mstUpsert_('places', { name: n, reservable: document.getElementById('mz-res').checked }); }
+function mstSaveStaff_(){ var n = document.getElementById('ms-name').value.trim(); if (!n) return; mstUpsert_('staff', { name: n, role: document.getElementById('ms-role').value || null }); }
 function renderStaff_(){
   var box = document.getElementById('staffList'); if (!box) return;
   box.innerHTML = '<div class="card"><div style="font-weight:800;font-size:15px;">予定入力</div>' +
@@ -1746,6 +1824,9 @@ function renderStaff_(){
     '<div class="card"><div style="font-weight:800;font-size:15px;">活動報告チェック</div>' +
     '<p class="note" style="margin:2px 0;">提出された活動報告のチェックと取り込み</p>' +
     '<button class="sub" type="button" style="margin-top:6px;" onclick="openRepCheck()">活動報告チェック ›</button></div>' +
+    '<div class="card"><div style="font-weight:800;font-size:15px;">マスタ管理</div>' +
+    '<p class="note" style="margin:2px 0;">家族・選手・車・場所・スタッフの確認と編集</p>' +
+    '<button class="sub" type="button" style="margin-top:6px;" onclick="openMasters()">マスタ管理 ›</button></div>' +
     plans.map(function(pl){
     var attending = 0;
     Object.keys(att[pl.id] || {}).forEach(function(plid){ var st = att[pl.id][plid]; if (st === '参加' || st === '遅刻' || st === '早退') attending++; });
@@ -1800,10 +1881,10 @@ async function saveAtt(pid){
   var m2 = document.getElementById('m-' + pid); if (m2) m2.textContent = '保存しました';
 }
 function showView_(v){
-  ['pub','detail','att','support','staff','assign','ground','supassign','planedit'].forEach(function(k){
+  ['pub','detail','att','support','staff','assign','ground','supassign','planedit','masters'].forEach(function(k){
     document.getElementById('view-' + k).classList.toggle('active', k === v);
   });
-  var tab = v === 'detail' ? 'pub' : ((v === 'assign' || v === 'ground' || v === 'supassign' || v === 'planedit') ? 'staff' : v);
+  var tab = v === 'detail' ? 'pub' : ((v === 'assign' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters') ? 'staff' : v);
   ['pub','att','support','staff'].forEach(function(k){
     document.getElementById('btab-' + k).classList.toggle('active', k === tab);
   });
@@ -1833,7 +1914,8 @@ async function load(){
     q_(sb.from('support_answered').select('*')),
     q_(sb.from('support_assignments').select('*').order('date')),
     q_(sb.from('support_breaks').select('*')),
-    q_(sb.from('reports').select('*').order('date'))
+    q_(sb.from('reports').select('*').order('date')),
+    q_(sb.from('staff').select('*').order('name'))
   ]);
   clearTimeout(timer); loadTried_ = 0;
   rs = rs.map(function(r){ return r.status === 'fulfilled' ? r.value : { data: null, error: r.reason }; });
@@ -1856,6 +1938,7 @@ async function load(){
   supAssign = rs[15].data || [];
   supBreaks = rs[16].data || [];
   reports = rs[17].data || [];
+  staffList = rs[18].data || [];
   if (!curAtt && plans.length) { var today = new Date(); today.setHours(0,0,0,0); var up = plans.filter(function(p){ return new Date(p.date + 'T00:00:00') >= today; }); curAtt = (up[0] || plans[plans.length-1]).id; }
   try { var mf = localStorage.getItem('repro_family_id'); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
   render();
