@@ -2628,18 +2628,27 @@ async function meDelete_(){
 }
 function meExport_(){
   var msg = document.getElementById('meExportMsg');
-  if (typeof XLSX === 'undefined') { if (msg) msg.textContent = '書き出しの準備ができていません。通信状態を確認して開き直してください。'; return; }
-  var wb = XLSX.utils.book_new();
-  function sheet(name, rows){ if (rows && rows.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), name); }
-  var flatGroups = [];
-  Object.keys(groups).forEach(function(pid){ (groups[pid] || []).forEach(function(g){ var c = Object.assign({}, g); c.plan_id = pid; c.places = (g.places || []).join('、'); c.cats = (g.cats || []).join('、'); flatGroups.push(c); }); });
-  var flatResp = [];
-  Object.keys(resp).forEach(function(pid){ Object.keys(resp[pid] || {}).forEach(function(fid){ var c = Object.assign({}, resp[pid][fid]); c.plan_id = pid; c.family_id = fid; flatResp.push(c); }); });
-  sheet('家族', families); sheet('選手', allPlayers_()); sheet('車', cars); sheet('場所', places); sheet('スタッフ', staffList); sheet('道具', eqItems);
-  sheet('予定', plans); sheet('予定グループ', flatGroups); sheet('家族の回答', flatResp); sheet('配車割当', Object.keys(assigns).flatMap(function(pid){ return assigns[pid]; }));
-  sheet('サポート期間', supPeriods); sheet('サポート割当', supAssign); sheet('グランド予約', groundRes); sheet('ご意見箱', feedback);
-  XLSX.writeFile(wb, 'データ書き出し.xlsx');
-  if (msg) msg.textContent = '書き出しました。';
+  try {
+    if (typeof XLSX === 'undefined') { if (msg) msg.textContent = '書き出しの準備ができていません。通信状態を確認して開き直してください。'; return; }
+    var wb = XLSX.utils.book_new();
+    function sheet(name, rows){ if (rows && rows.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), name); }
+    var flatGroups = [];
+    Object.keys(groups).forEach(function(pid){ (groups[pid] || []).forEach(function(g){ var c = Object.assign({}, g); c.plan_id = pid; c.places = (g.places || []).join('、'); c.cats = (g.cats || []).join('、'); flatGroups.push(c); }); });
+    var flatResp = [];
+    Object.keys(resp).forEach(function(pid){ Object.keys(resp[pid] || {}).forEach(function(fid){ var c = Object.assign({}, resp[pid][fid]); c.plan_id = pid; c.family_id = fid; flatResp.push(c); }); });
+    sheet('家族', families); sheet('選手', allPlayers_()); sheet('車', cars); sheet('場所', places); sheet('スタッフ', staffList); sheet('道具', eqItems);
+    sheet('予定', plans); sheet('予定グループ', flatGroups); sheet('家族の回答', flatResp); sheet('配車割当', Object.keys(assigns).flatMap(function(pid){ return assigns[pid]; }));
+    sheet('サポート期間', supPeriods); sheet('サポート割当', supAssign); sheet('グランド予約', groundRes); sheet('ご意見箱', feedback);
+    var out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    var blob = new Blob([out], { type: 'application/octet-stream' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'データ書き出し.xlsx';
+    document.body.appendChild(a); a.click(); a.remove();
+    if (msg) msg.textContent = '書き出しました。';
+  } catch (e) {
+    if (msg) msg.textContent = '書き出しでエラーが出ました: ' + (e && e.message ? e.message : e);
+  }
 }
 function staffById_(id){ for (var i=0;i<staffList.length;i++) if (staffList[i].id === id) return staffList[i]; return null; }
 function openStaffArea(){ renderStaffArea_(); showView_('staffarea'); window.scrollTo(0,0); }
