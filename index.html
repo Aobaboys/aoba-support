@@ -2213,6 +2213,40 @@ function repPoints_(g){
   var pts = [dep].concat((g.places || []).map(function(x){ return x.trim(); }).filter(Boolean)).concat((g.vias || []).map(function(x){ return x.trim(); }).filter(Boolean));
   return pts.filter(Boolean);
 }
+var repCalcMsg = '';
+async function repCalcDist_(){
+  repSync_();
+  var g = repGroups[repGroupIdx]; if (!g) return;
+  var names = repPoints_(g);
+  var btn = document.getElementById('rp-calc-btn');
+  if (names.length < 2) { repCalcMsg = '計算できませんでした：出発地と活動場所が必要です。'; renderSupport_(); return; }
+  var unresolved = [];
+  var coords = names.map(function(n){
+    var p = places.filter(function(x){ return x.name === n; })[0];
+    if (p && p.lat != null && p.lng != null) return [p.lng, p.lat];
+    unresolved.push(n);
+    return null;
+  });
+  if (unresolved.length) {
+    repCalcMsg = '計算できませんでした。場所マスタに登録がない場所があります：' + unresolved.join('、');
+    renderSupport_();
+    return;
+  }
+  if (btn) { btn.disabled = true; btn.textContent = '計算中…'; }
+  try {
+    var url = 'https://router.project-osrm.org/route/v1/driving/' + coords.map(function(c){ return c[0] + ',' + c[1]; }).join(';') + '?overview=false&steps=false';
+    var res = await fetch(url);
+    var js = await res.json();
+    if (!js || !js.routes || !js.routes.length) throw new Error('ルートが見つかりませんでした');
+    var legsKm = js.routes[0].legs.map(function(l){ return Math.round(l.distance / 100) / 10; });
+    var total = Math.round(legsKm.reduce(function(a, b){ return a + b; }, 0) * 10) / 10;
+    g.legs.forEach(function(l, i){ if (legsKm[i] != null) l.km = legsKm[i]; });
+    repCalcMsg = '自動計算しました（合計 ' + total + ' km）。実際と違う区間は数字を直してください。';
+  } catch (e) {
+    repCalcMsg = '計算できませんでした：' + (e && e.message ? e.message : e);
+  }
+  renderSupport_();
+}
 function repRebuildLegs_(g){
   var pts = repPoints_(g);
   var old = {};
@@ -2453,7 +2487,10 @@ function renderReportForm_(box){
     '<div class="card"><h3 style="margin-top:0;">配車</h3>' + vehicles +
     '<div class="btn-row"><button type="button" class="sub" onclick="repAddVehicle_()">＋ 車を追加</button></div></div>' +
     '<div class="card"><h3 style="margin-top:0;">距離</h3>' +
-    '<p><a href="https://www.google.com/maps" target="_blank" rel="noopener">Googleマップでルートと距離を確認する</a></p>' +
+    '<p><a href="' + (repPoints_(g).length >= 2 ? 'https://www.google.com/maps/dir/' + repPoints_(g).map(encodeURIComponent).join('/') : 'https://www.google.com/maps') + '" target="_blank" rel="noopener">Googleマップでルートと距離を確認する</a></p>' +
+    '<div class="btn-row"><button type="button" class="sub" id="rp-calc-btn" onclick="repCalcDist_()">距離を自動計算する</button></div>' +
+    '<p class="msg" id="rp-calc-msg">' + esc(repCalcMsg) + '</p>' +
+    '<p class="hint">場所マスタに座標が登録されている場所どうしで計算します。出た数字は下書きです。実際と違う区間は数字を直してください。</p>' +
     '<div>' + vias + '</div>' +
     '<div class="btn-row"><button type="button" class="sub" onclick="repAddVia_()">＋ 経由地を追加</button></div>' +
     '<p class="hint">経由地は、活動場所ではない場所に寄る場合だけ追加してください（最後の活動場所の後ろに付きます）。</p>' +
@@ -2519,7 +2556,7 @@ function meRows_(tab){
   if (tab === '家族') return families.map(function(f){ return { id: f.id, t: f.name + 'さん', s: f.kiki ? f.kiki + '期' : '' }; });
   if (tab === '選手') return allPlayers_().map(function(p){ var f = famById_(p.family_id); return { id: p.id, t: p.name, s: (f ? f.name : '?') + '・' + (p.grade || '') + '年' }; });
   if (tab === '車') return cars.map(function(c){ var f = c.family_id ? famById_(c.family_id) : null; return { id: c.id, t: c.label, s: (c.is_team_car ? 'チーム車' : (f ? f.name : '')) + ' 定員' + (c.capacity_total != null ? c.capacity_total : '—') + '／選手' + (c.capacity_players != null ? c.capacity_players : '—') + '／道具時' + (c.capacity_players_equip != null ? c.capacity_players_equip : '—') }; });
-  if (tab === '場所') return places.map(function(x){ return { id: x.id, t: x.name, s: x.reservable ? '予約対象' : '' }; });
+  if (tab === '場所') return places.map(function(x){ return { id: x.id, t: x.name, s: (x.address || '') + ((x.lat == null || x.lng == null) ? '・座標未取得（報告の距離計算ができません）' : '') + (x.reservable ? '・予約対象' : '') }; });
   if (tab === '道具') return eqItems.map(function(x){ return { id: x.id, t: x.name, s: '' }; });
   return staffList.map(function(x){ return { id: x.id, t: x.name, s: x.role || '' }; });
 }
@@ -2529,6 +2566,8 @@ function meWarnings2_(){
   supAssign.forEach(function(a){ (byDate[a.date] = byDate[a.date] || []).push(a.family_id); });
   var bad = Object.keys(byDate).filter(function(ds){ var f = byDate[ds], u = {}; f.forEach(function(x){ u[x] = 1; }); return f.length !== Object.keys(u).length || Object.keys(u).length > 2; }).sort();
   if (bad.length) out.push('サポートが1日に3家以上、または同じ家族が重複している日：' + bad.slice(0, 4).map(supFmtDate2_).join('、') + (bad.length > 4 ? ' ほか' + (bad.length - 4) + '件' : '') + '（サポート割当の画面で直してください）');
+  var noCoord = places.filter(function(x){ return x.lat == null || x.lng == null; }).map(function(x){ return x.name; });
+  if (noCoord.length) out.push('座標未取得の場所：' + noCoord.slice(0, 6).join('、') + (noCoord.length > 6 ? ' ほか' + (noCoord.length - 6) + '件' : '') + '（活動報告の距離計算ができません）');
   return out;
 }
 function renderMasters_(){
@@ -2588,6 +2627,11 @@ function meRenderForm_(){
       '<label class="field"><span>選手が乗れる人数（道具・サポート道具車のとき）</span><input type="number" id="me-cappe" value="' + (r && r.capacity_players_equip != null ? r.capacity_players_equip : '') + '"></label>';
   } else if (meTab === '場所') {
     h += '<label class="field"><span>場所名（統一）</span><input type="text" id="me-name" value="' + esc(r ? r.name : '') + '"></label>' +
+      '<label class="field"><span>住所</span><input type="text" id="me-address" value="' + esc(r ? (r.address || '') : '') + '"></label>' +
+      '<label class="field"><span>緯度</span><input type="text" id="me-lat" value="' + (r && r.lat != null ? r.lat : '') + '"></label>' +
+      '<label class="field"><span>経度</span><input type="text" id="me-lng" value="' + (r && r.lng != null ? r.lng : '') + '"></label>' +
+      '<div class="btn-row"><button type="button" class="sub" onclick="meGeocode_()">座標を取得する（住所または場所名で検索）</button></div>' +
+      '<p class="note" id="meGeoMsg" style="margin:4px 0 0;"></p>' +
       '<label class="field"><span>予約対象（グランド予約の候補に出す）</span><select id="me-res"><option value=""' + (r && r.reservable ? '' : ' selected') + '>対象外</option><option value="1"' + (r && r.reservable ? ' selected' : '') + '>対象</option></select></label>';
   } else if (meTab === '道具') {
     h += '<label class="field"><span>品目名</span><input type="text" id="me-name" value="' + esc(r ? r.name : '') + '"></label>' +
@@ -2604,13 +2648,29 @@ function meRenderForm_(){
   wrap.innerHTML = h;
 }
 function meVal_(id){ var el = document.getElementById(id); return el ? el.value : ''; }
+async function meGeocode_(){
+  var msg = document.getElementById('meGeoMsg');
+  var q = meVal_('me-address').trim() || meVal_('me-name').trim();
+  if (!q) { if (msg) msg.textContent = '住所か場所名を入れてください。'; return; }
+  if (msg) msg.textContent = '検索中…';
+  try {
+    var res = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=' + encodeURIComponent(q));
+    var js = await res.json();
+    if (!js || !js.length) { if (msg) msg.textContent = '見つかりませんでした。住所を詳しくしてみてください。'; return; }
+    document.getElementById('me-lat').value = js[0].lat;
+    document.getElementById('me-lng').value = js[0].lon;
+    if (msg) msg.textContent = '座標を取得しました。内容を確認して「保存する」を押してください。';
+  } catch (e) {
+    if (msg) msg.textContent = '取得できませんでした。通信状態を確認してください。';
+  }
+}
 function meNum_(id){ var v = parseInt(meVal_(id), 10); return isNaN(v) ? null : v; }
 async function meSave_(){
   var obj = null;
   if (meTab === '家族') { var n = meVal_('me-name').trim(); if (!n) return; obj = { name: n, kiki: meNum_('me-kiki') }; }
   else if (meTab === '選手') { var n2 = meVal_('me-name').trim(); if (!n2) return; obj = { family_id: meVal_('me-fam'), name: n2, grade: meNum_('me-grade') }; }
   else if (meTab === '車') { var l = meVal_('me-label').trim(); if (!l) return; var fid = meVal_('me-fam'); obj = { family_id: fid || null, is_team_car: !fid, label: l, capacity_total: meNum_('me-cap'), capacity_players: meNum_('me-capp'), capacity_players_equip: meNum_('me-cappe') }; }
-  else if (meTab === '場所') { var n3 = meVal_('me-name').trim(); if (!n3) return; obj = { name: n3, reservable: meVal_('me-res') === '1' }; }
+  else if (meTab === '場所') { var n3 = meVal_('me-name').trim(); if (!n3) return; var latV = parseFloat(meVal_('me-lat')); var lngV = parseFloat(meVal_('me-lng')); obj = { name: n3, reservable: meVal_('me-res') === '1', address: meVal_('me-address'), lat: isNaN(latV) ? null : latV, lng: isNaN(lngV) ? null : lngV }; }
   else if (meTab === '道具') { var n4 = meVal_('me-name').trim(); if (!n4) return; obj = { name: n4, qty_default: meNum_('me-qty') || 1, note: meVal_('me-note') }; }
   else { var n5 = meVal_('me-name').trim(); if (!n5) return; obj = { name: n5, role: meVal_('me-role') || null }; }
   var tbl = ME_TABLE2[meTab];
