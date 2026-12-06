@@ -836,7 +836,7 @@ function render(){
     '</div>';
   }).join('') || '<p class="note">予定がありません</p>';
 }
-function pickFam(pid, fid){ selFam[pid] = fid; render(); }
+function pickFam(pid, fid){ selFam[pid] = fid; try { localStorage.setItem('repro_family_id', fid || ''); } catch(e){} render(); }
 function pickSt(pid, plid, v){ selSt[pid] = selSt[pid] || {}; selSt[pid][plid] = v; }
 async function saveAtt(pid){
   var fid = selFam[pid];
@@ -879,6 +879,7 @@ async function load(){
   players = {}; (rs[3].data || []).forEach(function(p){ (players[p.family_id] = players[p.family_id] || []).push(p); });
   att = {}; (rs[4].data || []).forEach(function(r){ (att[r.plan_id] = att[r.plan_id] || {})[r.player_id] = r.status; });
   notes = {}; (rs[5].data || []).forEach(function(r){ (notes[r.plan_id] = notes[r.plan_id] || {})[r.family_id] = r.comment || ''; });
+  try { var mf = localStorage.getItem('repro_family_id'); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
   render();
 }
 load();
