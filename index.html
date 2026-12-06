@@ -861,6 +861,19 @@ body.parent.pub-on main section#view-pub { display: block !important; }
     </div>
   </div>
 </div>
+<div id="authDlg" style="display:none;position:fixed;inset:0;background:rgba(20,30,45,.55);z-index:200;align-items:flex-start;justify-content:center;padding:60px 16px 16px;">
+  <div class="card" style="max-width:420px;width:100%;margin:0;">
+    <h3 style="margin-top:0;">係ログイン</h3>
+    <p class="note" id="authDlgNote">係・スタッフ専用です。保護者はログイン不要です。</p>
+    <label class="field"><span>メールアドレス</span><input type="email" id="authEmail" autocomplete="username"></label>
+    <label class="field"><span>パスワード</span><input type="password" id="authPass" autocomplete="current-password"></label>
+    <p class="msg" id="authDlgMsg" style="color:#b03a3a;"></p>
+    <div class="btn-row">
+      <button type="button" class="primary" onclick="authLogin_()">ログイン</button>
+      <button type="button" class="sub" onclick="authDlgClose_()">キャンセル</button>
+    </div>
+  </div>
+</div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
@@ -4358,11 +4371,24 @@ async function loadMyRoles_(){
 function hasRole_(role){ return myRoles.indexOf('admin') >= 0 || myRoles.indexOf(role) >= 0; }
 function gotoLogin_(roleLabel){
   showView_('staff'); renderStaff_();
-  var m = document.getElementById('authMsg');
-  if (m) m.textContent = authUser
-    ? 'その操作には「' + roleLabel + '」権限が必要です。（今の権限：' + (myRoles.length ? myRoles.join('・') : 'なし') + '）'
-    : 'この操作には「' + roleLabel + '」の権限でログインが必要です。ログインすると元の操作に戻ります。';
-  window.scrollTo(0, 0);
+  if (authUser) {
+    var m = document.getElementById('authMsg');
+    if (m) m.textContent = 'その操作には「' + roleLabel + '」権限が必要です。（今の権限：' + (myRoles.length ? myRoles.join('・') : 'なし') + '）';
+    window.scrollTo(0, 0);
+  } else {
+    authDlgOpen_('この操作には「' + roleLabel + '」の権限でログインが必要です。ログインすると元の操作に戻ります。');
+  }
+}
+function authDlgOpen_(note){
+  var d = document.getElementById('authDlg'); if (!d) return;
+  var n = document.getElementById('authDlgNote');
+  if (n) n.textContent = note || '係・スタッフ専用です。保護者はログイン不要です。';
+  var m = document.getElementById('authDlgMsg'); if (m) m.textContent = '';
+  d.style.display = 'flex';
+}
+function authDlgClose_(){
+  var d = document.getElementById('authDlg'); if (d) d.style.display = 'none';
+  pendingRoleCb_ = null; pendingRoleAlt_ = null;
 }
 function requireRole_(role, cb){
   if (hasRole_(role)) { cb(); return; }
@@ -4385,13 +4411,14 @@ function requireRoleP_(role){
 async function authLogin_(){
   var em = (document.getElementById('authEmail').value || '').trim();
   var pw = document.getElementById('authPass').value;
-  var m = document.getElementById('authMsg');
+  var m = document.getElementById('authDlgMsg');
   if (!em || !pw) { m.textContent = 'メールアドレスとパスワードを入力してください。'; return; }
   m.textContent = 'ログイン中…';
   var r = await sb.auth.signInWithPassword({ email: em, password: pw });
   if (r.error) { m.textContent = 'ログインできませんでした。メールアドレスとパスワードを確認してください。'; return; }
   authUser = r.data.user;
   await loadMyRoles_();
+  var d = document.getElementById('authDlg'); if (d) d.style.display = 'none';
   renderStaff_();
   if (pendingRoleCb_) {
     var ok = pendingRoleAlt_ ? pendingRoleAlt_.some(function(x){ return hasRole_(x); }) : hasRole_(pendingRoleName_);
@@ -4410,18 +4437,17 @@ async function authLogout_(){
   renderStaff_();
 }
 function authCardHtml_(){
+  var inner;
   if (authUser) {
-    return '<div class="card"><h3 style="margin-top:0;">ログイン中</h3>' +
-      '<p class="note">' + esc(authUser.email || '') + '（権限：' + (myRoles.length ? myRoles.map(function(x){ return esc(x); }).join('・') : 'なし') + '）</p>' +
-      '<p id="authMsg" style="color:#b03a3a;font-size:14px;margin:8px 0 0;"></p>' +
-      '<div class="btn-row"><button type="button" class="sub" onclick="authLogout_()">ログアウト</button></div></div>';
+    var nm = profiles[authUser.id] || authUser.email || '';
+    inner = '<span>ログイン中：' + esc(nm) + (profiles[authUser.id] ? 'さん' : '') + '（権限：' + (myRoles.length ? myRoles.map(function(x){ return esc(x); }).join('・') : 'なし') + '）</span>' +
+      '<button type="button" class="sub" style="margin-left:auto;" onclick="authLogout_()">ログアウト</button>';
+  } else {
+    inner = '<span>係ログイン：未ログイン</span>' +
+      '<button type="button" class="sub" style="margin-left:auto;" onclick="authDlgOpen_()">ログイン</button>';
   }
-  return '<div class="card"><h3 style="margin-top:0;">係ログイン</h3>' +
-    '<p class="note">係・スタッフ専用です。保護者はログイン不要です。</p>' +
-    '<label class="field"><span>メールアドレス</span><input type="email" id="authEmail" autocomplete="username"></label>' +
-    '<label class="field"><span>パスワード</span><input type="password" id="authPass" autocomplete="current-password"></label>' +
-    '<p id="authMsg" style="color:#b03a3a;font-size:14px;margin:8px 0 0;"></p>' +
-    '<div class="btn-row"><button type="button" class="primary" onclick="authLogin_()">ログイン</button></div></div>';
+  return '<div class="card" style="padding:10px 14px;"><div style="display:flex;align-items:center;gap:8px;font-size:14px;">' + inner + '</div>' +
+    '<p id="authMsg" style="color:#b03a3a;font-size:13px;margin:6px 0 0;"></p></div>';
 }
 var historyLoaded = false;
 var loadFloor = '';
