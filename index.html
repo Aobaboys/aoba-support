@@ -3677,7 +3677,7 @@ function renderStaff_(){
     menuCard_('mc-orange', '✉️', 'o', '配信文作成', 'LINE用テキスト', 'openNotice()', profBadge_('配信')) +
     menuCard_('mc-blue', '🚗', 'b', '配車割当', '車と役割・割振り', 'openAssignPick()', profBadge_('配車')) +
     menuCard_('mc-green', '🧰', 'g', '道具リスト作成', 'リスト作成・チェック管理' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEquip()', profBadge_('道具')) +
-    menuCard_('mc-purple', '🤝', 'p', 'サポート割当', '期間と自動割当', 'openSupAssign()') +
+    menuCard_('mc-purple', '🤝', 'p', 'サポート割当', '期間と自動割当', 'openSupAssign()', profBadge_('サポート')) +
     menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '予約とキャンセル期日', 'openGround()', profBadge_('グランド')) +
     menuCard_('mc-orange', '📚', 'b', 'マスタ管理', '確認・編集と書き出し', 'openMasters()') +
     menuCard_('mc-orange', '📮', 'o', 'ご意見箱', '届いた声を見る （未対応 ' + fbOpenN + '件）', 'fbToggle_()') +
@@ -4306,8 +4306,9 @@ function profSaveUi_(){
 function renderProfile_(){
   var box = document.getElementById('profBox'); if (!box) return;
   var famOpts = '<option value="">（未設定）</option>' + families.map(function(f){ return '<option value="' + f.id + '"' + (profile.familyId === f.id ? ' selected' : '') + '>' + esc(f.name) + 'さん</option>'; }).join('');
-  var roles = ['', '配信', '配車', '道具', 'グランド', '会計'];
-  var roleOpts = roles.map(function(r){ return '<option value="' + r + '"' + (profile.role === r ? ' selected' : '') + '>' + (r ? r + '係' : '（係はなし）') + '</option>'; }).join('');
+  var roles = ['', '配信', '配車', '道具', 'グランド', '会計', 'サポート'];
+  var roleLabel = { '': '（係はなし）', '配信': '配信係', '配車': '配車係', '道具': '道具係', 'グランド': 'グランド係', '会計': '会計係', 'サポート': 'サポート担当' };
+  var roleOpts = roles.map(function(r){ return '<option value="' + r + '"' + (profile.role === r ? ' selected' : '') + '>' + roleLabel[r] + '</option>'; }).join('');
   box.innerHTML = '<h3 style="margin-top:0;">プロファイル設定</h3>' +
     '<p class="note">自分の名前と係をこの端末に覚えさせます。出欠やダッシュボードが自分の家の表示になります。</p>' +
     '<label class="field"><span>自分の名前（家族）</span><select id="profFam">' + famOpts + '</select></label>' +
