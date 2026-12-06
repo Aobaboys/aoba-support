@@ -767,6 +767,10 @@ body.parent.pub-on main section#view-pub { display: block !important; }
     <div id="assignBox"></div>
   </section>
 
+  <section id="view-supassign" class="view">
+    <div id="supAssignBox"></div>
+  </section>
+
   <section id="view-ground" class="view">
     <div id="groundBox"></div>
   </section>
@@ -824,7 +828,7 @@ var selAssign = {}; // playerId -> carId（編集中）
 var assignId = '';
 var grounds = [], places = [];
 var supPeriods = [], supNg = {}, supAns = {}, supAssign = [], supBreaks = [];
-var supPeriodId = '', supView = 'home', supNgSel = {};
+var supPeriodId = '', supView = 'home', supNgSel = {}, saSel = {};
 var gMonth = '', gSelDate = '', gEditId = '';
 var GROUND_STATUS = ['抽選待ち', '確定', '落選', 'キャンセル済'];
 var CAR_ROLES = ['選手配車', 'サポート道具車', '野球道具車', 'サポート配車', 'チーム道具車', '本部当番車', '本部スタッフ車', 'スタッフ車', '監督車'];
@@ -1370,11 +1374,121 @@ async function saveNg_(){
   await load(); supView = 'apply'; renderSupport_();
   var m2 = document.getElementById('sm'); if (m2) m2.textContent = '保存しました';
 }
+function poolFor_(ds){
+  var all = [], single = [];
+  families.forEach(function(f){
+    var g = gradeOf_(f.kiki, ds);
+    var ok = (g === 1 || g === 2) || (g === 3 && ds <= schoolYear_(ds) + '-08-31');
+    if (!ok) return;
+    all.push(f.id);
+    if (f.kiki === 44) single.push(f.id);
+  });
+  return { all: all, single: single };
+}
+function openSupAssign(){ renderSupAssign_(); showView_('supassign'); window.scrollTo(0,0); }
+function saCurrent_(ds){
+  if (saSel[ds] !== undefined) return saSel[ds];
+  return supAssign.filter(function(a){ return a.date === ds; }).map(function(a){ return a.family_id; });
+}
+function renderSupAssign_(){
+  var box = document.getElementById('supAssignBox'); if (!box) return;
+  var per = supPeriod_();
+  var dates = periodDates_(per);
+  var perOpts = supPeriods.map(function(x){ return '<option value="' + x.id + '"' + (per && x.id===per.id?' selected':'') + '>' + esc(x.label) + '</option>'; }).join('');
+  var rows = dates.map(function(ds){
+    var pool = poolFor_(ds);
+    var cur = saCurrent_(ds);
+    var sels = [0, 1].map(function(slot){
+      var opts = '<option value="">（なし）</option>' + pool.all.map(function(fid){
+        var f = famById_(fid);
+        return '<option value="' + fid + '"' + (cur[slot]===fid?' selected':'') + '>' + esc(f ? f.name : '') + '（' + gradeOf_(f ? f.kiki : 0, ds) + '年）</option>';
+      }).join('');
+      return '<select onchange="saPick_(\'' + ds + '\',' + slot + ',this.value)">' + opts + '</select>';
+    }).join(' ');
+    var ngNames = pool.all.filter(function(fid){ return ((supNg[per.id] || {})[fid] || []).indexOf(ds) >= 0; }).map(function(fid){ var f = famById_(fid); return f ? f.name : ''; });
+    return '<div class="pl-row"><div class="pl-name">' + dateLabel_(ds) + (ngNames.length ? '<span class="gr">NG: ' + ngNames.join('・') + '</span>' : '') + '</div><div>' + sels + '</div></div>';
+  }).join('');
+  var breaks = supBreaks.map(function(b){
+    return '<div class="pl-row"><div class="pl-name">' + esc(b.start_date) + ' 〜 ' + esc(b.end_date) + (b.memo ? '<span class="gr">' + esc(b.memo) + '</span>' : '') + '</div>' +
+      '<button class="sub" type="button" onclick="delBreak_(\'' + b.id + '\')">削除</button></div>';
+  }).join('');
+  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">サポート割当</h3>' +
+    '<label class="field"><span>期間</span><select onchange="supPeriodId=this.value; saSel={}; renderSupAssign_();">' + perOpts + '</select></label>' +
+    rows +
+    '<div class="dt-row"><button class="sub" type="button" onclick="autoSup_()">自動で割り振る</button>' +
+    '<button class="sub" type="button" onclick="saveSup_()">保存する</button></div>' +
+    '<p class="note" id="sam" style="margin:6px 0 0;"></p></div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">活動休み</h3>' + (breaks || '<p class="note">登録はありません</p>') +
+    '<label class="field"><span>開始日</span><input type="date" id="sb-start"></label>' +
+    '<label class="field"><span>終了日</span><input type="date" id="sb-end"></label>' +
+    '<label class="field"><span>メモ</span><input type="text" id="sb-memo"></label>' +
+    '<button class="sub" type="button" onclick="addBreak_()">活動休みを追加</button></div>';
+}
+function saPick_(ds, slot, fid){
+  var cur = saCurrent_(ds).slice();
+  while (cur.length < 2) cur.push('');
+  cur[slot] = fid;
+  saSel[ds] = cur.filter(function(x){ return !!x; });
+  renderSupAssign_();
+}
+async function saveSup_(){
+  var per = supPeriod_(); if (!per) return;
+  var dates = periodDates_(per);
+  for (var i=0;i<dates.length;i++) await sb.from('support_assignments').delete().eq('date', dates[i]);
+  var rows = [];
+  dates.forEach(function(ds){ saCurrent_(ds).forEach(function(fid){ rows.push({ date: ds, family_id: fid }); }); });
+  var msg = document.getElementById('sam');
+  if (rows.length) { var r = await sb.from('support_assignments').insert(rows); if (r.error) { msg.textContent = '保存できませんでした: ' + r.error.message; return; } }
+  saSel = {};
+  await load(); renderSupAssign_();
+  document.getElementById('sam').textContent = '保存しました';
+}
+async function autoSup_(){
+  var per = supPeriod_(); if (!per) return;
+  var dates = periodDates_(per);
+  var counts = {}, result = {}, missing = [];
+  dates.forEach(function(ds){
+    var pool = poolFor_(ds);
+    var singleSet = {}; pool.single.forEach(function(fid){ singleSet[fid] = 1; });
+    var cands = pool.all.filter(function(fid){ return (((supNg[per.id] || {})[fid] || []).indexOf(ds) < 0); });
+    var picks = [];
+    for (var slot = 0; slot < 2; slot++) {
+      var singleUsed = picks.some(function(x){ return !!singleSet[x]; });
+      var avail = cands.filter(function(fid){ return picks.indexOf(fid) < 0 && !(singleUsed && singleSet[fid]); });
+      if (!avail.length) break;
+      var min = null;
+      avail.forEach(function(fid){ var c = counts[fid] || 0; if (min === null || c < min) min = c; });
+      var tied = avail.filter(function(fid){ return (counts[fid] || 0) === min; });
+      var pick = tied[Math.floor(Math.random() * tied.length)];
+      picks.push(pick); counts[pick] = (counts[pick] || 0) + 1;
+    }
+    result[ds] = picks;
+    if (picks.length < 2) missing.push(ds);
+  });
+  saSel = result;
+  renderSupAssign_();
+  document.getElementById('sam').textContent = '自動で割り振りました' + (missing.length ? '（2家そろわない日: ' + missing.map(dateLabel_).join('、') + '）' : '') + '。保存ボタンで確定します';
+}
+async function addBreak_(){
+  var st = document.getElementById('sb-start').value, en = document.getElementById('sb-end').value;
+  if (!st || !en) return;
+  var r = await sb.from('support_breaks').insert({ start_date: st, end_date: en, memo: document.getElementById('sb-memo').value });
+  if (r.error) { alert('追加できませんでした: ' + r.error.message); return; }
+  await load(); renderSupAssign_();
+}
+async function delBreak_(id){
+  await sb.from('support_breaks').delete().eq('id', id);
+  await load(); renderSupAssign_();
+}
 function renderStaff_(){
   var box = document.getElementById('staffList'); if (!box) return;
   box.innerHTML = '<div class="card"><div style="font-weight:800;font-size:15px;">グランド予約</div>' +
     '<p class="note" style="margin:2px 0;">施設の予約台帳（予定とは別の独立した台帳）</p>' +
     '<button class="sub" type="button" style="margin-top:6px;" onclick="openGround()">グランド予約 ›</button></div>' +
+    '<div class="card"><div style="font-weight:800;font-size:15px;">サポート割当</div>' +
+    '<p class="note" style="margin:2px 0;">サポート当番の割り当てと活動休みの登録</p>' +
+    '<button class="sub" type="button" style="margin-top:6px;" onclick="openSupAssign()">サポート割当 ›</button></div>' +
     plans.map(function(pl){
     var attending = 0;
     Object.keys(att[pl.id] || {}).forEach(function(plid){ var st = att[pl.id][plid]; if (st === '参加' || st === '遅刻' || st === '早退') attending++; });
@@ -1429,10 +1543,10 @@ async function saveAtt(pid){
   var m2 = document.getElementById('m-' + pid); if (m2) m2.textContent = '保存しました';
 }
 function showView_(v){
-  ['pub','detail','att','support','staff','assign','ground'].forEach(function(k){
+  ['pub','detail','att','support','staff','assign','ground','supassign'].forEach(function(k){
     document.getElementById('view-' + k).classList.toggle('active', k === v);
   });
-  var tab = v === 'detail' ? 'pub' : ((v === 'assign' || v === 'ground') ? 'staff' : v);
+  var tab = v === 'detail' ? 'pub' : ((v === 'assign' || v === 'ground' || v === 'supassign') ? 'staff' : v);
   ['pub','att','support','staff'].forEach(function(k){
     document.getElementById('btab-' + k).classList.toggle('active', k === tab);
   });
