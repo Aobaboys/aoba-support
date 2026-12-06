@@ -810,13 +810,13 @@ function planCard_(pl){
   }).join('');
   return '<div class="att-pcard">' + dateBlock_(pl.date) +
     '<div class="att-pcard-main"><div style="margin-bottom:2px;">' + statusBadge_(pl.status) + '</div>' + gl +
-    '<div class="att-pcard-s">世帯の回答 ' + answeredFams_(pl.id) + ' / ' + families.length + '</div></div></div>';
+    '<div class="att-pcard-s">回答 ' + answeredFams_(pl.id) + ' / ' + families.length + '家族</div></div></div>';
 }
 function render(){
   document.getElementById('pubList').innerHTML = plans.map(planCard_).join('') || '<p class="note">予定がありません</p>';
   document.getElementById('attList').innerHTML = plans.map(function(pl){
     var fid = selFam[pl.id] || '';
-    var opts = families.map(function(f){ return '<option value="' + f.id + '"' + (fid===f.id?' selected':'') + '>' + esc(f.name) + '家</option>'; }).join('');
+    var opts = families.map(function(f){ return '<option value="' + f.id + '"' + (fid===f.id?' selected':'') + '>' + esc(f.name) + '</option>'; }).join('');
     var rows = '';
     if (fid) {
       rows = (players[fid] || []).map(function(p){
@@ -834,10 +834,10 @@ function render(){
       '<label><input type="checkbox"' + (off.equip ? ' checked' : '') + ' onchange="pickOffer(\'' + pl.id + '\',\'equip\',this.checked)"><span class="chip">道具車できます</span></label></div>' : '';
     return planCard_(pl) +
     '<div class="card">' +
-      '<label class="field"><span>世帯</span><select onchange="pickFam(\'' + pl.id + '\', this.value)"><option value="">選択してください</option>' + opts + '</select></label>' +
+      '<label class="field"><span>名前</span><select onchange="pickFam(\'' + pl.id + '\', this.value)"><option value="">（名前を選択）</option>' + opts + '</select></label>' +
       (fid ? rows + offerHtml +
       '<label class="field"><span>コメント</span><input type="text" id="c-' + pl.id + '" placeholder="遅れます、など" value="' + esc(note) + '"></label>' +
-      '<div class="att-savebar"><button class="primary" type="button" onclick="saveAtt(\'' + pl.id + '\')">保存する</button></div>' : '<p class="note" style="margin:0;">世帯を選ぶと選手が出ます</p>') +
+      '<div class="att-savebar"><button class="primary" type="button" onclick="saveAtt(\'' + pl.id + '\')">保存する</button></div>' : '<p class="note" style="margin:0;">名前を選ぶと、その家の選手の出欠が出ます</p>') +
       '<p class="note" id="m-' + pl.id + '" style="margin:8px 0 0;"></p>' +
     '</div>';
   }).join('') || '<p class="note">予定がありません</p>';
@@ -850,8 +850,8 @@ function renderStaff_(){
     Object.keys(offers[pl.id] || {}).forEach(function(fid){
       var f = families.filter(function(x){ return x.id === fid; })[0];
       if (!f) return;
-      if (offers[pl.id][fid].player) po.push(f.name + '家');
-      if (offers[pl.id][fid].equip) eo.push(f.name + '家');
+      if (offers[pl.id][fid].player) po.push(f.name);
+      if (offers[pl.id][fid].equip) eo.push(f.name);
     });
     return planCard_(pl) + '<div class="card">' +
       '<div style="font-weight:800;font-size:15px;margin-bottom:6px;">配車の状況</div>' +
@@ -868,7 +868,7 @@ function pickOffer(pid, kind, on){ if (selOffer[pid] === undefined) { var cur = 
 async function saveAtt(pid){
   var fid = selFam[pid];
   var msg = document.getElementById('m-' + pid);
-  if (!fid) { msg.textContent = '世帯を選んでください'; return; }
+  if (!fid) { msg.textContent = '名前を選んでください'; return; }
   var mine = players[fid] || [];
   var rows = [];
   for (var i=0;i<mine.length;i++) {
