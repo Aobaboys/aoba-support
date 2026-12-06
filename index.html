@@ -2989,7 +2989,7 @@ function nMd_(ds){ var m = String(ds || '').match(/(\d{4})-(\d{1,2})-(\d{1,2})/)
 function nCircled_(n){ var map = { '1': '①', '2': '②', '3': '③', '4': '④', '5': '⑤', '6': '⑥', '7': '⑦', '8': '⑧', '9': '⑨'}; return map[String(n || '')] || String(n || '');}
 function nNormGroup_(s){ var t = String(s || '').trim(); return { '①': '1', '②': '2', '③': '3'}[t] || t;}
 function nGroupKey_(g, idx){ var name = nNormGroup_(g.num || ''); return name!== ''? name: ('グループ' + (idx + 1));}
-function nHeading_(g){ var parts = g.places || []; var num = nNormGroup_(g.num || ''); var inner = parts.length? parts.join('→'): '活動予定'; return num? nCircled_(num) + '': '';}
+function nHeading_(g){ var parts = g.places || []; var num = nNormGroup_(g.num || ''); var inner = parts.length? parts.join('→'): '活動予定'; return num? nCircled_(num) + '【' + inner + '】': '【' + inner + '】';}
 function nMemberLines_(desc){
 var s = String(desc || '').trim();
 if (!s) return s;
@@ -3132,7 +3132,7 @@ var weekday = '(' + WEEKDAYS[d.getDay()] + ')';
 var gs = groups[pl.id] || [];
 var lines = [];
 var planTitle = String(pl.title || '').trim();
-lines.push('');
+lines.push('【' + dateLabel + weekday + (planTitle || '活動予定のお知らせ') + '】');
 lines.push('');
 var carGroups = nCarRecruitGroups_(pl, gs);
 if (carGroups.length > 0) lines.push('配車のご協力をお願いします。');
@@ -3151,7 +3151,7 @@ lines.push(nHeading_(g));
 var rparts = nIsOnsite_(g)? (g.places || []).slice(): nRouteParts_(g);
 if (rparts.length) lines.push(rparts.join('\n→'));
 });
-var recruit = '配車にご協力可能な方は、までにこちらに入力お願いします。';
+var recruit = '配車にご協力可能な方は、【{期限}】までにこちらに入力お願いします。';
 recruit = recruit.replace('{期限}', nDeadlineLabel_(pl));
 lines.push('');
 lines.push('◎' + recruit);
@@ -3276,7 +3276,7 @@ var car = def.car;
 if (car.is_team_car) {
 var tmemo = String(def.driver || '').trim();
 if (tmemo) {
-var tls = ['', '運転：' + tmemo];
+var tls = ['【' + (def.role || 'チーム道具車') + '】', '運転：' + tmemo];
 if (passengers && passengers.length) tls.push(passengers.map(function(p){ return p.name;}).join('･'));
 return tls;
 }
@@ -3288,7 +3288,7 @@ else {
 var fam = car.family_id? famById_(car.family_id): null;
 var surname = fam? fam.name: '';
 var driver = nDriverLabel_(pl, car);
-header = '';
+header = '【' + surname + driver + '車' + (def.role && def.role !== '選手配車' ? '・' + def.role : '') + '】';
 }
 var ls = [header, passengers.map(function(p){ return p.name;}).join('･')];
 if (!car.is_team_car && car.family_id) {
