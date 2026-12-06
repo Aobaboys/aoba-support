@@ -1639,7 +1639,7 @@ function gMove_(d){
 function gPick_(ds){ gSelDate = ds; gEditId = ''; renderGround_(); }
 function gEdit_(id){ gEditId = id; renderGround_(); window.scrollTo(0, document.body.scrollHeight); }
 async function gSave_(){
-  if (!await passGateP_('admin', 'グランド予約', 'パスワードを入力してください。')) return;
+  if (!await requireRoleP_('グランド')) return;
   var sel = document.getElementById('gf-place');
   var place = sel.value === '__other' ? document.getElementById('gf-place-other').value.trim() : sel.value;
   var msg = document.getElementById('gm');
@@ -1664,7 +1664,7 @@ async function gSave_(){
   await load(); openGround();
 }
 async function gDel_(id){
-  if (!await passGateP_('admin', 'グランド予約', 'パスワードを入力してください。')) return;
+  if (!await requireRoleP_('グランド')) return;
   var r = await sb.from('ground_reservations').delete().eq('id', id);
   if (r.error) { alert('削除できませんでした: ' + r.error.message); return; }
   if (gEditId === id) gEditId = '';
@@ -1795,7 +1795,7 @@ function poolFor_(ds){
   });
   return { all: all, single: single };
 }
-function openSupAssign(){ renderSupAssign_(); showView_('supassign'); window.scrollTo(0,0); }
+function openSupAssign(){ requireAnyRole_(['サポート', '配信'], function(){ renderSupAssign_(); showView_('supassign'); window.scrollTo(0,0); }); }
 function saCurrent_(ds){
   if (saSel[ds] !== undefined) return saSel[ds];
   var order = {}; families.forEach(function(f, i){ order[f.id] = i; });
@@ -1977,7 +1977,7 @@ async function delBreak_(id){
   await load(); renderSupAssign_();
 }
 var peCalYm = '', peStatus = '暫定', peAfterSave = false;
-function openPlanList(){ openPlanEdit(''); }
+function openPlanList(){ requireRole_('配信', function(){ openPlanEdit(''); }); }
 function blankGroup_(n){
   return { num: String(n + 1), places: [''], cats: [], event: '', members: '', meet: '三角ベース駐車場', time: '', kind: '出発', endtime: '', end: '', schedule: '', free: '', carmemo: '' };
 }
@@ -2202,7 +2202,7 @@ async function peDelete_(){
   await load(); openPlanEdit('');
 }
 async function setPlanStatus_(st){
-  if (st === '中止' && !await passGateP_('admin', '予定の中止', '管理者パスワードを入力してください。')) return;
+  if (st === '中止' && !await requireRoleP_('admin')) return;
   if (!peId) return;
   var r = await sb.from('plans').update({ status: st, updated_at: new Date().toISOString() }).eq('id', peId);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
@@ -2375,7 +2375,7 @@ async function repDetailSubmit_(id){
   await load(); renderSupport_();
 }
 async function repDetailCheck_(id){
-  if (!await passGateP_('account', '会計チェック', 'パスワードを入力してください。')) return;
+  if (!await requireRoleP_('会計')) return;
   var r = await sb.from('reports').update({ status: '取込済み', updated_at: new Date().toISOString() }).eq('id', id);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
   await load(); renderSupport_();
@@ -2581,7 +2581,7 @@ function allPlayers_(){
 var meTab = '家族', meEditId = null, meExportOpen = false;
 var ME_TABS2 = ['家族', '選手', '車', '同乗者', '場所', '道具', 'スタッフ'];
 var ME_TABLE2 = { '家族': 'families', '選手': 'players', '車': 'cars', '同乗者': 'riders', '場所': 'places', '道具': 'equipment_items', 'スタッフ': 'staff' };
-function openMasters(){ ensurePass_('admin', 'マスタ管理', '管理者パスワードを入力してください。', function(){ meEditId = null; renderMasters_(); showView_('masters'); window.scrollTo(0,0); }); }
+function openMasters(){ requireRole_('admin', function(){ meEditId = null; renderMasters_(); showView_('masters'); window.scrollTo(0,0); }); }
 function meRows_(tab){
   if (tab === '家族') return families.map(function(f){ return { id: f.id, t: f.name + 'さん', s: f.kiki ? f.kiki + '期' : '' }; });
   if (tab === '選手') return allPlayers_().map(function(p){ var f = famById_(p.family_id); return { id: p.id, t: p.name, s: (f ? f.name : '?') + '・' + (p.grade || '') + '年' }; });
@@ -2753,7 +2753,7 @@ function meExport_(){
   }
 }
 function staffById_(id){ for (var i=0;i<staffList.length;i++) if (staffList[i].id === id) return staffList[i]; return null; }
-function openStaffArea(){ ensurePass_('staff', 'スタッフ専用', 'スタッフパスワードを入力してください。', function(){ renderStaffArea_(); showView_('staffarea'); window.scrollTo(0,0); }); }
+function openStaffArea(){ requireRole_('staff', function(){ renderStaffArea_(); showView_('staffarea'); window.scrollTo(0,0); }); }
 function staffDates_(){
   var out = [], d = new Date(); d.setHours(0,0,0,0);
   for (var i=0;i<21;i++){
@@ -3372,14 +3372,14 @@ async function eqPublish2_(){
   alert('道具リストを確定しました。');
 }
 async function eqUnpublish2_(){
-  if (!await passGateP_('admin', '道具リスト', 'パスワードを入力してください。')) return;
+  if (!await requireRoleP_('admin')) return;
   if (!window.confirm('下書きに戻しますか？（チェックは残りますが、確定するまでチェックできません）')) return;
   var r = await sb.from('eq_lists').update({ state: '下書き', updated_at: new Date().toISOString() }).eq('id', eqListId);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
   await load(); eqOpenList_(eqListId);
 }
 async function eqDeleteList2_(){
-  if (!await passGateP_('admin', '道具リスト', 'パスワードを入力してください。')) return;
+  if (!await requireRoleP_('admin')) return;
   if (!window.confirm('この道具リストを削除しますか？')) return;
   var r = await sb.from('eq_lists').delete().eq('id', eqListId);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
@@ -3668,7 +3668,7 @@ function renderStaff_(){
   var dash = dashPlans_();
   var eqOpen = eqReqs.filter(function(r){ return !r.done; }).length;
   var fbOpenN = feedback.filter(function(f){ return f.status !== '対応済み'; }).length;
-  var html = '<a class="jump-link" href="javascript:void(0)" onclick="document.getElementById(\'staffMenuGrid\').scrollIntoView({behavior:\'smooth\'});">各係メニューへ ↓</a>' +
+  var html = authCardHtml_() + '<a class="jump-link" href="javascript:void(0)" onclick="document.getElementById(\'staffMenuGrid\').scrollIntoView({behavior:\'smooth\'});">各係メニューへ ↓</a>' +
     '<h3 style="margin:4px 0 8px;">直近予定ダッシュボード</h3>' +
     (dash.length ? dash.map(dashCard_).join('') : '<p class="note">直近の予定はありません。</p>') +
     '<div class="st-div"></div><div class="st-sec">各係メニュー</div>' +
@@ -4322,6 +4322,92 @@ function profBadge_(roleName){
 document.getElementById('pgOk').addEventListener('click', pgSubmit_);
 document.getElementById('pgCancel').addEventListener('click', pgClose_);
 document.getElementById('pgInput').addEventListener('keydown', function(e){ if (e.key === 'Enter') pgSubmit_(); });
+var authUser = null;
+var myRoles = [];
+var pendingRoleCb_ = null, pendingRoleName_ = '', pendingRoleAlt_ = null;
+async function initAuth_(){
+  try {
+    var s = await sb.auth.getSession();
+    authUser = (s && s.data && s.data.session) ? s.data.session.user : null;
+    await loadMyRoles_();
+    sb.auth.onAuthStateChange(function(ev, session){
+      authUser = session ? session.user : null;
+      loadMyRoles_().then(function(){ renderStaff_(); });
+    });
+  } catch (e) {}
+  renderStaff_();
+}
+async function loadMyRoles_(){
+  myRoles = [];
+  if (!authUser) return;
+  var r = await sb.from('app_roles').select('role').eq('user_id', authUser.id);
+  if (!r.error && r.data) myRoles = r.data.map(function(x){ return x.role; });
+}
+function hasRole_(role){ return myRoles.indexOf('admin') >= 0 || myRoles.indexOf(role) >= 0; }
+function gotoLogin_(roleLabel){
+  showView_('staff'); renderStaff_();
+  var m = document.getElementById('authMsg');
+  if (m) m.textContent = 'この操作には「' + roleLabel + '」の権限でログインが必要です。ログインすると元の操作に戻ります。';
+  window.scrollTo(0, 0);
+}
+function requireRole_(role, cb){
+  if (hasRole_(role)) { cb(); return; }
+  pendingRoleCb_ = cb; pendingRoleName_ = role; pendingRoleAlt_ = null;
+  gotoLogin_(role);
+}
+function requireAnyRole_(roles, cb){
+  for (var i = 0; i < roles.length; i++) { if (hasRole_(roles[i])) { cb(); return; } }
+  pendingRoleCb_ = cb; pendingRoleName_ = roles[0]; pendingRoleAlt_ = roles;
+  gotoLogin_(roles.join('・'));
+}
+function requireRoleP_(role){
+  return new Promise(function(res){
+    if (hasRole_(role)) { res(true); return; }
+    pendingRoleCb_ = function(){ res(true); };
+    pendingRoleName_ = role; pendingRoleAlt_ = null;
+    gotoLogin_(role);
+  });
+}
+async function authLogin_(){
+  var em = (document.getElementById('authEmail').value || '').trim();
+  var pw = document.getElementById('authPass').value;
+  var m = document.getElementById('authMsg');
+  if (!em || !pw) { m.textContent = 'メールアドレスとパスワードを入力してください。'; return; }
+  m.textContent = 'ログイン中…';
+  var r = await sb.auth.signInWithPassword({ email: em, password: pw });
+  if (r.error) { m.textContent = 'ログインできませんでした。メールアドレスとパスワードを確認してください。'; return; }
+  authUser = r.data.user;
+  await loadMyRoles_();
+  renderStaff_();
+  if (pendingRoleCb_) {
+    var ok = pendingRoleAlt_ ? pendingRoleAlt_.some(function(x){ return hasRole_(x); }) : hasRole_(pendingRoleName_);
+    var cb = pendingRoleCb_; pendingRoleCb_ = null; pendingRoleAlt_ = null;
+    if (ok) { cb(); }
+    else {
+      showView_('staff'); renderStaff_();
+      var m2 = document.getElementById('authMsg');
+      if (m2) m2.textContent = 'ログインしましたが、その操作の権限がありません。';
+    }
+  }
+}
+async function authLogout_(){
+  try { await sb.auth.signOut(); } catch (e) {}
+  authUser = null; myRoles = [];
+  renderStaff_();
+}
+function authCardHtml_(){
+  if (authUser) {
+    return '<div class="card"><h3 style="margin-top:0;">ログイン中</h3>' +
+      '<p class="note">' + esc(authUser.email || '') + '（権限：' + (myRoles.length ? myRoles.map(function(x){ return esc(x); }).join('・') : 'なし') + '）</p>' +
+      '<div class="btn-row"><button type="button" class="sub" onclick="authLogout_()">ログアウト</button></div></div>';
+  }
+  return '<div class="card"><h3 style="margin-top:0;">係ログイン</h3>' +
+    '<p class="note">係・スタッフ専用です。保護者はログイン不要です。</p>' +
+    '<label class="field"><span>メールアドレス</span><input type="email" id="authEmail" autocomplete="username"></label>' +
+    '<label class="field"><span>パスワード</span><input type="password" id="authPass" autocomplete="current-password"></label>' +
+    '<p id="authMsg" style="color:#b03a3a;font-size:14px;margin:8px 0 0;"></p>' +
+    '<div class="btn-row"><button type="button" class="primary" onclick="authLogin_()">ログイン</button></div></div>';
+}
 var historyLoaded = false;
 var loadFloor = '';
 function loadFloor_(){
@@ -4485,6 +4571,7 @@ function histBtn_(label){
 }
 load();
 loadPassFlags_().then(function(){ ensurePass_('page', '活動サポートツール', '入口のパスワードを入力してください。', function(){}); });
+initAuth_();
 var h = location.hash.replace('#',''); if (['att','support','staff'].indexOf(h) >= 0) tabGo(h);
 </script>
 </body>
