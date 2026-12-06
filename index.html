@@ -858,6 +858,8 @@ var selSt = {};    // planId -> {playerId: status}
 var selResp = {};  // planId -> {father, mother, car, driver}
 var curAtt = '';   // 出欠で表示中の予定
 var planCars = {}; // planId -> {carId: role}
+var planCarRows = {}; // planId -> [plan_cars rows]
+var planStaff = {}; // planId -> {groupNum: row}
 var selRoles = {}; // carId -> role（編集中）
 var selAssign = {}; // playerId -> carId（編集中）
 var assignId = '';
@@ -1130,123 +1132,416 @@ function attending_(pid){
   }); });
   return out;
 }
-function openAssign(pid){ assignId = pid; selRoles = {}; selAssign = {}; renderAssign_(); showView_('assign'); window.scrollTo(0,0); }
+var asSel = null, asDirty = false, asMap = {}, asTeamOpen = false, asStaffWork = {};
+var AS_SECTIONS2_ = ['チーム道具車', 'サポートの車', '選手配車'];
+var TEAM_ROLES2_ = [['チーム道具車', 'チーム道具車'], ['チーム道具車・サポート道具車', 'チーム道具車兼サポート道具車']];
+function famName2_(fid){ var f = families.filter(function(x){ return x.id === fid;})[0]; return f? f.name: '';}
+function asGroups_(pl){
+return (groups[pl.id] || []).map(function(g){
+var ps = g.places || [];
+var label = (g.num || '') + (ps.length? '': '');
+var allBito = ps.length && ps.every(function(x){ return x.indexOf('美東小') >= 0;});
+var meet = String(g.meet_place || '');
+var onsite = meet.indexOf('現地') >= 0 || (!!meet && ps.some(function(x){ return x === meet || x.indexOf(meet) === 0 || meet.indexOf(x) === 0;}));
+var desc = String(g.members_note || '');
+var g3 = desc.indexOf('3年生') >= 0 && desc.indexOf('1年生') < 0 && desc.indexOf('2年生') < 0;
+var mon = Number(String(pl.date).slice(5, 7));
+var grade3 = g3 && (mon >= 9 || mon <= 3);
+return { num: g.num || '', label: label, noCar:!!allBito || (onsite && ps.length <= 1) || grade3, onsite: onsite, grade3: grade3};
+});
+}
+function asPlayerGroup_(pl, p){
+var gs = groups[pl.id] || [];
+for (var i = 0; i < gs.length; i++) {
+var grades = groupGrades_(gs[i]);
+if (!grades || grades.indexOf(p.grade) >= 0) return gs[i].num || '';
+}
+return '';
+}
+function asSupportFams_(pl){
+var s = {};
+supAssign.forEach(function(r){ if (r.date === pl.date) s[r.family_id] = 1;});
+return s;
+}
+function asDefs_(pl){
+var saved = {};
+(planCarRows[pl.id] || []).forEach(function(r){ saved[r.car_id] = r;});
+var sup = asSupportFams_(pl);
+var defs = [];
+availCars_(pl.id).forEach(function(c){
+var sv = saved[c.id];
+defs.push({ carId: c.id, car: c, role: sv? (sv.role || ''): (c.is_team_car? 'チーム道具車': '選手配車'), group: sv? (sv.group_num || ''): '', driver: sv? (sv.driver || ''): '', support:!!(c.family_id && sup[c.family_id])});
+delete saved[c.id];
+});
+Object.keys(saved).forEach(function(cid){
+var c = cars.filter(function(x){ return x.id === cid;})[0]; if (!c) return;
+defs.push({ carId: cid, car: c, role: saved[cid].role || '', group: saved[cid].group_num || '', driver: saved[cid].driver || '', support:!!(c.family_id && sup[c.family_id])});
+});
+var teamDriver = '';
+defs.forEach(function(d){ if (d.car.is_team_car && d.driver) teamDriver = d.driver;});
+if (teamDriver) defs = defs.filter(function(d){ return d.car.is_team_car || famName2_(d.car.family_id)!== teamDriver;});
+return defs;
+}
+function asCarGroupKey_(pl, def){
+if (def.car.is_team_car) return def.group || '';
+var ps = players[def.car.family_id] || [];
+for (var i = 0; i < ps.length; i++) {
+var k = asPlayerGroup_(pl, ps[i]);
+if (k) return k;
+}
+return '';
+}
+function asSectionOf2_(def){ if (def.car.is_team_car) return 0; return def.support? 1: 2;}
+function bySec2_(a, b){ return asSectionOf2_(a) - asSectionOf2_(b);}
+function asCapOf_(def){ return roleCap_(def.car, String(def.role || '').split('・')[0]);}
+function asPlayersIn_(carId){ return Object.keys(asMap).filter(function(pid){ return asMap[pid] === carId;});}
+function playerById2_(pid){ var out = null; Object.keys(players).forEach(function(f){ (players[f] || []).forEach(function(p){ if (p.id === pid) out = p;});}); return out;}
+function openAssign(pid){
+assignId = pid; asSel = null; asDirty = false; asTeamOpen = false;
+asMap = {};
+(assigns[pid] || []).forEach(function(a){ if (a.car_id) asMap[a.player_id] = a.car_id;});
+asStaffWork = {};
+var psg = planStaff[pid] || {};
+(groups[pid] || []).forEach(function(g){
+var r = psg[g.num] || {};
+asStaffWork[g.num] = { members: (r.staff_names || []).slice(), carType: r.car_type || '', carName: r.car_name || '', carText: r.car_text || ''};
+});
+asDefs_(planById_(pid) || { id: pid}).forEach(function(d){ if (d.car.is_team_car && d.driver) asTeamOpen = true;});
+renderAssign_(); showView_('assign'); window.scrollTo(0,0);
+}
 function renderAssign_(){
-  var box = document.getElementById('assignBox'); if (!box) return;
-  var pl = planById_(assignId); if (!pl) { box.innerHTML = ''; return; }
-  var pid = pl.id;
-  var av = availCars_(pid);
-  var roleRows = av.map(function(c){
-    var cur = roleOf_(pid, c);
-    var opts = CAR_ROLES.concat(['役割なし']).map(function(r){ return '<option value="' + r + '"' + (cur===r?' selected':'') + '>' + r + '</option>'; }).join('');
-    return '<div class="pl-row"><div class="pl-name">' + esc(c.label) + '<span class="gr">選手 ' + roleCap_(c, cur) + '人まで</span></div>' +
-      '<select onchange="selRoles[\'' + c.id + '\']=this.value; renderAssign_();">' + opts + '</select></div>';
-  }).join('');
-  var playerCars = av.filter(function(c){ return roleOf_(pid, c) === '選手配車' && roleCap_(c, '選手配車') > 0; });
-  var attAll = attending_(pid);
-  var ghtml = (groups[pid] || []).map(function(g){
-    var ps = g.places || [];
-    if (ps.length && ps.every(function(x){ return x.indexOf('美東小') >= 0; })) return '';
-    var grades = groupGrades_(g);
-    var members = attAll.filter(function(p){ return !grades || grades.indexOf(p.grade) >= 0; });
-    if (!members.length) return '';
-    var rows = members.map(function(p){
-      var cur = selAssign[p.id] !== undefined ? selAssign[p.id] : ((assigns[pid] || []).filter(function(a){ return a.player_id === p.id; })[0] || {}).car_id || '';
-      var opts = '<option value="">未割当</option>' + playerCars.map(function(c){ return '<option value="' + c.id + '"' + (cur===c.id?' selected':'') + '>' + esc(c.label) + '</option>'; }).join('');
-      return '<div class="pl-row"><div class="pl-name">' + esc(p.name) + '<span class="gr">' + (p.grade ? p.grade + '年' : '') + '</span></div>' +
-        '<select onchange="selAssign[\'' + p.id + '\']=this.value">' + opts + '</select></div>';
-    }).join('');
-    return '<div style="margin-top:10px;"><div class="att-pcard-g" style="font-size:15px;">' + esc(g.num || '') + ' ' + esc(ps.join('→')) + '</div>' + rows + '</div>';
-  }).join('');
-  var unassigned = attAll.filter(function(p){
-    var cur = selAssign[p.id] !== undefined ? selAssign[p.id] : ((assigns[pid] || []).filter(function(a){ return a.player_id === p.id; })[0] || {}).car_id || '';
-    return !cur;
-  }).map(function(p){ return p.name; });
-  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
-    '<div style="margin-top:10px;">' + planCard_(pl, false) + '</div>' +
-    '<div class="card"><h3 style="margin:0 0 6px;">使う車と役割</h3>' +
-    (roleRows || '<p class="note">予定を選ぶと、出欠で「車を出せる」と答えた家の車が出ます。</p>') +
-    '<button class="primary" type="button" style="margin-top:10px;" onclick="saveRoles_()">車と役割を保存する</button>' +
-    '<div class="edit-banner">車と役割を変えたら、必ず先に保存してください。</div>' +
-    '<p class="note" id="am1" style="margin:6px 0 0;"></p></div>' +
-    '<div class="card"><h3 style="margin:0 0 6px;">割り振り</h3>' + ghtml +
-    '<div class="dt-row"><button class="sub" type="button" onclick="autoAssign_()">自動で割り振る</button>' +
-    '<button class="sub" type="button" onclick="saveAssign_()">割り振りを保存する</button></div>' +
-    '<p class="note" id="am2" style="margin:6px 0 0;">' + (unassigned.length ? '未割当: ' + unassigned.join('、') : '全員割り振り済みです') + '</p></div>' +
-    '<div class="card"><h3 style="margin:0 0 6px;">配車の確定</h3>' +
-    '<p class="note" style="margin:2px 0;">状態: ' + (confs[pid] ? '確定済み（保護者に見えています）' : '未確定（保護者には見えません）') + '</p>' +
-    (confs[pid]
-      ? '<button class="sub" type="button" onclick="setConfirm_(false)">確定を取り消す</button>'
-      : '<button class="primary" type="button" onclick="setConfirm_(true)">配車を確定する</button>') +
-    '<p class="note" id="am3" style="margin:6px 0 0;"></p></div>';
+var box = document.getElementById('assignBox'); if (!box) return;
+var pl = planById_(assignId); if (!pl) { box.innerHTML = ''; return;}
+box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+'<div style="margin-top:10px;">' + planCard_(pl, false) + '</div>' +
+'<div class="card"><h3 style="margin:0 0 6px;">使う車と役割</h3><div id="as-roles"></div>' +
+'<button class="primary" type="button" onclick="saveRoles2_()">車と役割を保存する</button>' +
+'<div class="edit-banner">車と役割を変えたら、必ず先に保存してください。</div>' +
+'<p class="note" id="am1" style="margin:6px 0 0;"></p></div>' +
+'<div class="card"><h3 style="margin:0 0 6px;">割り振り</h3>' +
+'<button class="primary" type="button" onclick="runAutoAssign2_()">自動で割り振る</button>' +
+'<div style="height:8px"></div><div id="as-cards"></div>' +
+'<div id="as-check" class="checkbox-area"></div><div style="height:8px"></div>' +
+'<div class="att-savebar"><button class="primary" type="button" onclick="saveAssign2_()">割り振りを保存する</button></div>' +
+'<div id="as-confirm" style="margin-top:10px;"></div>' +
+'<p class="note">選手をタップして選んでから、別の選手をタップすると入れ替え、車のカード（選手以外）をタップするとその車へ移動、「未割当」のカードをタップすると未割当に戻します。</p>' +
+'<p class="note" id="am2" style="margin:6px 0 0;"></p></div>' +
+'<div class="card"><h3 style="margin:0 0 6px;">スタッフ</h3>' +
+'<p class="note">その日に来るコーチ・マネージャーをグループごとに選びます。選んだ内容は「配車のお知らせ」の■スタッフに入ります。</p>' +
+'<div id="as-staff-body"></div>' +
+'<button class="primary" type="button" onclick="saveStaff2_()">スタッフを保存する</button>' +
+'<p class="note" id="am4" style="margin:6px 0 0;"></p></div>';
+renderRoles2_(); renderCards2_(); renderStaffBody2_();
 }
-async function clearConfirm_(pid){ await sb.from('car_confirmations').delete().eq('plan_id', pid); delete confs[pid]; }
-async function saveRoles_(){
-  var pid = assignId;
-  var av = availCars_(pid);
-  await sb.from('plan_cars').delete().eq('plan_id', pid);
-  var rows = av.map(function(c){ return { plan_id: pid, car_id: c.id, role: roleOf_(pid, c), updated_at: new Date().toISOString() }; });
-  if (rows.length) { var r = await sb.from('plan_cars').upsert(rows, { onConflict: 'plan_id,car_id' }); if (r.error) { document.getElementById('am1').textContent = '保存できませんでした: ' + r.error.message; return; } }
-  var noRole = {}; av.forEach(function(c){ if (roleOf_(pid, c) === '役割なし') noRole[c.id] = 1; });
-  var cur = assigns[pid] || [];
-  for (var i=0;i<cur.length;i++) if (noRole[cur[i].car_id]) await sb.from('assignments').delete().eq('plan_id', pid).eq('player_id', cur[i].player_id);
-  await clearConfirm_(pid);
-  selRoles = {};
-  await load(); openAssign(pid);
-  document.getElementById('am1').textContent = '保存しました';
+function roleOpts2_(selected, withNone){
+return CAR_ROLES.concat(withNone? ['役割なし']: []).map(function(r){ return '<option value="' + r + '"' + (r === selected? ' selected': '') + '>' + r + '</option>';}).join('');
 }
-async function saveAssign_(){
-  var pid = assignId;
-  await sb.from('assignments').delete().eq('plan_id', pid);
-  var rows = [];
-  attending_(pid).forEach(function(p){
-    var cid = selAssign[p.id] !== undefined ? selAssign[p.id] : ((assigns[pid] || []).filter(function(a){ return a.player_id === p.id; })[0] || {}).car_id || '';
-    if (cid) rows.push({ plan_id: pid, group_num: '', car_id: cid, player_id: p.id, updated_at: new Date().toISOString() });
-  });
-  if (rows.length) { var r = await sb.from('assignments').insert(rows); if (r.error) { document.getElementById('am2').textContent = '保存できませんでした: ' + r.error.message; return; } }
-  await clearConfirm_(pid);
-  selAssign = {};
-  await load(); openAssign(pid);
-  document.getElementById('am2').textContent = '保存しました';
+function roleRow2_(def, pl, gs, multi){
+var c = def.car;
+if (c.is_team_car) {
+if (!def.driver &&!asTeamOpen) {
+return '<div class="role-row" data-car="' + c.id + '">' +
+'<select class="role-sel" style="display:none"><option value="' + esc(def.role || 'チーム道具車') + '" selected>' + esc(def.role || 'チーム道具車') + '</option></select>' +
+'<select class="role-driver" style="display:none"><option value="" selected></option></select>' +
+'<input type="hidden" class="role-group" value="' + esc(def.group || '') + '">' +
+'<div class="team-closed-line" onclick="asTeamOpen=true; renderRoles2_();">チーム道具車：使わない（使う場合はタップ）</div></div>';
 }
-async function autoAssign_(){
-  var pid = assignId;
-  var av = availCars_(pid);
-  var playerCars = av.filter(function(c){ return roleOf_(pid, c) === '選手配車' && roleCap_(c, '選手配車') > 0; });
-  var attAll = attending_(pid);
-  var result = {};
-  (groups[pid] || []).forEach(function(g){
-    var ps = g.places || [];
-    if (ps.length && ps.every(function(x){ return x.indexOf('美東小') >= 0; })) return;
-    var grades = groupGrades_(g);
-    var members = attAll.filter(function(p){ return !grades || grades.indexOf(p.grade) >= 0; });
-    if (!members.length) return;
-    var famsInGroup = {}; members.forEach(function(p){ famsInGroup[p.family_id] = 1; });
-    var cand = playerCars.filter(function(c){ return famsInGroup[c.family_id]; })
-      .sort(function(a, b){ return roleCap_(b, '選手配車') - roleCap_(a, '選手配車'); });
-    var chosen = [], capSum = 0;
-    for (var i=0;i<cand.length && capSum < members.length;i++) { chosen.push(cand[i]); capSum += roleCap_(cand[i], '選手配車'); }
-    var load = {}; chosen.forEach(function(c){ load[c.id] = 0; });
-    members.filter(function(p){ return chosen.some(function(c){ return c.family_id === p.family_id; }); }).forEach(function(p){
-      var own = chosen.filter(function(c){ return c.family_id === p.family_id; })[0];
-      if (load[own.id] < roleCap_(own, '選手配車')) { result[p.id] = own.id; load[own.id]++; }
-    });
-    members.forEach(function(p){
-      if (result[p.id]) return;
-      for (var j=0;j<chosen.length;j++) { if (load[chosen[j].id] < roleCap_(chosen[j], '選手配車')) { result[p.id] = chosen[j].id; load[chosen[j].id]++; break; } }
-    });
-  });
-  selAssign = result;
-  renderAssign_();
-  var un = attAll.filter(function(p){ return !result[p.id]; }).map(function(p){ return p.name; });
-  document.getElementById('am2').textContent = un.length ? ('自動で割り振りました。未割当: ' + un.join('、') + '（保存ボタンで確定）') : '自動で割り振りました（保存ボタンで確定）';
+var cur = def.role || 'チーム道具車';
+var opts = TEAM_ROLES2_.slice();
+if (!opts.some(function(o){ return o[0] === cur;})) opts.push([cur, cur]);
+var roleOpts = opts.map(function(o){ return '<option value="' + esc(o[0]) + '"' + (o[0] === cur? ' selected': '') + '>' + esc(o[1]) + '</option>';}).join('');
+var sup = asSupportFams_(pl);
+var cands = families.filter(function(f){ return sup[f.id];}).map(function(f){ return f.name;});
+var dsel =!def.driver? '': (cands.indexOf(def.driver) >= 0? def.driver: '__other__');
+var dopts = '<option value="">（使わない・未定）</option>' + cands.map(function(nm){ return '<option value="' + esc(nm) + '"' + (nm === dsel? ' selected': '') + '>' + esc(nm) + '</option>';}).join('') + '<option value="__other__"' + (dsel === '__other__'? ' selected': '') + '>その他（下の欄に入力）</option>';
+var gopts = '<option value="">（なし）</option>' + gs.filter(function(g){ return g.num!== '';}).map(function(g){ return '<option value="' + esc(g.num) + '"' + (g.num === (def.group || '')? ' selected': '') + '>' + esc(g.num) + '</option>';}).join('');
+return '<div class="role-row" data-car="' + c.id + '">' +
+'<div class="role-pair">' +
+'<div><div class="cap">役割</div><select class="role-sel">' + roleOpts + '</select></div>' +
+'<div><div class="cap">運転</div><select class="role-driver">' + dopts + '</select></div>' +
+'</div>' +
+'<input type="text" class="role-driver-other" placeholder="運転手の名前（例：田中父）" value="' + esc(dsel === '__other__'? def.driver: '') + '"' + (dsel === '__other__'? '': ' style="display:none"') + '>' +
+(multi? '<div class="cap" style="margin-top:8px">グループ名</div><select class="role-group grp-sel">' + gopts + '</select>': '<input type="hidden" class="role-group" value="">') +
+'</div>';
 }
-async function setConfirm_(on){
-  var pid = assignId;
-  if (on) { var r = await sb.from('car_confirmations').upsert({ plan_id: pid, confirmed_at: new Date().toISOString() }, { onConflict: 'plan_id' }); if (r.error) { document.getElementById('am3').textContent = r.error.message; return; } confs[pid] = new Date().toISOString(); }
-  else await clearConfirm_(pid);
-  renderAssign_(); renderStaff_();
+var parts = String(def.role || '選手配車').split('・');
+var r2 = (parts[0] === '役割なし')? '': (parts[1] || '');
+return '<div class="role-row' + (parts[0] === '役割なし'? ' norole': '') + '" data-car="' + c.id + '">' +
+'<div class="role-flex"><div class="rname2">' + esc(c.label) + '</div>' +
+'<select class="role-sel">' + roleOpts2_(parts[0], true) + '</select></div>' +
+(r2? '<div class="role2-wrap"><div class="cap">兼務（2つ目の役割）</div><select class="role-sel2"><option value="">なし</option>' + roleOpts2_(r2, false) + '</select></div>': '') +
+'</div>';
 }
+function rowsWithSections2_(defs, pl, gs, multi){
+var html = '', last = -1;
+defs.forEach(function(d){ var s = asSectionOf2_(d); if (s!== last) { html += '<div class="sec-hd">' + AS_SECTIONS2_[s] + '</div>'; last = s;} html += roleRow2_(d, pl, gs, multi);});
+return html;
+}
+function renderRoles2_(){
+var pl = planById_(assignId); var el = document.getElementById('as-roles'); if (!pl ||!el) return;
+var defs = asDefs_(pl);
+if (!defs.length) { el.innerHTML = '<p class="note">使う車がまだありません。出欠で「配車可否＝可」の回答が入ると、ここに出ます。</p>'; return;}
+var gs = asGroups_(pl);
+var gkeys = gs.map(function(g){ return g.num;});
+var multi = gs.length > 1;
+var html = '';
+var orphans = defs.filter(function(d){ return d.car.is_team_car && gkeys.indexOf(asCarGroupKey_(pl, d)) < 0;});
+if (orphans.length) html += rowsWithSections2_(orphans.slice().sort(bySec2_), pl, gs, multi);
+gs.forEach(function(g){
+var inG = defs.filter(function(d){ return asCarGroupKey_(pl, d) === g.num;});
+var noRole = inG.filter(function(d){ return String(d.role || '').split('・')[0] === '役割なし';});
+var main = inG.filter(function(d){ return String(d.role || '').split('・')[0]!== '役割なし';});
+var hidden = 0;
+if (g.noCar) { var kept = []; main.forEach(function(d){ if (d.car.is_team_car || EQUIP_ROLES.indexOf(String(d.role || '').split('・')[0]) >= 0) kept.push(d); else hidden++;}); main = kept;}
+if (!main.length &&!noRole.length &&!hidden) return;
+if (g.label) html += '<h3>' + esc(g.label) + '</h3>';
+html += rowsWithSections2_(main.slice().sort(bySec2_), pl, gs, multi);
+if (noRole.length) html += '<div class="sec-hd">使わない車（役割なし）</div>' + noRole.map(function(d){ return roleRow2_(d, pl, gs, multi);}).join('');
+if (hidden) html += '<p class="note">このグループは配車がないため、道具系以外の車（' + hidden + '台）は表示していません。</p>';
+});
+el.innerHTML = html || '<p class="note">使う車がまだありません。</p>';
+}
+async function saveRoles2_(){
+var pl = planById_(assignId); if (!pl) return;
+var rows = [];
+document.querySelectorAll('#as-roles.role-row').forEach(function(row){
+var gsel = row.querySelector('.role-group');
+var dsel = row.querySelector('.role-driver');
+var dmemo = '';
+if (dsel) dmemo = dsel.value === '__other__'? ((row.querySelector('.role-driver-other') || {}).value || '').trim(): dsel.value;
+var r1 = row.querySelector('.role-sel').value;
+var sel2 = row.querySelector('.role-sel2');
+var r2 = sel2? sel2.value: '';
+rows.push({ plan_id: pl.id, car_id: row.getAttribute('data-car'), role: r1 === '役割なし'? '役割なし': ((r2 && r2!== r1)? r1 + '・' + r2: r1), group_num: gsel? gsel.value: '', driver: dmemo, updated_at: new Date().toISOString()});
+});
+await sb.from('plan_cars').delete().eq('plan_id', pl.id);
+if (rows.length) { var r = await sb.from('plan_cars').insert(rows); if (r.error) { document.getElementById('am1').textContent = '保存できませんでした: ' + r.error.message; return;}}
+var noRole = {}; rows.forEach(function(x){ if (x.role === '役割なし') noRole[x.car_id] = 1;});
+var cur = assigns[pl.id] || [];
+for (var i = 0; i < cur.length; i++) if (noRole[cur[i].car_id]) { await sb.from('assignments').delete().eq('plan_id', pl.id).eq('player_id', cur[i].player_id); delete asMap[cur[i].player_id];}
+await clearConfirm_(pl.id);
+await load(); openAssign(pl.id);
+var m = document.getElementById('am1'); if (m) m.textContent = '保存しました';
+}
+function chip2_(p){
+return '<button type="button" class="pchip' + (asSel === p.id? ' selected': '') + '" onclick="asPlayerTap_(event,\'' + p.id + '\')">' + esc(p.name) + '</button>';
+}
+function carCard2_(def){
+var pids = asPlayersIn_(def.carId);
+var cap = asCapOf_(def);
+var over = pids.length > cap;
+var names = pids.map(function(pid){ return playerById2_(pid);}).filter(Boolean);
+return '<div class="carcard" onclick="asCarTap_(\'' + def.carId + '\')">' +
+'<div class="chead"><span>' + esc(def.car.label) + '｜' + esc(def.role) + '</span>' +
+'<span class="seats' + (over? ' over': '') + '">' + pids.length + ' / ' + cap + '名</span></div>' +
+'<div class="as-bar' + (over? ' over': (cap > 0 && pids.length >= cap? ' full': '')) + '"><i style="width:' + (cap > 0? Math.min(100, Math.round(pids.length / cap * 100)): 0) + '%"></i></div>' +
+'<div>' + (names.length? names.map(chip2_).join(''): '<span class="note">（まだ誰も乗っていません）</span>') + '</div></div>';
+}
+function asPlayerTap_(ev, pid){
+ev.stopPropagation();
+if (!asSel) asSel = pid;
+else if (asSel === pid) asSel = null;
+else {
+var a = asMap[asSel], b = asMap[pid];
+if (b) asMap[asSel] = b; else delete asMap[asSel];
+if (a) asMap[pid] = a; else delete asMap[pid];
+asSel = null; asDirty = true;
+}
+renderCards2_();
+}
+function asCarTap_(carId){
+if (!asSel) return;
+if (carId === 'UNASSIGNED') delete asMap[asSel];
+else asMap[asSel] = carId;
+asSel = null; asDirty = true;
+renderCards2_();
+}
+function renderCards2_(){
+renderConfirm2_();
+var pl = planById_(assignId); var wrap = document.getElementById('as-cards'); if (!pl ||!wrap) return;
+var defs = asDefs_(pl);
+var gs = asGroups_(pl);
+var gkeys = gs.map(function(g){ return g.num;});
+var att = attending_(pl.id);
+var html = '';
+var orphans = defs.filter(function(d){ return d.car.is_team_car && gkeys.indexOf(asCarGroupKey_(pl, d)) < 0 && String(d.role || '').split('・')[0]!== '役割なし';});
+if (orphans.length) { html += '<div class="sec-hd">' + AS_SECTIONS2_[0] + '</div>'; orphans.forEach(function(d){ html += carCard2_(d);});}
+var banner = [];
+gs.forEach(function(g){
+if (g.noCar) return;
+var un = att.filter(function(p){ return asPlayerGroup_(pl, p) === g.num &&!asMap[p.id];});
+if (un.length) banner.push((g.label? esc(g.label) + '：': '') + un.map(chip2_).join(''));
+});
+if (banner.length) html += '<div class="edit-banner" style="margin-bottom:10px;">⚠ 未割当の選手がいます<br>' + banner.join('<br>') + '<br><span style="font-size:11px;">名前をタップして選んでから、車のカードをタップすると乗せられます。</span></div>';
+gs.forEach(function(g){
+if (g.noCar) {
+if (g.label) html += '<h3>' + esc(g.label) + '</h3>';
+html += '<p class="note">' + (g.grade3? '3年生のみのグループのため、この時期は配車の対象外です。': (g.onsite? '現地集合で移動がないため、このグループは配車がありません。': '美東小のみの活動のため、このグループは配車がありません。')) + '</p>';
+return;
+}
+var defsG = defs.filter(function(d){ return asCarGroupKey_(pl, d) === g.num && String(d.role || '').split('・')[0]!== '役割なし';});
+defsG.sort(function(a, b){ var s = asSectionOf2_(a) - asSectionOf2_(b); if (s) return s; return (asPlayersIn_(a.carId).length? 0: 1) - (asPlayersIn_(b.carId).length? 0: 1);});
+var members = att.filter(function(p){ return asPlayerGroup_(pl, p) === g.num;});
+if (!defsG.length &&!members.length) return;
+if (g.label) html += '<h3>' + esc(g.label) + '</h3>';
+var last = -1;
+defsG.forEach(function(d){ var s = asSectionOf2_(d); if (s!== last) { html += '<div class="sec-hd">' + AS_SECTIONS2_[s] + '</div>'; last = s;} html += carCard2_(d);});
+var un = members.filter(function(p){ return!asMap[p.id];});
+html += '<div class="carcard" onclick="asCarTap_(\'UNASSIGNED\')"><div class="chead"><span>未割当</span><span class="seats">' + un.length + '名</span></div><div>' + (un.length? un.map(chip2_).join(''): '<span class="note">（なし）</span>') + '</div></div>';
+});
+wrap.innerHTML = html;
+renderCheck2_(pl);
+}
+function renderCheck2_(pl){
+var el = document.getElementById('as-check'); if (!el) return;
+var gs = asGroups_(pl);
+var noCarNums = {}; gs.forEach(function(g){ if (g.noCar) noCarNums[g.num] = 1;});
+var att = attending_(pl.id).filter(function(p){ return!noCarNums[asPlayerGroup_(pl, p)];});
+var attIds = {}; att.forEach(function(p){ attIds[p.id] = 1;});
+var unassigned = att.filter(function(p){ return!asMap[p.id];}).map(function(p){ return p.name;});
+var absent = Object.keys(asMap).filter(function(pid){ return!attIds[pid];}).map(function(pid){ var p = playerById2_(pid); return p? p.name: pid;});
+var assignedCount = att.filter(function(p){ return!!asMap[p.id];}).length;
+var html = '<h3>漏れチェック</h3>参加 ' + att.length + '名 ／ 割当済み ' + assignedCount + '名<br>';
+if (!unassigned.length &&!absent.length) html += '<span class="check-ok">漏れはありません。</span>';
+else {
+if (unassigned.length) html += '<span class="check-ng">未割当：</span>' + esc(unassigned.join('、')) + '<br>';
+if (absent.length) html += '<span class="check-ng">欠席なのに割当済み：</span>' + esc(absent.join('、')) + '<br>';
+}
+if (asDirty) html += '<span class="note">※ まだ保存していない変更があります。「割り振りを保存する」を押してください。</span>';
+el.innerHTML = html;
+}
+function renderConfirm2_(){
+var box = document.getElementById('as-confirm'); if (!box) return;
+var pl = planById_(assignId); if (!pl) { box.innerHTML = ''; return;}
+if (confs[pl.id]) {
+box.innerHTML = '<div style="background:#eef7f1;border:1px solid #b5dfc6;border-radius:12px;padding:10px 12px;">' +
+'<div style="font-weight:bold;color:#2e7d32;">✅ 配車は確定済みです（保護者の画面に出ています）</div>' +
+'<button class="sub" type="button" style="width:100%;margin-top:8px;" onclick="asUnconfirm2_()">確定を取り消す</button></div>';
+} else {
+box.innerHTML = '<div style="background:#fdf6ec;border:1px solid #f0d9ae;border-radius:12px;padding:10px 12px;">' +
+'<div style="font-weight:bold;">まだ確定していません</div>' +
+'<div class="note" style="margin:4px 0 0;">調整が終わったら確定してください。確定するまで保護者の画面に配車は出ません。役割や割り振りを保存し直すと、確定は自動で外れます。</div>' +
+'<button class="primary" type="button" style="width:100%;margin-top:8px;" onclick="asConfirm2_()">配車を確定する</button></div>';
+}
+}
+async function asConfirm2_(){
+var pl = planById_(assignId); if (!pl) return;
+var m = document.getElementById('am2');
+if (asDirty) { if (m) m.textContent = '先に「割り振りを保存する」を押してください。'; return;}
+var r = await sb.from('car_confirmations').upsert({ plan_id: pl.id, confirmed_at: new Date().toISOString()}, { onConflict: 'plan_id'});
+if (r.error) { if (m) m.textContent = r.error.message; return;}
+confs[pl.id] = new Date().toISOString();
+renderConfirm2_(); renderStaff_();
+if (m) m.textContent = '配車を確定しました。保護者の画面に出ます。';
+}
+async function asUnconfirm2_(){
+var pl = planById_(assignId); if (!pl) return;
+if (!window.confirm('確定を取り消しますか？ 保護者の画面から配車が消えます。')) return;
+await clearConfirm_(pl.id);
+renderConfirm2_(); renderStaff_();
+}
+async function saveAssign2_(){
+var pl = planById_(assignId); if (!pl) return;
+await sb.from('assignments').delete().eq('plan_id', pl.id);
+var rows = Object.keys(asMap).map(function(pid){
+var p = playerById2_(pid);
+return { plan_id: pl.id, player_id: pid, car_id: asMap[pid], group_num: p? asPlayerGroup_(pl, p): '', updated_at: new Date().toISOString()};
+});
+if (rows.length) { var r = await sb.from('assignments').insert(rows); if (r.error) { document.getElementById('am2').textContent = '保存できませんでした: ' + r.error.message; return;}}
+await clearConfirm_(pl.id);
+asDirty = false;
+await load(); openAssign(pl.id);
+var m = document.getElementById('am2'); if (m) m.textContent = '割り振りを保存しました';
+}
+function runAutoAssign2_(){
+var pl = planById_(assignId); if (!pl) return;
+if (Object.keys(asMap).length > 0 &&!window.confirm('すでに割り振りがあります。自動で割り直すと、今の割り振り（手直し分も含む）は消えます。よろしいですか？')) return;
+var defs = asDefs_(pl);
+var gs = asGroups_(pl);
+var att = attending_(pl.id);
+var result = {};
+var unassigned = [];
+gs.forEach(function(g){
+if (g.noCar) return;
+var members = att.filter(function(p){ return asPlayerGroup_(pl, p) === g.num;});
+if (!members.length) return;
+var cand = defs.filter(function(d){ return asCarGroupKey_(pl, d) === g.num && String(d.role || '').split('・')[0] === '選手配車' && asCapOf_(d) > 0;})
+.sort(function(a, b){ return asCapOf_(b) - asCapOf_(a);});
+var chosen = [], capSum = 0;
+for (var i = 0; i < cand.length && capSum < members.length; i++) { chosen.push(cand[i]); capSum += asCapOf_(cand[i]);}
+var load = {}; chosen.forEach(function(d){ load[d.carId] = 0;});
+members.filter(function(p){ return chosen.some(function(d){ return d.car.family_id === p.family_id;});}).forEach(function(p){
+var own = chosen.filter(function(d){ return d.car.family_id === p.family_id;})[0];
+if (load[own.carId] < asCapOf_(own)) { result[p.id] = own.carId; load[own.carId]++;}
+});
+members.forEach(function(p){
+if (result[p.id]) return;
+for (var j = 0; j < chosen.length; j++) { if (load[chosen[j].carId] < asCapOf_(chosen[j])) { result[p.id] = chosen[j].carId; load[chosen[j].carId]++; break;}}
+if (!result[p.id]) unassigned.push(p.name);
+});
+});
+asMap = result; asSel = null; asDirty = true;
+renderCards2_();
+var m = document.getElementById('am2');
+if (m) m.textContent = '自動で割り振りました：' + Object.keys(result).length + '名を割当。' + (unassigned.length? ' 席が足りず未割当：' + unassigned.join('、'): '');
+}
+function renderStaffBody2_(){
+var box = document.getElementById('as-staff-body'); if (!box) return;
+var pl = planById_(assignId);
+if (!pl) { box.innerHTML = '<p class="note">予定を選ぶと、その日のスタッフを入力できます。</p>'; return;}
+if (!staffList.length) { box.innerHTML = '<p class="note">スタッフマスタがまだありません。</p>'; return;}
+var gs = asGroups_(pl);
+var html = '';
+gs.forEach(function(g, gi){
+var w = asStaffWork[g.num] || { members: [], carType: '', carName: '', carText: ''};
+html += '<div style="margin-bottom:16px;">' +
+'<div style="background:#1f5fa8;color:#fff;border-radius:8px;padding:6px 10px;font-weight:bold;">' + esc(g.label || g.num) + '</div>' +
+'<div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;">' +
+staffList.map(function(m, si){ var on = w.members.indexOf(m.name) >= 0; return '<button type="button" class="staff-chip' + (on? ' on': '') + '" onclick="asStaffToggle2_(' + gi + ',' + si + ')">' + (on? '☑ ': '☐ ') + esc(m.name) + '</button>';}).join('') +
+'</div>';
+var selVal = w.carType === 'other'? 'other': (w.carType === 'staff'? 'staff:' + w.carName: '');
+html += '<label class="field"><span>スタッフ車</span><select onchange="asStaffCarChange2_(' + gi + ', this)">' +
+'<option value=""' + (selVal === ''? ' selected': '') + '>（未定）</option>' +
+w.members.map(function(nm){ return '<option value="staff:' + esc(nm) + '"' + (selVal === 'staff:' + nm? ' selected': '') + '>' + esc(nm) + '</option>';}).join('') +
+'<option value="other"' + (selVal === 'other'? ' selected': '') + '>その他（保護者の車など）</option></select></label>';
+if (w.carType === 'staff' && w.members.indexOf(w.carName) < 0) html += '<p class="note">※ いま指定されているスタッフ車は、選んだスタッフの中にいません。選び直してください。</p>';
+if (w.carType === 'other') html += '<label class="field"><span>その他の内容（例：國弘父の車）</span><input type="text" value="' + esc(w.carText) + '" oninput="asStaffCarText2_(' + gi + ', this.value)"></label>';
+html += '</div>';
+});
+box.innerHTML = html;
+}
+function asStaffToggle2_(gi, si){
+var pl = planById_(assignId); var g = asGroups_(pl)[gi]; var w = asStaffWork[g.num];
+var nm = staffList[si].name;
+var i = w.members.indexOf(nm);
+if (i >= 0) { w.members.splice(i, 1); if (w.carType === 'staff' && w.carName === nm) { w.carType = ''; w.carName = '';}}
+else w.members.push(nm);
+renderStaffBody2_();
+}
+function asStaffCarChange2_(gi, sel){
+var pl = planById_(assignId); var g = asGroups_(pl)[gi]; var w = asStaffWork[g.num];
+var v = sel.value;
+if (v === 'other') { w.carType = 'other'; w.carName = '';}
+else if (v.indexOf('staff:') === 0) { w.carType = 'staff'; w.carName = v.slice(6);}
+else { w.carType = ''; w.carName = '';}
+renderStaffBody2_();
+}
+function asStaffCarText2_(gi, v){
+var pl = planById_(assignId); var g = asGroups_(pl)[gi];
+asStaffWork[g.num].carText = v;
+}
+async function saveStaff2_(){
+var pl = planById_(assignId); if (!pl) return;
+await sb.from('plan_staff').delete().eq('plan_id', pl.id);
+var rows = (groups[pl.id] || []).map(function(g){
+var w = asStaffWork[g.num] || { members: [], carType: '', carName: '', carText: ''};
+return { plan_id: pl.id, group_num: g.num, staff_names: w.members, car_type: w.carType, car_name: w.carName, car_text: w.carText, updated_at: new Date().toISOString()};
+});
+if (rows.length) { var r = await sb.from('plan_staff').insert(rows); if (r.error) { document.getElementById('am4').textContent = '保存できませんでした: ' + r.error.message; return;}}
+await load(); openAssign(pl.id);
+var m = document.getElementById('am4'); if (m) m.textContent = '保存しました';
+}
+async function clearConfirm_(pid){ await sb.from('car_confirmations').delete().eq('plan_id', pid); delete confs[pid];}
 function openGround(){
   if (!gMonth) { var d = new Date(); gMonth = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0'); gSelDate = gMonth + '-' + String(d.getDate()).padStart(2,'0'); }
   renderGround_(); showView_('ground'); window.scrollTo(0,0);
@@ -2562,6 +2857,13 @@ function carNoticeText_(pl){
     }).filter(Boolean);
     lines.push((role ? '【' + role + '】' : '') + c.label + '：' + names.join('、'));
   });
+  var psg = planStaff[pl.id] || {};
+  (groups[pl.id] || []).forEach(function(g){
+    var r = psg[g.num]; if (!r || !(r.staff_names || []).length) return;
+    lines.push('■スタッフ（' + (g.num || '') + '）');
+    (r.staff_names || []).forEach(function(nm){ lines.push(nm + (r.car_type === 'staff' && r.car_name === nm ? '（スタッフ車）' : '')); });
+    if (r.car_type === 'other' && r.car_text) lines.push(r.car_text + '（スタッフ車）');
+  });
   return lines.join('\n');
 }
 function renderNotice_(){
@@ -2676,7 +2978,8 @@ async function load(){
     q_(sb.from('equipment_items').select('*').order('sort')),
     q_(sb.from('equipment_checks').select('*')),
     q_(sb.from('equipment_requests').select('*').order('created_at')),
-    q_(sb.from('absence_contacts').select('*').order('sort'))
+    q_(sb.from('absence_contacts').select('*').order('sort')),
+    q_(sb.from('plan_staff').select('*'))
   ]);
   clearTimeout(timer); loadTried_ = 0;
   rs = rs.map(function(r){ return r.status === 'fulfilled' ? r.value : { data: null, error: r.reason }; });
@@ -2690,6 +2993,7 @@ async function load(){
   confs = {}; (rs[7].data || []).forEach(function(r){ confs[r.plan_id] = r.confirmed_at; });
   assigns = {}; (rs[8].data || []).forEach(function(r){ (assigns[r.plan_id] = assigns[r.plan_id] || []).push(r); });
   planCars = {}; (rs[9].data || []).forEach(function(r){ (planCars[r.plan_id] = planCars[r.plan_id] || {})[r.car_id] = r.role; });
+  planCarRows = {}; (rs[9].data || []).forEach(function(r){ (planCarRows[r.plan_id] = planCarRows[r.plan_id] || []).push(r); });
   places = rs[10].data || [];
   grounds = rs[11].data || [];
   supPeriods = rs[12].data || [];
@@ -2706,6 +3010,7 @@ async function load(){
   eqChecks = {}; (rs[22].data || []).forEach(function(r){ (eqChecks[r.plan_id] = eqChecks[r.plan_id] || {})[r.item_id] = r.checked; });
   eqReqs = rs[23].data || [];
   absenceContacts = rs[24].data || [];
+  planStaff = {}; (rs[25].data || []).forEach(function(r){ (planStaff[r.plan_id] = planStaff[r.plan_id] || {})[r.group_num] = r; });
   if (!curAtt && plans.length) { var today = new Date(); today.setHours(0,0,0,0); var up = plans.filter(function(p){ return new Date(p.date + 'T00:00:00') >= today; }); curAtt = (up[0] || plans[plans.length-1]).id; }
   try { var mf = localStorage.getItem('repro_family_id'); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
   render();
