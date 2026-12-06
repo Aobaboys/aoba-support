@@ -880,6 +880,7 @@ var selRoles = {}; // carId -> role（編集中）
 var selAssign = {}; // playerId -> carId（編集中）
 var assignId = '';
 var grounds = [], places = [];
+var profiles = {};
 var supPeriods = [], supNg = {}, supAns = {}, supAssign = [], supBreaks = [];
 var supPeriodId = '', supView = 'home', supNgSel = {}, saSel = {};
 var peId = '', peGroups = [];
@@ -1013,7 +1014,7 @@ function renderDetail_(){
     '<div style="flex:1;"><div>' + statusBadge_(pl.status) + ' ' + carChip + '</div>' +
     (pl.title ? '<div style="font-weight:800;font-size:16px;margin-top:4px;">' + esc(pl.title) + '</div>' : '') + '</div></div>' +
     '<button class="primary" type="button" style="margin-top:10px;" ' + (canAtt ? '' : 'disabled') + ' onclick="goAtt(\'' + pl.id + '\')">出欠を入力</button>' +
-    (past ? '<p class="note">過去の予定のため、出欠は変更できません。</p>' : '') + '</div>' +
+    (past ? '<p class="note">過去の予定のため、出欠は変更できません。</p>' : '') + updInfoHtml_(pl) + '</div>' +
     ghtml + carBlock;
 }
 function toggleCars_(){ var pl = planById_(detailId); (groups[pl.id] || []).forEach(function(g){ var el = document.getElementById('cars-' + g.id); if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none'; }); }
@@ -1597,7 +1598,7 @@ function renderGround_(){
       '<div class="note" style="margin-top:2px;">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') +
       (g.fee ? ' ｜ 使用料 ' + g.fee + '円' : '') +
       (g.cancel_deadline ? ' ｜ キャンセル期日 ' + esc(g.cancel_deadline) + (g.cancel_time ? ' ' + esc(g.cancel_time) : '') : '') +
-      (g.memo ? ' ｜ ' + esc(g.memo) : '') + '</div>' +
+      (g.memo ? ' ｜ ' + esc(g.memo) : '') + updSuffix_(g) + '</div>' +
       '<div class="dt-row"><button class="sub" type="button" onclick="gEdit_(\'' + g.id + '\')">編集</button>' +
       '<button class="sub" type="button" onclick="gDel_(\'' + g.id + '\')">削除</button></div></div>';
   }).join('');
@@ -1687,6 +1688,17 @@ function periodDates_(per){
     d.setDate(d.getDate() + 1);
   }
   return out;
+}
+function userName_(uid){ return uid ? (profiles[uid] || '係ユーザー') : ''; }
+function updInfoHtml_(row){
+  if (!row || !row.updated_by) return '';
+  var when = '';
+  if (row.updated_at) { var d = new Date(row.updated_at); when = '（' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + '）'; }
+  return '<p class="note" style="margin-top:6px;">最終更新：' + esc(userName_(row.updated_by)) + 'さん' + when + '</p>';
+}
+function updSuffix_(row){
+  if (!row || !row.updated_by) return '';
+  return ' ｜ 更新：' + esc(userName_(row.updated_by)) + 'さん';
 }
 function myFamId_(){ if (profile.familyId) return profile.familyId; try { return localStorage.getItem('repro_family_id') || ''; } catch(e){ return ''; } }
 function famById_(fid){ for (var i=0;i<families.length;i++) if (families[i].id === fid) return families[i]; return null; }
@@ -4510,7 +4522,8 @@ async function load(){
     q_(sb.from('absence_contacts').select('*').order('sort')),
     q_(sb.from('eq_templates').select('*')),
     q_(sb.from('riders').select('*').order('sort')),
-    q_(sb.from('support_assignments').select('*').gte('date', loadFloor).order('date'))
+    q_(sb.from('support_assignments').select('*').gte('date', loadFloor).order('date')),
+    q_(sb.from('app_profiles').select('*'))
   ]));
   plans = rs[0].data || [];
   families = rs[1].data || [];
@@ -4526,6 +4539,7 @@ async function load(){
   absenceContacts = rs[13].data || [];
   eqTpls = {}; (rs[14].data || []).forEach(function(r){ (eqTpls[r.name] = eqTpls[r.name] || {})[r.item_id] = r.qty; });
   ridersM = rs[15].data || [];
+  profiles = {}; (rs[17].data || []).forEach(function(p){ profiles[p.user_id] = p.display_name; });
   applyData_({ grounds: rs[5].data || [], reports: rs[8].data || [], staffAvail: rs[10].data || [], supAssign: rs[16].data || [] });
   var recentPeriodIds = supPeriods.filter(function(p){ return p.end_date >= loadFloor; }).map(function(p){ return p.id; });
   if (recentPeriodIds.length) {
