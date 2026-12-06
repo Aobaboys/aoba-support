@@ -878,7 +878,7 @@ function carNoticeHtml_(pl){
   return keys.map(function(cid){
     var car = cars.filter(function(c){ return c.id === cid; })[0];
     var names = byCar[cid].map(function(a){ var p = playerById_(a.player_id); return p ? esc(p.name) : ''; }).join('、');
-    return '<div class="kv"><b>' + esc(car ? car.name : '車') + '</b>' + names + '</div>';
+    return '<div class="kv"><b>' + esc(car ? car.label : '車') + '</b>' + names + '</div>';
   }).join('');
 }
 function playerById_(id){ for (var fid in players) { var arr = players[fid]; for (var i=0;i<arr.length;i++) if (arr[i].id === id) return arr[i]; } return null; }
