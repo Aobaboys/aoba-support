@@ -2638,7 +2638,7 @@ function meExport_(){
     Object.keys(resp).forEach(function(pid){ Object.keys(resp[pid] || {}).forEach(function(fid){ var c = Object.assign({}, resp[pid][fid]); c.plan_id = pid; c.family_id = fid; flatResp.push(c); }); });
     sheet('家族', families); sheet('選手', allPlayers_()); sheet('車', cars); sheet('場所', places); sheet('スタッフ', staffList); sheet('道具', eqItems);
     sheet('予定', plans); sheet('予定グループ', flatGroups); sheet('家族の回答', flatResp); sheet('配車割当', Object.keys(assigns).flatMap(function(pid){ return assigns[pid]; }));
-    sheet('サポート期間', supPeriods); sheet('サポート割当', supAssign); sheet('グランド予約', groundRes); sheet('ご意見箱', feedback);
+    sheet('サポート期間', supPeriods); sheet('サポート割当', supAssign); sheet('グランド予約', grounds); sheet('ご意見箱', feedback);
     var out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
     var blob = new Blob([out], { type: 'application/octet-stream' });
     var a = document.createElement('a');
