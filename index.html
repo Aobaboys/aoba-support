@@ -767,6 +767,10 @@ body.parent.pub-on main section#view-pub { display: block !important; }
     <div id="assignBox"></div>
   </section>
 
+  <section id="view-staffarea" class="view">
+    <div id="staffAreaBox"></div>
+  </section>
+
   <section id="view-masters" class="view">
     <div id="mastersBox"></div>
   </section>
@@ -840,6 +844,7 @@ var supPeriodId = '', supView = 'home', supNgSel = {}, saSel = {};
 var peId = '', peGroups = [];
 var reports = [], repView = '', repDate = '', repGroups = [];
 var staffList = [], mstEdit = null;
+var staffAvail = {}, saStaffId = '', saEdit = {};
 var CATS = ['練習', '練習試合', '公式戦', '球団イベント'];
 var GNUMS = ['①', '②', '③', '④', '⑤'];
 var gMonth = '', gSelDate = '', gEditId = '';
@@ -1810,6 +1815,71 @@ function mstSaveCar_(){
 }
 function mstSavePlace_(){ var n = document.getElementById('mz-name').value.trim(); if (!n) return; mstUpsert_('places', { name: n, reservable: document.getElementById('mz-res').checked }); }
 function mstSaveStaff_(){ var n = document.getElementById('ms-name').value.trim(); if (!n) return; mstUpsert_('staff', { name: n, role: document.getElementById('ms-role').value || null }); }
+function staffById_(id){ for (var i=0;i<staffList.length;i++) if (staffList[i].id === id) return staffList[i]; return null; }
+function openStaffArea(){ renderStaffArea_(); showView_('staffarea'); window.scrollTo(0,0); }
+function staffDates_(){
+  var out = [], d = new Date(); d.setHours(0,0,0,0);
+  for (var i=0;i<21;i++){
+    var x = new Date(d.getTime() + i * 86400000);
+    var w = x.getDay();
+    if (w === 2 || w === 4 || w === 6 || w === 0) out.push(x.getFullYear() + '-' + ('0'+(x.getMonth()+1)).slice(-2) + '-' + ('0'+x.getDate()).slice(-2));
+  }
+  return out;
+}
+function renderStaffArea_(){
+  var box = document.getElementById('staffAreaBox'); if (!box) return;
+  var today = new Date(); today.setHours(0,0,0,0);
+  var upcoming = plans.filter(function(pl){ var d = new Date(pl.date + 'T00:00:00'); return d >= today && d.getTime() <= today.getTime() + 6 * 86400000 && pl.status !== '中止'; });
+  var top = upcoming.map(function(pl){
+    var names = [];
+    Object.keys(staffAvail).forEach(function(sid){
+      var a = staffAvail[sid] && staffAvail[sid][pl.date];
+      if (a && a.status === '参加') { var st = staffById_(sid); if (st) names.push(st.name); }
+    });
+    return '<div class="mod-row"><div class="mod-r1"><b>' + dateLabel_(pl.date) + '</b><span style="margin-left:auto;">' + statusBadge_(pl.status) + '</span></div>' +
+      '<div class="note">参加スタッフ: ' + (names.length ? names.map(esc).join('、') : '（未入力）') + '</div></div>';
+  }).join('');
+  var coaches = staffList.filter(function(x){ return x.role === '監督' || x.role === 'コーチ'; });
+  if (!saStaffId && coaches.length) saStaffId = coaches[0].id;
+  var dates = staffDates_();
+  var form = dates.map(function(ds){
+    var saved = (staffAvail[saStaffId] || {})[ds] || {};
+    var cur = saEdit[ds] !== undefined ? saEdit[ds] : (saved.status || '');
+    var memo = saEdit[ds + '_memo'] !== undefined ? saEdit[ds + '_memo'] : (saved.memo || '');
+    return '<div class="pl-row"><div class="pl-name">' + dateLabel_(ds) + '</div><div>' +
+      ['参加', '不参加'].map(function(st){ return '<label style="margin-right:6px;"><input type="radio" name="sa-' + ds + '"' + (cur===st?' checked':'') + ' onchange="saEdit[\'' + ds + '\']=\'' + st + '\'"> ' + st + '</label>'; }).join('') +
+      '<input type="text" placeholder="メモ" style="width:110px;" value="' + esc(memo) + '" onchange="saEdit[\'' + ds + '_memo\']=this.value">' +
+      '</div></div>';
+  }).join('');
+  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">スタッフ トップ</h3>' + (top || '<p class="note">直近の予定はありません</p>') + '</div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">スタッフ予定入力</h3>' +
+    '<label class="field"><span>名前</span><select onchange="saStaffId=this.value; saEdit={}; renderStaffArea_();">' +
+    coaches.map(function(x){ return '<option value="' + x.id + '"' + (x.id===saStaffId?' selected':'') + '>' + esc(x.name) + '（' + esc(x.role || '') + '）</option>'; }).join('') + '</select></label>' +
+    form +
+    '<div class="att-savebar"><button class="primary" type="button" onclick="saveStaffAvail_()">スタッフ予定を保存する</button>' +
+    '<p class="note" id="savm" style="margin:6px 0 0;"></p></div></div>';
+}
+async function saveStaffAvail_(){
+  var msg = document.getElementById('savm');
+  if (!saStaffId) { msg.textContent = '名前を選んでください'; return; }
+  var dates = staffDates_();
+  var rows = [];
+  dates.forEach(function(ds){
+    var saved = (staffAvail[saStaffId] || {})[ds] || {};
+    var st = saEdit[ds] !== undefined ? saEdit[ds] : (saved.status || '');
+    if (!st) return;
+    var memo = saEdit[ds + '_memo'] !== undefined ? saEdit[ds + '_memo'] : (saved.memo || '');
+    rows.push({ staff_id: saStaffId, date: ds, status: st, memo: memo, updated_at: new Date().toISOString() });
+  });
+  if (rows.length) {
+    var r = await sb.from('staff_availability').upsert(rows, { onConflict: 'staff_id,date' });
+    if (r.error) { msg.textContent = '保存できませんでした: ' + r.error.message; return; }
+  }
+  saEdit = {};
+  await load(); renderStaffArea_();
+  document.getElementById('savm').textContent = '保存しました';
+}
 function renderStaff_(){
   var box = document.getElementById('staffList'); if (!box) return;
   box.innerHTML = '<div class="card"><div style="font-weight:800;font-size:15px;">予定入力</div>' +
@@ -1827,6 +1897,7 @@ function renderStaff_(){
     '<div class="card"><div style="font-weight:800;font-size:15px;">マスタ管理</div>' +
     '<p class="note" style="margin:2px 0;">家族・選手・車・場所・スタッフの確認と編集</p>' +
     '<button class="sub" type="button" style="margin-top:6px;" onclick="openMasters()">マスタ管理 ›</button></div>' +
+    '<div class="card clickable" onclick="openStaffArea()"><b>スタッフ専用エリア</b> ›<div class="note">監督・コーチ向け（予定と出欠）</div></div>' +
     plans.map(function(pl){
     var attending = 0;
     Object.keys(att[pl.id] || {}).forEach(function(plid){ var st = att[pl.id][plid]; if (st === '参加' || st === '遅刻' || st === '早退') attending++; });
@@ -1881,10 +1952,10 @@ async function saveAtt(pid){
   var m2 = document.getElementById('m-' + pid); if (m2) m2.textContent = '保存しました';
 }
 function showView_(v){
-  ['pub','detail','att','support','staff','assign','ground','supassign','planedit','masters'].forEach(function(k){
+  ['pub','detail','att','support','staff','assign','ground','supassign','planedit','masters','staffarea'].forEach(function(k){
     document.getElementById('view-' + k).classList.toggle('active', k === v);
   });
-  var tab = v === 'detail' ? 'pub' : ((v === 'assign' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters') ? 'staff' : v);
+  var tab = v === 'detail' ? 'pub' : ((v === 'assign' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea') ? 'staff' : v);
   ['pub','att','support','staff'].forEach(function(k){
     document.getElementById('btab-' + k).classList.toggle('active', k === tab);
   });
@@ -1915,7 +1986,8 @@ async function load(){
     q_(sb.from('support_assignments').select('*').order('date')),
     q_(sb.from('support_breaks').select('*')),
     q_(sb.from('reports').select('*').order('date')),
-    q_(sb.from('staff').select('*').order('name'))
+    q_(sb.from('staff').select('*').order('name')),
+    q_(sb.from('staff_availability').select('*'))
   ]);
   clearTimeout(timer); loadTried_ = 0;
   rs = rs.map(function(r){ return r.status === 'fulfilled' ? r.value : { data: null, error: r.reason }; });
@@ -1939,6 +2011,7 @@ async function load(){
   supBreaks = rs[16].data || [];
   reports = rs[17].data || [];
   staffList = rs[18].data || [];
+  staffAvail = {}; (rs[19].data || []).forEach(function(r){ (staffAvail[r.staff_id] = staffAvail[r.staff_id] || {})[r.date] = r; });
   if (!curAtt && plans.length) { var today = new Date(); today.setHours(0,0,0,0); var up = plans.filter(function(p){ return new Date(p.date + 'T00:00:00') >= today; }); curAtt = (up[0] || plans[plans.length-1]).id; }
   try { var mf = localStorage.getItem('repro_family_id'); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
   render();
