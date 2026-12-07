@@ -1083,7 +1083,7 @@ var targets = pubCarTargets_(pl);
 if (!targets.length) return '';
 return '<div class="pub-car"><div class="pub-car-hd">《配車ご協力のお願い》</div>' +
 targets.map(function(t){ return '<div class="pub-car-line">' + esc(t) + '</div>';}).join('') +
-'<div class="pub-car-msg">◎配車にご協力可能な方は、上の「出欠を入力」から、<b class="pub-car-dl"></b>までに入力してください。</div></div>';
+'<div class="pub-car-msg">◎配車にご協力可能な方は、上の「出欠を入力」から、<b class="pub-car-dl">【' + esc(dl) + '】</b>までに入力してください。</div></div>';
 }
 function pubGroupHtml_(pl, g, nightTitle, nightNoCar){
 var numHtml = g.num? '<span class="pub-gnum">' + ('①②③④⑤'.indexOf(g.num) + 1) + '</span>': '';
@@ -2565,6 +2565,10 @@ async function savePlan_(){
     var r2 = await sb.from('plans').insert(row).select().single();
     if (r2.error) { msg.textContent = '保存できませんでした: ' + r2.error.message; return; }
     pid = r2.data.id; peId = pid;
+  }
+  if (pid) {
+    var curCnt = ((await sb.from('plan_groups').select('id').eq('plan_id', pid)).data || []).length;
+    if (peGroups.length < curCnt) { msg.textContent = 'グループが読み込めていない可能性があるため、保存を止めました。開き直してもう一度お試しください'; return; }
   }
   await sb.from('plan_groups').delete().eq('plan_id', pid);
   var grows = peGroups.map(function(g, i){
