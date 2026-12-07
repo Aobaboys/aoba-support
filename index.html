@@ -5869,6 +5869,7 @@ async function load(){
   if (!curAtt && plans.length) { var today = new Date(); today.setHours(0,0,0,0); var up = plans.filter(function(p){ return new Date(p.date + 'T00:00:00') >= today; }); curAtt = (up[0] || plans[plans.length-1]).id; }
   try { var mf = myFamId_(); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
   bootLoaded = true;
+  var fbF = document.getElementById('fbFab'); if (fbF) fbF.style.display = 'flex';
   render(); renderSupport_();
 }
 async function loadHistory_(){
