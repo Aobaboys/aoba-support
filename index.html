@@ -903,7 +903,7 @@ var profiles = {};
 var supPeriods = [], supNg = {}, supAns = {}, supAssign = [], supBreaks = [];
 var supPeriodId = '', supView = 'home', supNgSel = {}, saSel = {};
 var peId = '', peGroups = [];
-var reports = [], repView = '', repDate = '', repGroups = [];
+var reports = [], repImports = [], repView = '', repDate = '', repGroups = [];
 var staffList = [], mstEdit = null;
 var staffAvail = {}, saStaffId = '', saEdit = {};
 var feedback = [], eqItems = [], eqChecks = {}, eqReqs = [], eqPlanId = '', ridersM = [];
@@ -2698,7 +2698,7 @@ async function setPlanStatus_(st){
   if (st !== '中止') peStatus = st;
   await load(); openPlanEdit(peId);
 }
-function reportForDate_(ds){ for (var i=0;i<reports.length;i++) if (reports[i].date === ds && reports[i].status !== '取消') return reports[i]; return null; }
+function reportForDate_(ds){ for (var i=0;i<reports.length;i++) if (reports[i].date === ds && !reports[i].cancelled) return reports[i]; return null; }
 function unsubmittedCount_(fid){
   var n = 0, seen = {};
   supAssign.forEach(function(a){
@@ -2709,27 +2709,72 @@ function unsubmittedCount_(fid){
   });
   return n;
 }
-function reportSubmitted_(ds){ return reports.some(function(r){ return r.date === ds && (r.status === '提出済み' || r.status === 'チェック済み' || r.status === '取込済み'); }); }
+function reportSubmitted_(ds){ return reports.some(function(r){ return r.date === ds && !r.cancelled && (r.status === '提出済み' || r.status === '確定'); }); }
 var repFilter = 'all', repReporter = '', repDetailId = '', repGroupIdx = 0, repCancelOpen = false;
 function repById_(id){ for (var i=0;i<reports.length;i++) if (reports[i].id === id) return reports[i]; return null; }
+var REP_CIRCLED_ = ['①','②','③','④','⑤','⑥','⑦','⑧','⑨','⑩','⑪','⑫','⑬','⑭','⑮','⑯','⑰','⑱','⑲','⑳'];
+function repCircled_(n){ return REP_CIRCLED_[n - 1] || ('(' + n + ')'); }
+function repYen_(v){ return Number(v || 0).toLocaleString('ja-JP'); }
+function repNum_(v){ var n = Number(v); return (isNaN(n) || n < 0) ? 0 : n; }
+function repStatusOf_(r){ if (!r) return ''; if (r.cancelled) return 'cancelled'; if (r.status === '下書き') return 'draft'; if (r.status === '確定') return 'checked'; return 'submitted'; }
+function repStatusLabel_(r){ var st = repStatusOf_(r); return st === 'cancelled' ? '取り消し済み' : (st === 'draft' ? '下書き' : (st === 'checked' ? '確定（会計チェック済み）' : '提出済み')); }
 function blankRepGroup_(){
-  return { places: [''], reporter: '', reporterFree: '', departure: '三角ベース駐車場', departureFree: '', vehicles: [{ driver: '' }], vias: [], legs: [], parkings: [], tolls: [], notes: '' };
+  return { places: [''], reporter: '', reporterFree: '', departure: '三角ベース駐車場', departureFree: '', vehicles: [], vias: [], route: [], legs: [], parking: [], tolls: [], notes: '' };
+}
+function repGroupsOf_(r){
+  var gs = (r && r.payload && r.payload.groups) || [];
+  return gs.map(function(g){
+    return {
+      places: g.places || [], reporter: g.reporter || '', reporterFree: g.reporterFree || '',
+      departure: g.departure || '', departureFree: g.departureFree || '',
+      route: g.route || [], vehicles: g.vehicles || [], vias: g.vias || [],
+      legs: (g.legs || []).map(function(l){ return { from: l.from, to: l.to, distanceKm: (l.distanceKm != null ? l.distanceKm : l.km) }; }),
+      parking: (g.parking || g.parkings || []).map(function(p){ return { name: (p.name != null ? p.name : (p.place || '')), unitPrice: (p.unitPrice != null ? p.unitPrice : (p.fee || '')), count: (p.count != null ? p.count : ''), cars: p.cars || [] }; }),
+      tolls: (g.tolls || []).map(function(t){ return { direction: t.direction || '往路', road: (t.road != null ? t.road : (t.name || '')), fromIc: t.fromIc || '', toIc: t.toIc || '', unitPrice: (t.unitPrice != null ? t.unitPrice : (t.fee || '')), count: (t.count != null ? t.count : ''), cars: t.cars || [] }; }),
+      notes: g.notes || ''
+    };
+  });
 }
 function repGroupTotals_(g){
-  var km = (g.legs || []).reduce(function(a, l){ return a + (Number(l.km) || 0); }, 0);
-  var pk = (g.parkings || []).reduce(function(a, x){ return a + (Number(x.fee) || 0); }, 0);
-  var tl = (g.tolls || []).reduce(function(a, x){ return a + (Number(x.fee) || 0); }, 0);
-  return { km: km, parking: pk, toll: tl, cost: pk + tl };
+  var d = 0; (g.legs || []).forEach(function(l){ d += repNum_(l.distanceKm); });
+  var p = 0; (g.parking || []).forEach(function(x){ p += repNum_(x.unitPrice) * repNum_(x.count); });
+  var t = 0; (g.tolls || []).forEach(function(x){ t += repNum_(x.unitPrice) * repNum_(x.count); });
+  return { distance: Math.round(d * 10) / 10, parking: p, toll: t, fee: p + t };
 }
-function repTotals_(){
-  var t = { km: 0, parking: 0, toll: 0, cost: 0 };
-  repGroups.forEach(function(g){ var x = repGroupTotals_(g); t.km += x.km; t.parking += x.parking; t.toll += x.toll; t.cost += x.cost; });
-  return t;
+function repDayTotals_(gs){
+  var d = 0, p = 0, t = 0;
+  (gs || []).forEach(function(g){ var x = repGroupTotals_(g); d += x.distance; p += x.parking; t += x.toll; });
+  return { distance: Math.round(d * 10) / 10, parking: p, toll: t, fee: p + t };
+}
+function repTotals_(){ return repDayTotals_(repGroups); }
+function repDerive_(gs){
+  var places = [], reporters = [], notes = [];
+  (gs || []).forEach(function(g, i){
+    (g.places || []).forEach(function(p){ if (p && places.indexOf(p) < 0) places.push(p); });
+    var rp = String(g.reporter === '__other__' ? (g.reporterFree || '') : (g.reporter || '')).trim();
+    if (rp && reporters.indexOf(rp) < 0) reporters.push(rp);
+    var nt = String(g.notes || '').trim();
+    if (nt) notes.push(gs.length > 1 ? repCircled_(i + 1) + ' ' + nt : nt);
+  });
+  return { place: places.join('、'), reporter: reporters.join('、'), notes: notes.join(' / ') };
 }
 function repPoints_(g){
   var dep = g.departure === '__other__' ? (g.departureFree || '') : g.departure;
   var pts = [dep].concat((g.places || []).map(function(x){ return x.trim(); }).filter(Boolean)).concat((g.vias || []).map(function(x){ return x.trim(); }).filter(Boolean));
   return pts.filter(Boolean);
+}
+function repRebuildLegs_(g){
+  var pts = repPoints_(g);
+  g.route = pts.slice();
+  var old = {};
+  (g.legs || []).forEach(function(l){ old[l.from + '→' + l.to] = l.distanceKm; });
+  var hist = {};
+  reports.forEach(function(r){ repGroupsOf_(r).forEach(function(gg){ (gg.legs || []).forEach(function(l){ if (l.distanceKm !== '' && l.distanceKm != null) hist[l.from + '→' + l.to] = l.distanceKm; }); }); });
+  g.legs = [];
+  for (var i = 0; i + 1 < pts.length; i++) {
+    var k = pts[i] + '→' + pts[i + 1];
+    g.legs.push({ from: pts[i], to: pts[i + 1], distanceKm: (old[k] != null && old[k] !== '') ? old[k] : (hist[k] != null ? hist[k] : '') });
+  }
 }
 var repCalcMsg = '';
 async function repCalcDist_(){
@@ -2758,96 +2803,131 @@ async function repCalcDist_(){
     if (!js || !js.routes || !js.routes.length) throw new Error('ルートが見つかりませんでした');
     var legsKm = js.routes[0].legs.map(function(l){ return Math.round(l.distance / 100) / 10; });
     var total = Math.round(legsKm.reduce(function(a, b){ return a + b; }, 0) * 10) / 10;
-    g.legs.forEach(function(l, i){ if (legsKm[i] != null) l.km = legsKm[i]; });
+    g.legs.forEach(function(l, i){ if (legsKm[i] != null) l.distanceKm = legsKm[i]; });
     repCalcMsg = '自動計算しました（合計 ' + total + ' km）。実際と違う区間は数字を直してください。';
   } catch (e) {
     repCalcMsg = '計算できませんでした：' + (e && e.message ? e.message : e);
   }
   renderSupport_();
 }
-function repRebuildLegs_(g){
-  var pts = repPoints_(g);
-  var old = {};
-  (g.legs || []).forEach(function(l){ old[l.from + '→' + l.to] = l.km; });
-  g.legs = [];
-  for (var i = 0; i + 1 < pts.length; i++) g.legs.push({ from: pts[i], to: pts[i + 1], km: old[pts[i] + '→' + pts[i + 1]] || '' });
-}
-function renderReportList_(box){
-  var planOpts = '<option value="">白紙から作る</option>' + plans.map(function(pl){ return '<option value="' + pl.date + '">' + dateLabel_(pl.date) + '</option>'; }).join('');
-  var filtered = reports.filter(function(r){
-    if (repFilter === 'draft' && r.status !== '下書き') return false;
-    if (repFilter === 'submitted' && !(r.status === '提出済み' || r.status === 'チェック済み' || r.status === '取込済み')) return false;
-    if (repFilter === 'cancelled' && r.status !== '取消') return false;
-    if (repReporter && r.reporter_name !== repReporter) return false;
-    return true;
+function repBuildGroupText_(g){
+  var t = repGroupTotals_(g);
+  var lines = [];
+  lines.push('『場所』');
+  lines.push((g.route || []).join('→'));
+  lines.push('');
+  lines.push('『スタッフ車・道具車・配車』');
+  if (!g.vehicles || g.vehicles.length === 0) lines.push('（なし）');
+  var ROLE_ORDER_TXT = ['チーム道具車','野球道具車','サポート道具車','本部当番車','本部スタッフ車','サポート配車','選手配車','スタッフ車','監督車'];
+  var byRole = {}, roleSeen = [];
+  (g.vehicles || []).forEach(function(v){
+    var r = v.role || '';
+    if (!byRole[r]) { byRole[r] = []; roleSeen.push(r); }
+    byRole[r].push(v);
   });
-  var rows = filtered.map(function(r){
-    return '<div class="mod-row" style="cursor:pointer;" onclick="repDetailId=\'' + r.id + '\'; repCancelOpen=false; renderSupport_();"><div class="mod-r1"><b>' + dateLabel_(r.date) + '</b>' +
-      '<span style="margin-left:auto;"><span class="mpill ' + (r.status === '取消' ? 'ng' : 'ok') + '">' + esc(r.status) + '</span></span><span class="menu-chev">›</span></div>' +
-      '<div class="note">報告者: ' + esc(r.reporter_name || '') + ' ｜ 総距離 ' + r.total_distance + 'km ｜ 費用合計 ' + r.total_cost + '円</div></div>';
-  }).join('');
-  var reporters = [];
-  reports.forEach(function(r){ if (r.reporter_name && reporters.indexOf(r.reporter_name) < 0) reporters.push(r.reporter_name); });
-  var detail = repDetailId ? repDetailHtml_(repById_(repDetailId)) : '';
-  box.innerHTML = '<button class="sub" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
-    '<div class="card" style="margin-top:10px;"><p class="hint" style="margin-top:0;">報告の一覧です。新しく作るときは、予定を選ぶと配車などが入った状態で始められます。予定がない日は「白紙から作る」のままでどうぞ。</p>' +
-    '<label class="field"><span>予定から作る（日付で選ぶ）</span><select id="rp-newplan">' + planOpts + '</select></label>' +
-    '<button type="button" class="primary" onclick="repNew_()">新規報告を作成</button></div>' +
-    '<div class="card"><h3 style="margin-top:0;">報告一覧</h3>' +
-    '<div class="rp-tabs">' +
-    [['all','すべて'],['draft','下書き'],['submitted','提出済み'],['cancelled','取り消し済み']].map(function(t){
-      return '<button type="button" class="' + (repFilter===t[0]?'on':'') + '" onclick="repFilter=\'' + t[0] + '\'; renderSupport_();">' + t[1] + '</button>';
-    }).join('') + '</div>' +
-    '<label class="field"><span>報告者で絞り込む</span><select onchange="repReporter=this.value; renderSupport_();"><option value="">全員</option>' +
-    reporters.map(function(n){ return '<option' + (repReporter===n?' selected':'') + '>' + esc(n) + '</option>'; }).join('') + '</select></label>' +
-    (rows || '<p class="note">報告はまだありません</p>') + histBtn_('過去の報告も読み込む（2ヶ月より前）') + '</div>' + detail;
-}
-function repText_(r){
-  var d = new Date(r.date + 'T00:00:00');
-  var lines = ['【活動報告】' + (d.getMonth()+1) + '月' + d.getDate() + '日（' + WEEKDAYS[d.getDay()] + '）', '報告者：' + (r.reporter_name || '')];
-  var gs = (r.payload && r.payload.groups) || [];
-  gs.forEach(function(g, gi){
-    var t = repGroupTotals_(g);
-    lines.push('');
-    lines.push('■ グループ' + (gi + 1) + '：' + (g.places || []).filter(Boolean).join('→'));
-    var drivers = (g.vehicles || []).map(function(v){ return v.driver; }).filter(Boolean);
-    if (drivers.length) lines.push('配車：' + drivers.join('、'));
-    if ((g.legs || []).length) lines.push('距離：' + g.legs.map(function(l){ return l.from + '→' + l.to + ' ' + (l.km || 0) + 'km'; }).join(' / ') + '（合計 ' + t.km + 'km）');
-    if (t.parking) lines.push('駐車場代：' + t.parking + '円');
-    if (t.toll) lines.push('高速代：' + t.toll + '円');
-    if (g.notes) lines.push('備考：' + g.notes);
+  roleSeen.sort(function(a, b){
+    function rank(r){ var i = ROLE_ORDER_TXT.indexOf(String(r).split('・')[0]); return i < 0 ? 99 : i; }
+    return rank(a) - rank(b);
+  });
+  roleSeen.forEach(function(r){
+    lines.push('・' + r + '…' + byRole[r].map(function(v){ return v.name || ''; }).join('、'));
+    byRole[r].forEach(function(v){
+      if ((r === '本部当番車' || r === '本部スタッフ車') && v.passengers && v.passengers.length) lines.push('　同乗者：' + v.passengers.join('、'));
+    });
   });
   lines.push('');
-  lines.push('費用合計（駐車場代＋高速代） ' + r.total_cost + ' 円');
-  lines.push('★1日の合計　総距離 ' + r.total_distance + ' km ／ 費用合計 ' + r.total_cost + ' 円');
+  lines.push('『距離』');
+  (g.legs || []).forEach(function(l){ lines.push('・' + l.from + '→' + l.to + ' ' + l.distanceKm + 'km'); });
+  lines.push('★総距離 ' + t.distance + 'km');
+  lines.push('');
+  lines.push('『駐車場代』');
+  if (t.parking === 0 || !g.parking || g.parking.length === 0) { lines.push('なし'); }
+  else {
+    g.parking.forEach(function(p){
+      lines.push('・' + p.name + ' ' + repYen_(p.unitPrice) + '円×' + p.count + '台' + (p.cars && p.cars.length ? '（対象車：' + p.cars.join('、') + '）' : ''));
+    });
+  }
+  lines.push('');
+  lines.push('『高速代』');
+  if (t.toll === 0 || !g.tolls || g.tolls.length === 0) { lines.push('なし'); }
+  else {
+    var tollCars = [];
+    g.tolls.forEach(function(x){
+      lines.push(x.road);
+      lines.push(x.fromIc + '→' + x.toIc + ' ' + repYen_(x.unitPrice) + '円');
+      (x.cars || []).forEach(function(cn){ if (tollCars.indexOf(cn) < 0) tollCars.push(cn); });
+    });
+    if (tollCars.length) lines.push('(' + tollCars.join('、') + ')');
+  }
+  if (g.notes) { lines.push(''); lines.push('※' + g.notes.replace(/^※/, '')); }
+  lines.push('');
+  lines.push('報告者：' + (g.reporter === '__other__' ? (g.reporterFree || '') : (g.reporter || '')));
+  return lines;
+}
+function repBuildText_(r){
+  var gs = repGroupsOf_(r);
+  var d = new Date(r.date + 'T00:00:00');
+  var lines = [(d.getMonth() + 1) + '月' + d.getDate() + '日(' + WEEKDAYS[d.getDay()] + ')活動報告'];
+  gs.forEach(function(g, i){
+    lines.push('');
+    var route = g.route || [];
+    var head = '';
+    if (route.length >= 2) head = route[0] + '→' + route[Math.max(1, route.length - 2)];
+    else if (route.length === 1) head = route[0];
+    lines.push(repCircled_(i + 1) + (head ? ' 【' + head + '】' : ''));
+    lines.push('');
+    lines = lines.concat(repBuildGroupText_(g));
+  });
   return lines.join('\n');
+}
+function repText_(r){ return repBuildText_(r); }
+async function repUpsertImport_(r){
+  var gs = repGroupsOf_(r);
+  var dv = repDerive_(gs);
+  var dt = repDayTotals_(gs);
+  var row = { report_id: r.id, date: r.date, place: dv.place, reporter: dv.reporter, total_distance: dt.distance, parking_total: dt.parking, toll_total: dt.toll, fee_total: dt.fee, notes: dv.notes, cancelled: !!r.cancelled, cancel_reason: r.cancel_reason || null, updated_at: new Date().toISOString() };
+  var res = await sb.from('report_imports').upsert(row);
+  if (!res.error) {
+    var ix = -1; repImports.forEach(function(x, i){ if (x.report_id === r.id) ix = i; });
+    if (ix >= 0) repImports[ix] = row; else repImports.push(row);
+  }
+  return res;
 }
 function repDetailHtml_(r){
   if (!r) return '';
-  var gs = (r.payload && r.payload.groups) || [];
+  var gs = repGroupsOf_(r);
+  var st = repStatusOf_(r);
   var body = gs.length ? gs.map(function(g, gi){
     var t = repGroupTotals_(g);
-    return '<div style="margin-bottom:10px;"><b>グループ' + (gi + 1) + '</b>：' + esc((g.places || []).filter(Boolean).join('→')) +
-      '<div class="note">配車: ' + esc((g.vehicles || []).map(function(v){ return v.driver; }).filter(Boolean).join('、') || 'なし') + '</div>' +
-      '<div class="note">距離: ' + t.km + 'km ｜ 駐車場代: ' + t.parking + '円 ｜ 高速代: ' + t.toll + '円</div>' +
-      (g.notes ? '<div class="note">備考: ' + esc(g.notes) + '</div>' : '') + '</div>';
-  }).join('') : '<p class="note">総距離 ' + r.total_distance + 'km ｜ 費用合計 ' + r.total_cost + '円</p>';
-  var locked = (r.status === '取込済み' || r.status === 'チェック済み');
+    var veh = (g.vehicles || []).length ? g.vehicles.map(function(v){
+      return esc(v.role || '') + '：' + esc(v.name || '') + (v.note === '変更あり' ? '（変更あり）' : '') + ((v.passengers && v.passengers.length) ? ' ／ 同乗者：' + esc(v.passengers.join('、')) : '');
+    }).join('<br>') : 'なし';
+    var pk = (g.parking || []).length ? g.parking.map(function(p){ return esc(p.name) + ' ' + repYen_(p.unitPrice) + '円×' + p.count + '台' + (p.cars && p.cars.length ? '（対象車：' + esc(p.cars.join('、')) + '）' : ''); }).join('<br>') : 'なし';
+    var tl = (g.tolls || []).length ? g.tolls.map(function(x){ return esc(x.direction) + ' ' + esc(x.road) + ' ' + esc(x.fromIc) + '→' + esc(x.toIc) + ' ' + repYen_(x.unitPrice) + '円×' + x.count + '台' + (x.cars && x.cars.length ? '（対象車：' + esc(x.cars.join('、')) + '）' : ''); }).join('<br>') : 'なし';
+    return '<div style="margin-bottom:12px;"><b>' + repCircled_(gi + 1) + ' ' + esc((g.places || []).filter(Boolean).join('、')) + '</b>' +
+      '<div class="note">場所：' + esc((g.route || []).join('→')) + '</div>' +
+      '<div class="note">配車：<br>' + veh + '</div>' +
+      '<div class="note">距離：' + (g.legs || []).map(function(l){ return esc(l.from) + '→' + esc(l.to) + ' ' + esc(l.distanceKm) + 'km'; }).join(' ／ ') + '（★総距離 ' + t.distance + 'km）</div>' +
+      '<div class="note">駐車場代：<br>' + pk + '（合計 ' + repYen_(t.parking) + '円）</div>' +
+      '<div class="note">高速代：<br>' + tl + '（合計 ' + repYen_(t.toll) + '円）</div>' +
+      (g.notes ? '<div class="note">備考：' + esc(g.notes) + '</div>' : '') +
+      '<div class="note">報告者：' + esc(g.reporter === '__other__' ? (g.reporterFree || '') : (g.reporter || '')) + '</div></div>';
+  }).join('') : '<p class="note">総距離 ' + r.total_distance + 'km ｜ 費用合計 ' + repYen_(r.total_cost) + '円</p>';
   return '<div class="card"><h3 style="margin-top:0;">報告書</h3>' + body +
     '<p class="hint" style="margin-top:14px;">報告書テキスト（LINEなどに貼る用）</p>' +
-    '<pre class="rp-text">' + esc(repText_(r)) + '</pre>' +
+    '<pre class="rp-text">' + esc(repBuildText_(r)) + '</pre>' +
     '<div class="btn-row"><button type="button" class="sub" onclick="repCopyText_()">報告書テキストをコピー</button>' +
     '<button type="button" class="sub" onclick="repDetailId=\'\'; renderSupport_();">閉じる</button></div>' +
-    (r.status === '取消' ? '<p class="msg" style="color:#b91c1c;font-weight:bold;">取り消し済み' + (r.cancel_reason ? '（理由：' + esc(r.cancel_reason) + '）' : '') + '</p>' : '') +
-    '<p class="msg" style="font-weight:bold;">状態：' + esc(r.status) + '</p>' +
+    (r.cancelled ? '<p class="msg" style="color:#b91c1c;font-weight:bold;">取り消し済み' + (r.cancel_reason ? '（理由：' + esc(r.cancel_reason) + '）' : '') + '</p>' : '') +
+    '<p class="msg" style="font-weight:bold;">状態：' + esc(repStatusLabel_(r)) + '</p>' +
     '<div class="btn-row">' +
-    (!locked && r.status !== '取消' ? '<button type="button" class="sub" onclick="repEdit_(\'' + r.id + '\')">編集する</button>' : '') +
-    (r.status === '下書き' ? '<button type="button" class="primary" onclick="repDetailSubmit_(\'' + r.id + '\')">提出する</button>' : '') +
-    (r.status !== '取消' && !locked ? '<button type="button" class="sub danger" onclick="repCancelOpen=true; renderSupport_();">この報告を取り消す</button>' : '') +
-    (r.status === '取消' ? '<button type="button" class="sub" onclick="repRestore_(\'' + r.id + '\')">取り消しを戻す</button>' : '') +
+    (!r.cancelled ? '<button type="button" class="sub" onclick="repEdit_(\'' + r.id + '\')">編集する</button>' : '') +
+    (st === 'draft' ? '<button type="button" class="primary" onclick="repDetailSubmit_(\'' + r.id + '\')">提出する</button>' : '') +
+    (!r.cancelled ? '<button type="button" class="sub danger" onclick="repCancelOpen=true; renderSupport_();">この報告を取り消す</button>' : '') +
+    (r.cancelled ? '<button type="button" class="sub" onclick="repRestore_(\'' + r.id + '\')">取り消しを戻す</button>' : '') +
     '</div>' +
-    (r.status === '提出済み' ? '<div class="btn-row"><button type="button" class="primary" onclick="repDetailCheck_(\'' + r.id + '\')">会計チェックOK（確定する）</button></div>' : '') +
-    (repCancelOpen && r.status !== '取消' ? '<div style="margin-top:10px;"><label for="rp-cancel-reason">取り消しの理由（必須）</label>' +
+    (st === 'submitted' ? '<div class="btn-row"><button type="button" class="primary" onclick="repDetailCheck_(\'' + r.id + '\')">会計チェックOK（確定する）</button></div>' : '') +
+    (repCancelOpen && !r.cancelled ? '<div style="margin-top:10px;"><label for="rp-cancel-reason">取り消しの理由（必須）</label>' +
       '<textarea id="rp-cancel-reason" placeholder="例：金額を間違えたので登録し直します"></textarea>' +
       '<div class="btn-row"><button type="button" class="sub danger" onclick="repDetailCancel_(\'' + r.id + '\')">取り消しを実行する</button>' +
       '<button type="button" class="sub" onclick="repCancelOpen=false; renderSupport_();">やめる</button></div></div>' : '') +
@@ -2855,32 +2935,96 @@ function repDetailHtml_(r){
 }
 function repCopyText_(){
   var r = repById_(repDetailId); if (!r) return;
-  if (navigator.clipboard) navigator.clipboard.writeText(repText_(r));
+  if (navigator.clipboard) navigator.clipboard.writeText(repBuildText_(r));
   alert('コピーしました');
+}
+function repPatchLocal_(id, patch){
+  var r = repById_(id); if (!r) return;
+  Object.keys(patch).forEach(function(k){ r[k] = patch[k]; });
 }
 async function repDetailSubmit_(id){
   var r = await sb.from('reports').update({ status: '提出済み', updated_at: new Date().toISOString() }).eq('id', id);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
-  await load(); renderSupport_();
+  repPatchLocal_(id, { status: '提出済み' });
+  renderSupport_();
 }
 async function repDetailCheck_(id){
   if (!await requireRoleP_('会計')) return;
-  var r = await sb.from('reports').update({ status: '取込済み', updated_at: new Date().toISOString() }).eq('id', id);
-  if (r.error) { alert('エラー: ' + r.error.message); return; }
-  await load(); renderSupport_();
+  var r = repById_(id); if (!r) return;
+  var res = await sb.from('reports').update({ status: '確定', updated_at: new Date().toISOString() }).eq('id', id);
+  if (res.error) { alert('エラー: ' + res.error.message); return; }
+  repPatchLocal_(id, { status: '確定' });
+  await repUpsertImport_(repById_(id));
+  renderSupport_();
 }
 async function repDetailCancel_(id){
   var reason = document.getElementById('rp-cancel-reason').value.trim();
   if (!reason) { alert('理由を書いてください'); return; }
-  var r = await sb.from('reports').update({ status: '取消', cancel_reason: reason, updated_at: new Date().toISOString() }).eq('id', id);
-  if (r.error) { alert('エラー: ' + r.error.message); return; }
+  var r = repById_(id); if (!r) return;
+  var st = repStatusOf_(r);
+  if (st === 'checked') { if (!await requireRoleP_('会計')) return; }
+  else if (st === 'submitted') { if (!await requireRoleP_('admin')) return; }
+  var res = await sb.from('reports').update({ cancelled: true, cancel_reason: reason, updated_at: new Date().toISOString() }).eq('id', id);
+  if (res.error) { alert('エラー: ' + res.error.message); return; }
+  repPatchLocal_(id, { cancelled: true, cancel_reason: reason });
+  if (st === 'checked') await repUpsertImport_(repById_(id));
   repCancelOpen = false;
-  await load(); renderSupport_();
+  renderSupport_();
 }
 async function repRestore_(id){
-  var r = await sb.from('reports').update({ status: '下書き', cancel_reason: '', updated_at: new Date().toISOString() }).eq('id', id);
-  if (r.error) { alert('エラー: ' + r.error.message); return; }
-  await load(); renderSupport_();
+  var r = repById_(id); if (!r) return;
+  var st = repStatusOf_(r) === 'cancelled' ? (r.status === '下書き' ? 'draft' : (r.status === '確定' ? 'checked' : 'submitted')) : repStatusOf_(r);
+  if (st === 'checked') { if (!await requireRoleP_('会計')) return; }
+  else if (st === 'submitted') { if (!await requireRoleP_('admin')) return; }
+  var res = await sb.from('reports').update({ cancelled: false, cancel_reason: null, updated_at: new Date().toISOString() }).eq('id', id);
+  if (res.error) { alert('エラー: ' + res.error.message); return; }
+  repPatchLocal_(id, { cancelled: false, cancel_reason: null });
+  if (st === 'checked') await repUpsertImport_(repById_(id));
+  renderSupport_();
+}
+function renderReportList_(box){
+  var planOpts = '<option value="">白紙から作る</option>' + plans.map(function(pl){ return '<option value="' + pl.date + '">' + dateLabel_(pl.date) + '</option>'; }).join('');
+  var counts = { all: reports.length, draft: 0, submitted: 0, checked: 0, cancelled: 0 };
+  reports.forEach(function(r){ counts[repStatusOf_(r)]++; });
+  var filtered = reports.filter(function(r){
+    var st = repStatusOf_(r);
+    if (repFilter === 'draft' && st !== 'draft') return false;
+    if (repFilter === 'submitted' && st !== 'submitted') return false;
+    if (repFilter === 'checked' && st !== 'checked') return false;
+    if (repFilter === 'cancelled' && st !== 'cancelled') return false;
+    if (repReporter && (repDerive_(repGroupsOf_(r)).reporter !== repReporter)) return false;
+    return true;
+  });
+  var rows = filtered.map(function(r){
+    var dv = repDerive_(repGroupsOf_(r));
+    return '<div class="mod-row" style="cursor:pointer;" onclick="repDetailId=\'' + r.id + '\'; repCancelOpen=false; renderSupport_();"><div class="mod-r1"><b>' + dateLabel_(r.date) + '</b>' +
+      '<span style="margin-left:auto;"><span class="mpill ' + (r.cancelled ? 'ng' : 'ok') + '">' + esc(repStatusLabel_(r)) + '</span></span><span class="menu-chev">›</span></div>' +
+      '<div class="note">報告者: ' + esc(dv.reporter || r.reporter_name || '') + ' ｜ 総距離 ' + r.total_distance + 'km ｜ 費用合計 ' + repYen_(r.total_cost) + '円</div></div>';
+  }).join('');
+  var reporters = [];
+  reports.forEach(function(r){ var n = repDerive_(repGroupsOf_(r)).reporter || r.reporter_name; if (n && reporters.indexOf(n) < 0) reporters.push(n); });
+  var detail = repDetailId ? repDetailHtml_(repById_(repDetailId)) : '';
+  var impHtml = '';
+  if (hasRole_('会計') || hasRole_('admin')) {
+    var imps = repImports.slice().sort(function(a, b){ return a.date < b.date ? 1 : -1; });
+    impHtml = '<div class="card"><h3 style="margin-top:0;">取込一覧（会計用）</h3>' +
+      (imps.length ? imps.map(function(x){
+        return '<div class="mod-row"><div class="mod-r1"><b>' + dateLabel_(x.date) + '</b>' + (x.cancelled ? '<span style="margin-left:auto;"><span class="mpill ng">取消</span></span>' : '') + '</div>' +
+          '<div class="note">' + esc(x.place || '') + ' ｜ 報告者: ' + esc(x.reporter || '') + '<br>総距離 ' + x.total_distance + 'km ｜ 駐車場代 ' + repYen_(x.parking_total) + '円 ｜ 高速代 ' + repYen_(x.toll_total) + '円 ｜ 費用合計 ' + repYen_(x.fee_total) + '円' + (x.notes ? '<br>備考: ' + esc(x.notes) : '') + (x.cancelled && x.cancel_reason ? '<br>取消理由: ' + esc(x.cancel_reason) : '') + '</div></div>';
+      }).join('') : '<p class="note">取込はまだありません（会計チェックをした報告がここに入ります）</p>') + '</div>';
+  }
+  box.innerHTML = '<button class="sub" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
+    '<div class="card" style="margin-top:10px;"><p class="hint" style="margin-top:0;">報告の一覧です。新しく作るときは、予定を選ぶと配車などが入った状態で始められます。予定がない日は「白紙から作る」のままでどうぞ。</p>' +
+    '<label class="field"><span>予定から作る（日付で選ぶ）</span><select id="rp-newplan">' + planOpts + '</select></label>' +
+    '<button type="button" class="primary" onclick="repNew_()">新規報告を作成</button></div>' +
+    '<div class="card"><h3 style="margin-top:0;">報告一覧</h3>' +
+    '<div class="rp-tabs">' +
+    [['all','すべて'],['draft','下書き'],['submitted','提出済み'],['checked','確定'],['cancelled','取り消し済み']].map(function(t){
+      return '<button type="button" class="' + (repFilter===t[0]?'on':'') + '" onclick="repFilter=\'' + t[0] + '\'; renderSupport_();">' + t[1] + '（' + counts[t[0]] + '）</button>';
+    }).join('') + '</div>' +
+    '<label class="field"><span>報告者で絞り込む</span><select onchange="repReporter=this.value; renderSupport_();"><option value="">全員</option>' +
+    reporters.map(function(n){ return '<option' + (repReporter===n?' selected':'') + '>' + esc(n) + '</option>'; }).join('') + '</select></label>' +
+    (rows || '<p class="note">報告はまだありません</p>') + histBtn_('過去の報告も読み込む（2ヶ月より前）') + '</div>' + impHtml + detail;
 }
 function repNew_(){
   var ds = document.getElementById('rp-newplan').value;
@@ -2890,20 +3034,29 @@ function openReportForm(ds){
   repDate = ds || todayDs_();
   repEditId = '';
   repGroupIdx = 0;
+  repCalcMsg = '';
   var pl = null;
   plans.forEach(function(x){ if (x.date === repDate) pl = x; });
   repGroups = [blankRepGroup_()];
   if (pl) {
+    var vehAll = [];
+    (planCars[pl.id] || []).forEach(function(pc){
+      var c = null; cars.forEach(function(x){ if (x.id === pc.car_id) c = x; });
+      vehAll.push({ role: pc.role || '選手配車', name: pc.driver || (c ? c.label : ''), note: '変更なし', passengers: [] });
+    });
     repGroups = (groups[pl.id] || []).map(function(g){
       var bg = blankRepGroup_();
       bg.places = (g.places && g.places.length) ? g.places.slice() : [''];
-      var drivers = [];
-      (assigns[pl.id] || []).forEach(function(a){
-        if (!a.car_id) return;
-        var c = null; cars.forEach(function(x){ if (x.id === a.car_id) c = x; });
-        if (c && !c.is_team_car) { var f = famById_(c.family_id); var nm = f ? f.name : c.label; if (drivers.indexOf(nm) < 0) drivers.push(nm); }
-      });
-      if (drivers.length) bg.vehicles = drivers.map(function(nm){ return { driver: nm }; });
+      var gn = g.num || '';
+      bg.vehicles = vehAll.filter(function(v){ return true; }).map(function(v){ return { role: v.role, name: v.name, note: v.note, passengers: [] }; });
+      if (!vehAll.length) {
+        var seen = {};
+        (assigns[pl.id] || []).forEach(function(a){
+          if (!a.car_id || (gn && a.group_num && a.group_num !== gn)) return;
+          var c = null; cars.forEach(function(x){ if (x.id === a.car_id) c = x; });
+          if (c && !seen[c.id]) { seen[c.id] = 1; var f = c.family_id ? famById_(c.family_id) : null; bg.vehicles.push({ role: '選手配車', name: c.is_team_car ? c.label : (f ? f.name : c.label), note: '変更なし', passengers: [] }); }
+        });
+      }
       repRebuildLegs_(bg);
       return bg;
     });
@@ -2913,9 +3066,11 @@ function openReportForm(ds){
 }
 function repEdit_(id){
   var r = repById_(id); if (!r) return;
-  repDate = r.date; repEditId = id; repGroupIdx = 0;
-  var gs = (r.payload && r.payload.groups) || [];
-  repGroups = gs.length ? JSON.parse(JSON.stringify(gs)) : [blankRepGroup_()];
+  if (r.cancelled) { alert('取り消し済みの報告は編集できません。先に「取り消しを戻す」で戻してください。'); return; }
+  repDate = r.date; repEditId = id; repGroupIdx = 0; repCalcMsg = '';
+  var gs = repGroupsOf_(r);
+  repGroups = gs.length ? gs : [blankRepGroup_()];
+  repGroups.forEach(function(g){ if (!g.departure && !g.route.length) g.departure = '三角ベース駐車場'; repRebuildLegs_(g); });
   supView = 'repform'; renderSupport_(); window.scrollTo(0,0);
 }
 function repSync_(){
@@ -2923,24 +3078,44 @@ function repSync_(){
   var box = document.getElementById('supportBox'); if (!box) return;
   var q = function(sel){ return box.querySelector(sel); };
   var qa = function(sel){ return box.querySelectorAll(sel); };
-  if (q('.rp-place')) { g.places = []; qa('.rp-place').forEach(function(i){ g.places.push(i.value); }); if (!g.places.length) g.places = ['']; }
+  if (qa('.rp-place').length || q('.rp-place')) { g.places = []; qa('.rp-place').forEach(function(i){ g.places.push(i.value); }); if (!g.places.length) g.places = ['']; }
   var rep = q('#rp-reporter'); if (rep) g.reporter = rep.value;
   var repF = q('#rp-reporter-free'); if (repF) g.reporterFree = repF.value;
   var dep = q('#rp-departure'); if (dep) g.departure = dep.value;
   var depF = q('#rp-departure-free'); if (depF) g.departureFree = depF.value;
-  if (q('.rp-driver')) { g.vehicles = []; qa('.rp-driver').forEach(function(i){ g.vehicles.push({ driver: i.value }); }); if (!g.vehicles.length) g.vehicles = [{ driver: '' }]; }
-  if (q('.rp-via') || qa('.rp-via').length) { g.vias = []; qa('.rp-via').forEach(function(i){ if (i.value.trim()) g.vias.push(i.value); }); }
+  if (qa('.rp-veh').length || q('.rp-veh')) {
+    g.vehicles = [];
+    qa('.rp-veh').forEach(function(row){
+      var passEl = row.querySelector('.rp-v-pass');
+      var passText = passEl ? passEl.value : '';
+      g.vehicles.push({
+        role: row.querySelector('.rp-v-role').value,
+        name: row.querySelector('.rp-v-name').value.trim(),
+        note: row.querySelector('.rp-v-note').checked ? '変更あり' : '変更なし',
+        passengers: passText.split(/[、,，]/).map(function(s){ return s.trim(); }).filter(function(s){ return s !== ''; })
+      });
+    });
+  }
+  if (qa('.rp-via').length) { g.vias = []; qa('.rp-via').forEach(function(i){ if (i.value.trim()) g.vias.push(i.value); }); }
   if (qa('.rp-leg-km').length || g.legs.length) {
     var kms = qa('.rp-leg-km');
-    g.legs.forEach(function(l, i){ if (kms[i]) l.km = kms[i].value; });
+    g.legs.forEach(function(l, i){ if (kms[i]) l.distanceKm = kms[i].value; });
   }
-  if (q('.rp-park-place') || qa('.rp-park-place').length) {
-    var pp = qa('.rp-park-place'), pf = qa('.rp-park-fee');
-    g.parkings = []; pp.forEach(function(i, ix){ g.parkings.push({ place: i.value, fee: pf[ix] ? pf[ix].value : '' }); });
+  if (qa('.rp-park').length || q('.rp-park')) {
+    g.parking = [];
+    qa('.rp-park').forEach(function(row){
+      var carsOn = [];
+      row.querySelectorAll('.rp-park-car:checked').forEach(function(c){ carsOn.push(c.value); });
+      g.parking.push({ name: row.querySelector('.rp-p-name').value.trim(), unitPrice: row.querySelector('.rp-p-unit').value, count: row.querySelector('.rp-p-count').value, cars: carsOn });
+    });
   }
-  if (q('.rp-toll-name') || qa('.rp-toll-name').length) {
-    var tn = qa('.rp-toll-name'), tf = qa('.rp-toll-fee');
-    g.tolls = []; tn.forEach(function(i, ix){ g.tolls.push({ name: i.value, fee: tf[ix] ? tf[ix].value : '' }); });
+  if (qa('.rp-toll').length || q('.rp-toll')) {
+    g.tolls = [];
+    qa('.rp-toll').forEach(function(row){
+      var carsOn = [];
+      row.querySelectorAll('.rp-toll-car:checked').forEach(function(c){ carsOn.push(c.value); });
+      g.tolls.push({ direction: row.querySelector('.rp-t-dir').value, road: row.querySelector('.rp-t-road').value.trim(), fromIc: row.querySelector('.rp-t-from').value.trim(), toIc: row.querySelector('.rp-t-to').value.trim(), unitPrice: row.querySelector('.rp-t-unit').value, count: row.querySelector('.rp-t-count').value, cars: carsOn });
+    });
   }
   var nt = q('#rp-notes'); if (nt) g.notes = nt.value;
   repRebuildLegs_(g);
@@ -2948,6 +3123,19 @@ function repSync_(){
 function repSetGroup_(i){ repSync_(); repGroupIdx = i; renderSupport_(); }
 function repAddGroup_(){ repSync_(); repGroups.push(blankRepGroup_()); repGroupIdx = repGroups.length - 1; renderSupport_(); }
 function repDelGroup_(){ repSync_(); if (repGroups.length <= 1) return; repGroups.splice(repGroupIdx, 1); repGroupIdx = 0; renderSupport_(); }
+var REP_VEHICLE_ROLES_ = ['選手配車','サポート道具車','野球道具車','サポート配車','チーム道具車','本部当番車','本部スタッフ車','スタッフ車','監督車'];
+function repVehicleNames_(g){
+  var names = [];
+  (g.vehicles || []).forEach(function(v){ (v.name || '').split('、').forEach(function(part){ var n = part.trim(); if (n && names.indexOf(n) < 0) names.push(n); }); });
+  return names;
+}
+function repTargetCarsHtml_(g, selected, cls){
+  var names = repVehicleNames_(g);
+  if (!names.length) return '<span class="hint">（配車に車の名前を入れると、ここで選べます）</span>';
+  return names.map(function(n){
+    return '<label class="check" style="margin-right:10px;"><input type="checkbox" class="' + cls + '" value="' + esc(n) + '"' + (selected.indexOf(n) >= 0 ? ' checked' : '') + '> ' + esc(n) + '</label>';
+  }).join('');
+}
 function renderReportForm_(box){
   var g = repGroups[repGroupIdx] || blankRepGroup_();
   repRebuildLegs_(g);
@@ -2959,27 +3147,51 @@ function renderReportForm_(box){
   var cand = [];
   supAssign.forEach(function(a){ if (a.date === repDate) { var f = famById_(a.family_id); if (f && cand.indexOf(f.name) < 0) cand.push(f.name); } });
   if (!cand.length) families.forEach(function(f){ cand.push(f.name); });
+  var carCand = [];
+  var pl = null; plans.forEach(function(x){ if (x.date === repDate) pl = x; });
+  if (pl) {
+    (planCars[pl.id] || []).forEach(function(pc){ var nm = pc.driver || ''; if (nm && carCand.indexOf(nm) < 0) carCand.push(nm); });
+    cars.forEach(function(c){ if (c.label && carCand.indexOf(c.label) < 0) carCand.push(c.label); });
+  }
+  staffList.forEach(function(s){ if (carCand.indexOf(s.name) < 0) carCand.push(s.name); });
   var placeInputs = g.places.map(function(pv){
     return '<label class="field" style="margin-bottom:6px;"><input type="text" class="rp-place" list="placeList" value="' + esc(pv) + '"></label>';
   }).join('');
   var vehicles = g.vehicles.map(function(v, vi){
-    return '<div class="row2"><label class="field"><span>運転者</span><input type="text" class="rp-driver" value="' + esc(v.driver) + '"></label>' +
-      '<div class="field"><span>　</span><button type="button" class="sub danger" style="width:100%;" onclick="repDelVehicle_(' + vi + ')">この車を消す</button></div></div>';
+    var isHonbu = (v.role === '本部当番車' || v.role === '本部スタッフ車');
+    return '<div class="rp-veh" style="border:1px solid #e2e8f0;border-radius:8px;padding:10px;margin-bottom:10px;">' +
+      '<label class="field"><span>役割</span><select class="rp-v-role" onchange="repSync_(); renderSupport_();"><option value="">（選んでください）</option>' +
+      REP_VEHICLE_ROLES_.map(function(r){ return '<option' + (v.role===r?' selected':'') + '>' + r + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>車の名前</span><input type="text" class="rp-v-name" list="repCarList" value="' + esc(v.name || '') + '" onchange="repSync_(); renderSupport_();"></label>' +
+      '<label class="check"><input type="checkbox" class="rp-v-note"' + (v.note === '変更あり' ? ' checked' : '') + '> 変更あり（車の備考）</label>' +
+      (isHonbu ? '<label class="field" style="margin-top:8px;"><span>同乗者</span><input type="text" class="rp-v-pass" placeholder="例：成田、塚本、中野" value="' + esc((v.passengers || []).join('、')) + '"></label>' : '<input type="hidden" class="rp-v-pass" value="">') +
+      '<div class="btn-row"><button type="button" class="sub danger" onclick="repDelVehicle_(' + vi + ')">この車を削除</button></div></div>';
   }).join('');
   var legs = g.legs.map(function(l){
     return '<div class="row2"><div class="field"><span>区間</span><div style="padding:10px 0;">' + esc(l.from) + ' → ' + esc(l.to) + '</div></div>' +
-      '<label class="field"><span>距離（km）</span><input type="number" step="0.1" min="0" class="rp-leg-km" value="' + esc(l.km) + '" oninput="repSync_(); repRefreshTotals_();"></label></div>';
+      '<label class="field"><span>距離（km）</span><input type="number" step="0.1" min="0" class="rp-leg-km" value="' + esc(l.distanceKm) + '" oninput="repSync_(); repRefreshTotals_();"></label></div>';
   }).join('');
   var vias = (g.vias || []).map(function(v){
     return '<label class="field" style="margin-bottom:6px;"><span>経由地</span><input type="text" class="rp-via" value="' + esc(v) + '"></label>';
   }).join('');
-  var parkings = g.parkings.map(function(x, xi){
-    return '<div class="row2"><label class="field"><span>駐車場</span><input type="text" class="rp-park-place" value="' + esc(x.place) + '"></label>' +
-      '<label class="field"><span>料金（円）</span><input type="number" min="0" class="rp-park-fee" value="' + esc(x.fee) + '" oninput="repSync_(); repRefreshTotals_();"></label></div>';
+  var parkings = g.parking.map(function(x, xi){
+    return '<div class="rp-park" style="border:1px solid #e2e8f0;border-radius:8px;padding:10px;margin-bottom:10px;">' +
+      '<label class="field"><span>駐車場名</span><input type="text" class="rp-p-name" value="' + esc(x.name || '') + '" placeholder="駐車場名"></label>' +
+      '<div class="row2"><label class="field"><span>単価（円）</span><input type="number" min="0" class="rp-p-unit" value="' + esc(x.unitPrice) + '" oninput="repSync_(); repRefreshTotals_();"></label>' +
+      '<label class="field"><span>台数</span><input type="number" min="0" class="rp-p-count" value="' + esc(x.count) + '" oninput="repSync_(); repRefreshTotals_();"></label></div>' +
+      '<div><span class="hint">対象車</span><div>' + repTargetCarsHtml_(g, x.cars || [], 'rp-park-car') + '</div></div>' +
+      '<div class="btn-row"><button type="button" class="sub danger" onclick="repDelParking_(' + xi + ')">削除</button></div></div>';
   }).join('');
   var tolls = g.tolls.map(function(x, xi){
-    return '<div class="row2"><label class="field"><span>区間・インター名</span><input type="text" class="rp-toll-name" value="' + esc(x.name) + '"></label>' +
-      '<label class="field"><span>料金（円）</span><input type="number" min="0" class="rp-toll-fee" value="' + esc(x.fee) + '" oninput="repSync_(); repRefreshTotals_();"></label></div>';
+    return '<div class="rp-toll" style="border:1px solid #e2e8f0;border-radius:8px;padding:10px;margin-bottom:10px;">' +
+      '<div class="row2"><label class="field"><span>往路／復路</span><select class="rp-t-dir"><option' + (x.direction==='往路'?' selected':'') + '>往路</option><option' + (x.direction==='復路'?' selected':'') + '>復路</option></select></label>' +
+      '<label class="field"><span>道路名</span><input type="text" class="rp-t-road" value="' + esc(x.road || '') + '" placeholder="例：東名高速"></label></div>' +
+      '<div class="row2"><label class="field"><span>入るインター</span><input type="text" class="rp-t-from" value="' + esc(x.fromIc || '') + '" placeholder="例：横浜青葉IC"></label>' +
+      '<label class="field"><span>出るインター</span><input type="text" class="rp-t-to" value="' + esc(x.toIc || '') + '" placeholder="例：御殿場IC"></label></div>' +
+      '<div class="row2"><label class="field"><span>単価（円）</span><input type="number" min="0" class="rp-t-unit" value="' + esc(x.unitPrice) + '" oninput="repSync_(); repRefreshTotals_();"></label>' +
+      '<label class="field"><span>台数</span><input type="number" min="0" class="rp-t-count" value="' + esc(x.count) + '" oninput="repSync_(); repRefreshTotals_();"></label></div>' +
+      '<div><span class="hint">対象車</span><div>' + repTargetCarsHtml_(g, x.cars || [], 'rp-toll-car') + '</div></div>' +
+      '<div class="btn-row"><button type="button" class="sub danger" onclick="repDelToll_(' + xi + ')">削除</button></div></div>';
   }).join('');
   box.innerHTML = '<div class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
     '<h2 style="margin:0;">' + (repEditId ? '報告を編集' : '新規報告') + '</h2>' +
@@ -3014,53 +3226,65 @@ function renderReportForm_(box){
     '<div class="btn-row"><button type="button" class="sub" onclick="repAddVia_()">＋ 経由地を追加</button></div>' +
     '<p class="hint">経由地は、活動場所ではない場所に寄る場合だけ追加してください（最後の活動場所の後ろに付きます）。</p>' +
     legs +
-    '<p class="total">★総距離 <span id="rp-tot-km">' + t.km + '</span> km</p></div>' +
+    '<p class="total">★総距離 <span id="rp-tot-km">' + t.distance + '</span> km</p></div>' +
     '<div class="card"><h3 style="margin-top:0;">駐車場代</h3>' + parkings +
     '<div class="btn-row"><button type="button" class="sub" onclick="repAddParking_()">＋ 駐車場を追加</button></div>' +
-    '<p class="total">駐車場代 合計 <span id="rp-tot-park">' + t.parking + '</span> 円</p></div>' +
+    '<p class="total">駐車場代 合計 <span id="rp-tot-park">' + repYen_(t.parking) + '</span> 円</p></div>' +
     '<div class="card"><h3 style="margin-top:0;">高速代</h3>' + tolls +
     '<div class="btn-row"><button type="button" class="sub" onclick="repAddToll_()">＋ 高速代を追加</button></div>' +
     '<p class="hint">高速代がなければ、追加しないでください（合計0円＝「なし」になります）。</p>' +
-    '<p class="total">高速代 合計 <span id="rp-tot-toll">' + t.toll + '</span> 円</p></div>' +
+    '<p class="total">高速代 合計 <span id="rp-tot-toll">' + repYen_(t.toll) + '</span> 円</p></div>' +
     '<div class="card"><h3 style="margin-top:0;">備考</h3>' +
     '<label for="rp-notes">備考（直帰車のこと、領収書のことなど）</label>' +
     '<textarea id="rp-notes" placeholder="例：※領収書は報告者が回収し、会計に提出済みです。">' + esc(g.notes || '') + '</textarea>' +
-    '<p class="total">費用合計（駐車場代＋高速代） <span id="rp-tot-cost">' + t.cost + '</span> 円</p>' +
-    '<p class="total">★1日の合計　総距離 <span id="rp-day-km">' + day.km + '</span> km ／ 費用合計 <span id="rp-day-cost">' + day.cost + '</span> 円</p>' +
-    '<div class="att-savebar"><button type="button" class="primary" onclick="saveReport_(\'下書き\')">下書きとして保存</button>' +
+    '<p class="total">費用合計（駐車場代＋高速代） <span id="rp-tot-cost">' + repYen_(t.fee) + '</span> 円</p>' +
+    '<p class="total">★1日の合計　総距離 <span id="rp-day-km">' + day.distance + '</span> km ／ 費用合計 <span id="rp-day-cost">' + repYen_(day.fee) + '</span> 円</p>' +
+    '<div class="att-savebar"><button type="button" class="primary" onclick="saveReport_()">' + (repEditId ? '保存する' : '下書きとして保存') + '</button>' +
     '<p class="att-save-hint">提出は、保存後に開く詳細画面からできます</p></div>' +
     '<p class="note" id="repm" style="margin:6px 0 0;"></p></div>' +
-    '<datalist id="placeList">' + places.map(function(x){ return '<option value="' + esc(x.name) + '">'; }).join('') + '<option value="三角ベース駐車場"></datalist>';
+    '<datalist id="placeList">' + places.map(function(x){ return '<option value="' + esc(x.name) + '">'; }).join('') + '<option value="三角ベース駐車場"></datalist>' +
+    '<datalist id="repCarList">' + carCand.map(function(n){ return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>';
 }
 function repRefreshTotals_(){
-  var g = repGroups[repGroupIdx]; if (!g) return;
-  var t = repGroupTotals_(g), day = repTotals_();
+  var t = repGroupTotals_(repGroups[repGroupIdx] || blankRepGroup_()), day = repTotals_();
   var set = function(id, v){ var el = document.getElementById(id); if (el) el.textContent = v; };
-  set('rp-tot-km', t.km); set('rp-tot-park', t.parking); set('rp-tot-toll', t.toll); set('rp-tot-cost', t.cost);
-  set('rp-day-km', day.km); set('rp-day-cost', day.cost);
+  set('rp-tot-km', t.distance); set('rp-tot-park', repYen_(t.parking)); set('rp-tot-toll', repYen_(t.toll)); set('rp-tot-cost', repYen_(t.fee));
+  set('rp-day-km', day.distance); set('rp-day-cost', repYen_(day.fee));
 }
 function repAddPlace_(){ repSync_(); repGroups[repGroupIdx].places.push(''); renderSupport_(); }
-function repAddVehicle_(){ repSync_(); repGroups[repGroupIdx].vehicles.push({ driver: '' }); renderSupport_(); }
-function repDelVehicle_(vi){ repSync_(); repGroups[repGroupIdx].vehicles.splice(vi, 1); if (!repGroups[repGroupIdx].vehicles.length) repGroups[repGroupIdx].vehicles = [{ driver: '' }]; renderSupport_(); }
+function repAddVehicle_(){ repSync_(); repGroups[repGroupIdx].vehicles.push({ role: '', name: '', note: '変更なし', passengers: [] }); renderSupport_(); }
+function repDelVehicle_(vi){ repSync_(); repGroups[repGroupIdx].vehicles.splice(vi, 1); renderSupport_(); }
 function repAddVia_(){ repSync_(); repGroups[repGroupIdx].vias.push(''); renderSupport_(); }
-function repAddParking_(){ repSync_(); repGroups[repGroupIdx].parkings.push({ place: '', fee: '' }); renderSupport_(); }
-function repAddToll_(){ repSync_(); repGroups[repGroupIdx].tolls.push({ name: '', fee: '' }); renderSupport_(); }
+function repAddParking_(){ repSync_(); repGroups[repGroupIdx].parking.push({ name: '', unitPrice: '', count: '', cars: [] }); renderSupport_(); }
+function repDelParking_(xi){ repSync_(); repGroups[repGroupIdx].parking.splice(xi, 1); renderSupport_(); }
+function repAddToll_(){ repSync_(); repGroups[repGroupIdx].tolls.push({ direction: '往路', road: '', fromIc: '', toIc: '', unitPrice: '', count: '', cars: [] }); renderSupport_(); }
+function repDelToll_(xi){ repSync_(); repGroups[repGroupIdx].tolls.splice(xi, 1); renderSupport_(); }
 var repEditId = '';
-async function saveReport_(status){
+async function saveReport_(){
   repSync_();
-  var fid = myFamId_(); var fam = famById_(fid);
-  var t = repTotals_();
-  var g0 = repGroups[0] || {};
-  var reporterName = g0.reporter === '__other__' ? (g0.reporterFree || '') : (g0.reporter || (fam ? fam.name : ''));
-  var payload = { v: 2, groups: repGroups };
-  var obj = { date: repDate, reporter_family_id: fid || null, reporter_name: reporterName, status: status, payload: payload, total_distance: t.km, total_parking: t.parking, total_toll: t.toll, total_cost: t.cost, updated_at: new Date().toISOString() };
   var existing = repEditId ? repById_(repEditId) : reportForDate_(repDate);
-  var res = existing ? await sb.from('reports').update(obj).eq('id', existing.id) : await sb.from('reports').insert(obj).select().single();
+  if (existing && !repEditId) { alert('その日の報告は既にあります。一覧から開いて、続きを編集してください。'); repEdit_(existing.id); return; }
+  if (existing && existing.cancelled) { alert('取り消し済みの報告は編集できません。'); return; }
+  if (existing && existing.status === '確定') { if (!await requireRoleP_('会計')) return; }
+  var hasPlace = repGroups.some(function(g){ return (g.places || []).some(function(p){ return String(p || '').trim() !== ''; }); });
   var msg = document.getElementById('repm');
+  if (!hasPlace) { if (msg) msg.textContent = '活動場所が入っていません。'; return; }
+  repGroups.forEach(function(g){ repRebuildLegs_(g); });
+  var fid = myFamId_();
+  var t = repTotals_();
+  var dv = repDerive_(repGroups);
+  var status = existing ? existing.status : '下書き';
+  var payload = { v: 3, groups: repGroups };
+  var obj = { date: repDate, reporter_family_id: fid || null, reporter_name: dv.reporter, status: status, payload: payload, total_distance: t.distance, total_parking: t.parking, total_toll: t.toll, total_cost: t.fee, updated_at: new Date().toISOString() };
+  var res = existing ? await sb.from('reports').update(obj).eq('id', existing.id) : await sb.from('reports').insert(obj).select().single();
   if (res.error) { if (msg) msg.textContent = '保存できませんでした: ' + res.error.message; return; }
-  repDetailId = existing ? existing.id : (res.data && res.data.id) || '';
+  var savedId = existing ? existing.id : (res.data && res.data.id) || '';
+  if (existing) { repPatchLocal_(existing.id, obj); }
+  else if (res.data) { reports.push(res.data); }
+  if (existing && existing.status === '確定') { var rr = repById_(existing.id); if (rr) await repUpsertImport_(rr); }
+  repDetailId = savedId;
   repEditId = '';
-  await load(); supView = 'report'; renderSupport_();
+  supView = 'report'; renderSupport_();
 }
 function allPlayers_(){
   var out = [];
@@ -5201,6 +5425,8 @@ async function load(){
   ridersM = rs[15].data || [];
   profiles = {}; (rs[17].data || []).forEach(function(p){ profiles[p.user_id] = p.display_name; });
   applyData_({ grounds: rs[5].data || [], reports: rs[8].data || [], staffAvail: rs[10].data || [], supAssign: rs[16].data || [] });
+  var riRes = await sb.from('report_imports').select('*');
+  repImports = riRes.data || [];
   var recentPeriodIds = supPeriods.filter(function(p){ return p.end_date >= loadFloor; }).map(function(p){ return p.id; });
   if (recentPeriodIds.length) {
     var rsS = unwrap_(await Promise.allSettled([
