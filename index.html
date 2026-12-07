@@ -879,7 +879,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 <script>
 var sb = supabase.createClient('https://nyyzvuazgngtgwafsurf.supabase.co', 'sb_publishable_U2-U4JZS_GdWqieDjgC72g_QKKMiNiI');
 var WEEKDAYS = ['日','月','火','水','木','金','土'];
-var STS = ['参加','欠席','遅刻','早退'];
+var STS = ['参加','遅刻','早退','不参加'];
 var PSTS = ['参加','不参加','未定'];
 var plans = [], groups = {}, families = [], players = {}, att = {}, resp = {}, cars = [], confs = {}, assigns = {};
 var selFam = {};   // planId -> familyId
@@ -956,7 +956,7 @@ function chips_(pid, key, values, cur, dis){
 function respOf_(pid, fid){
   if (selResp[pid]) return selResp[pid];
   var r = (resp[pid] && resp[pid][fid]) || {};
-  return { father: r.father_status || '', mother: r.mother_status || '', car: (r.car_ok === true ? '可' : r.car_ok === false ? '不可' : ''), driver: r.driver || '' };
+  return { father: r.father_status || '', mother: r.mother_status || '', car: (r.car_ok === true ? '可' : r.car_ok === false ? '不可' : ''), driver: r.driver || '', equip: r.equip_ok === true };
 }
 function render(){
   renderProfile_();
@@ -1051,39 +1051,89 @@ function renderPubContacts_(){
   }).join('');
 }
 function isPast_(pl){ var t = new Date(); t.setHours(0,0,0,0); return new Date(pl.date + 'T00:00:00') < t; }
+var holidays_ = {};
+function isNightPlan_(pl){
+  if (!pl) return false;
+  if (String(pl.title || '').indexOf('ナイター') < 0) return false;
+  var d = new Date(pl.date + 'T00:00:00');
+  var dow = d.getDay();
+  if (dow === 0 || dow === 6) return false;
+  if (holidays_[pl.date]) return false;
+  return true;
+}
+function famLabel_(f){
+  var dup = families.filter(function(x){ return x.name === f.name; }).length > 1;
+  if (!dup) return f.name;
+  var given = (players[f.id] || []).map(function(p){ return p.name.indexOf(f.name) === 0 ? p.name.slice(f.name.length) : p.name; }).filter(Boolean);
+  return given.length ? f.name + '（' + given.join('・') + '）' : f.name;
+}
+function attDeadlineLabel_(pl){
+  var dl = String(pl.car_deadline || '').trim();
+  if (!dl) return '';
+  var m = dl.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) { var d = new Date(dl.slice(0, 10) + 'T00:00:00'); return Number(m[2]) + '月' + Number(m[3]) + '日(' + WEEKDAYS[d.getDay()] + ')'; }
+  return dl;
+}
+function attPlanCardHtml_(pl){
+  var dl = attDeadlineLabel_(pl);
+  var gl = (groups[pl.id] || []).map(function(g){
+    return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
+      '<div class="att-pcard-s">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') + (g.meet_place ? ' ｜ 集合: ' + esc(g.meet_place) : '') + '</div>';
+  }).join('');
+  return '<div class="att-pcard">' + dateBlock_(pl.date) +
+    '<div class="att-pcard-main"><div style="margin-bottom:2px;">' + statusBadge_(pl.status) + '</div>' + gl +
+    (dl ? '<div class="att-pcard-s">締切 ' + esc(dl) + '</div>' : '') + '</div>' +
+    '<button type="button" class="att-pcard-chg">変更</button></div>';
+}
+function pickNightCar_(pid, checked){
+  if (!selResp[pid]) selResp[pid] = respOf_(pid, selFam[pid]);
+  selResp[pid].equip = checked;
+}
 function renderAtt_(){
   var box = document.getElementById('attBox'); if (!box) return;
-  var pl = planById_(curAtt) || plans[0];
+  var pl = planById_(curAtt);
+  if (!pl) { pl = plans.filter(function(p){ return !isPast_(p); })[0] || plans[plans.length - 1]; }
   if (!pl) { box.innerHTML = '<p class="note">予定がありません</p>'; document.getElementById('attTable').innerHTML = ''; return; }
   curAtt = pl.id;
+  var past = isPast_(pl);
+  var night = isNightPlan_(pl);
   var fid = selFam[pl.id] || '';
-  var opts = families.map(function(f){ return '<option value="' + f.id + '"' + (fid===f.id?' selected':'') + '>' + esc(f.name) + '</option>'; }).join('');
-  var inner = '<div onclick="pickerOpen_()">' + planCard_(pl, false) + '</div>' +
+  var fam = families.filter(function(x){ return x.id === fid; })[0];
+  var opts = families.map(function(f){ return '<option value="' + f.id + '"' + (fid===f.id?' selected':'') + '>' + esc(famLabel_(f)) + '</option>'; }).join('');
+  var inner = '<div onclick="pickerOpen_()">' + attPlanCardHtml_(pl) + '</div>' +
     '<div class="card"><label class="field"><span>名前</span><select onchange="pickFam(\'' + pl.id + '\', this.value)"><option value="">（名前を選択）</option>' + opts + '</select></label>';
   if (!fid) {
     inner += '<span class="note">選手</span><p class="note">まず名前を選んでください。選ぶと、その家の選手の出欠が出ます。</p>';
   } else {
     var saved = (resp[pl.id] && resp[pl.id][fid]) || {};
     var rp = respOf_(pl.id, fid);
+    var banner = '<div class="edit-banner">' + esc(famLabel_(fam || { name: '', id: fid })) + 'さんの出欠を編集中です</div>';
     var rows = (players[fid] || []).map(function(p){
-      var cur = (selSt[pl.id] && selSt[pl.id][p.id]) || (att[pl.id] && att[pl.id][p.id]) || '';
+      var cur = (selSt[pl.id] && selSt[pl.id][p.id]) || (att[pl.id] && att[pl.id][p.id]) || (night ? '参加' : '');
       var ch = STS.map(function(v){
-        return '<label><input type="radio" name="st-' + pl.id + '-' + p.id + '" value="' + v + '"' + (cur===v?' checked':'') + ' onchange="pickSt(\'' + pl.id + '\',\'' + p.id + '\',\'' + v + '\')"><span class="chip">' + v + '</span></label>';
+        return '<label><input type="radio" name="st-' + pl.id + '-' + p.id + '" value="' + v + '"' + (cur===v?' checked':'') + (past?' disabled':'') + ' onchange="pickSt(\'' + pl.id + '\',\'' + p.id + '\',\'' + v + '\')"><span class="chip">' + v + '</span></label>';
       }).join('');
       return '<div class="pl-row"><div class="pl-name">' + esc(p.name) + '<span class="gr">' + (p.grade ? p.grade + '年' : '') + '</span></div><div class="chips pl-chips">' + ch + '</div></div>';
     }).join('');
-    var bothOut = (rp.father === '不参加' && rp.mother === '不参加');
-    inner += '<span class="note">選手</span>' + rows +
-      '<span class="fld-label">父</span>' + chips_(pl.id, 'father', PSTS, rp.father) +
-      '<span class="fld-label">母</span>' + chips_(pl.id, 'mother', PSTS, rp.mother) +
-      '<span class="fld-label">配車の可否（車を出せるか）</span>' + chips_(pl.id, 'car', ['可','不可'], rp.car, bothOut ? ['可'] : null) +
-      (rp.car === '可' ? '<span class="fld-label">運転する人</span>' + chips_(pl.id, 'driver', ['父','母'], rp.driver) : '') +
-      '<label class="field"><span>同乗者メモ（母や兄弟姉妹が乗る場合など）</span><input type="text" id="r-' + pl.id + '" placeholder="例：母･妹同乗" value="' + esc(saved.rider_memo || '') + '"></label>' +
-      (function(){ var rh = ridersM.filter(function(r){ return r.family_id === fid; }); return rh.length ? '<p class="note" style="margin:2px 0 6px;">この家で普段同乗する人：' + rh.map(function(r){ return esc(r.relation); }).join('･') + '（今回も乗る場合は同乗者メモに書いてください）</p>' : ''; })() +
-      '<label class="field"><span>コメント（任意）</span><input type="text" id="c-' + pl.id + '" placeholder="例：帰りだけ参加します" value="' + esc(saved.comment || '') + '"></label>' +
+    inner += banner + '<span class="note">選手</span>' + rows;
+    if (night) {
+      inner += '<p class="note">平日ナイターは全員参加が基本です。遅刻・欠席・早退の選手だけ変更して保存してください。</p>' +
+        '<div style="margin:8px 0;"><label style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:bold;background:#eef7f1;border:1px solid #b5dfc6;border-radius:12px;padding:10px 12px;"><input type="checkbox" id="nc-' + pl.id + '" style="width:22px;height:22px;"' + (rp.equip ? ' checked' : '') + (past ? ' disabled' : '') + ' onchange="pickNightCar_(\'' + pl.id + '\', this.checked)">🚗 道具車できます</label>' +
+        '<p class="note">平日ナイターの日は道具車が必要です。出せる家はチェックしてください。</p></div>';
+    } else {
+      var bothOut = (rp.father === '不参加' && rp.mother === '不参加');
+      inner += '<span class="fld-label">父</span>' + chips_(pl.id, 'father', PSTS, rp.father, past ? PSTS : (bothOut ? ['可'] : null)) +
+        '<span class="fld-label">母</span>' + chips_(pl.id, 'mother', PSTS, rp.mother, past ? PSTS : null) +
+        '<span class="fld-label">配車の可否（車を出せるか）</span>' + chips_(pl.id, 'car', ['可','不可'], rp.car, past ? ['可','不可'] : (bothOut ? ['可'] : null)) +
+        (rp.car === '可' ? '<span class="fld-label">運転する人</span>' + chips_(pl.id, 'driver', ['父','母'], rp.driver, past ? ['父','母'] : null) : '') +
+        '<label class="field"><span>同乗者メモ（母や兄弟姉妹が乗る場合など）</span><input type="text" id="r-' + pl.id + '" placeholder="例：母･妹同乗" value="' + esc(saved.rider_memo || '') + '"' + (past ? ' disabled' : '') + '></label>' +
+        (function(){ var rh = ridersM.filter(function(r){ return r.family_id === fid; }); return rh.length ? '<p class="note" style="margin:2px 0 6px;">この家で普段同乗する人：' + rh.map(function(r){ return esc(r.relation); }).join('･') + '（今回も乗る場合は同乗者メモに書いてください）</p>' : ''; })();
+    }
+    inner += '<label class="field"><span>コメント（任意）</span><input type="text" id="c-' + pl.id + '" placeholder="例：帰りだけ参加します" value="' + esc(saved.comment || '') + '"' + (past ? ' disabled' : '') + '></label>' +
+      banner +
       '<div class="att-savebar">' +
-      (isPast_(pl) ? '<p class="note" style="color:#b03a3a;font-weight:bold;margin:0 0 8px;">過去の予定のため、出欠は変更できません。</p>' : '') +
-      '<button class="primary" type="button"' + (isPast_(pl) ? ' disabled' : '') + ' onclick="saveAtt(\'' + pl.id + '\')">出欠を保存する</button>' +
+      (past ? '<p class="note" style="color:#b03a3a;font-weight:bold;margin:0 0 8px;">過去の予定のため、出欠は変更できません。</p>' : '') +
+      '<button class="primary" type="button"' + (past ? ' disabled' : '') + ' onclick="saveAtt(\'' + pl.id + '\')">出欠を保存する</button>' +
       '<p class="att-save-hint">保存すると「みんなの回答」に反映されます</p></div>';
   }
   inner += '<p class="note" id="m-' + pl.id + '" style="margin:8px 0 0;"></p></div>';
@@ -1092,56 +1142,97 @@ function renderAtt_(){
 }
 function renderAttTable_(pl){
   var t = document.getElementById('attTable'); if (!t) return;
+  var night = isNightPlan_(pl);
+  var flt = attFilter;
+  if (night && flt !== 'exc') flt = 'all';
+  if (!night && flt === 'exc') flt = 'all';
   var entries = families.map(function(f){
     var r = (resp[pl.id] || {})[f.id];
     var ps = players[f.id] || [];
     var sts = ps.map(function(p){ return (att[pl.id] || {})[p.id] || ''; });
     var answered = !!r || sts.some(function(s){ return !!s; });
-    return { f: f, r: r, ps: ps, sts: sts, answered: answered, hasAbsent: sts.indexOf('欠席') >= 0 };
+    var defaulted = night && !answered;
+    if (defaulted) sts = ps.map(function(){ return '参加'; });
+    return { f: f, r: r, ps: ps, sts: sts, answered: answered, defaulted: defaulted,
+      hasExc: sts.some(function(s){ return s === '遅刻' || s === '不参加' || s === '早退'; }),
+      hasAbsent: sts.indexOf('不参加') >= 0 };
   });
+  entries.sort(function(a, b){ return (String(a.f.kiki || '') < String(b.f.kiki || '') ? -1 : String(a.f.kiki || '') > String(b.f.kiki || '') ? 1 : 0) || (a.f.name < b.f.name ? -1 : 1); });
   var total = entries.length;
   var ans = entries.filter(function(e){ return e.answered; }).length;
-  var pct = total ? Math.round(ans * 100 / total) : 0;
-  var html = '<div class="mod-prog"><div style="width:' + pct + '%"></div></div>' +
-    '<p class="note" style="margin:2px 0 0;">回答 ' + ans + ' / ' + total + '家族' + (ans < total ? '（あと' + (total - ans) + '家族）' : '（全家入力済み）') + '</p>' +
-    '<div class="mod-chips">' +
-    '<span class="mod-fchip' + (attFilter==='all'?' on':'') + '" onclick="setFilter_(\'all\')">全員</span>' +
-    '<span class="mod-fchip' + (attFilter==='unans'?' on':'') + '" onclick="setFilter_(\'unans\')">未回答のみ</span>' +
-    '<span class="mod-fchip' + (attFilter==='absent'?' on':'') + '" onclick="setFilter_(\'absent\')">欠席のみ</span></div>' +
+  var html = '';
+  if (night) {
+    var excFams = entries.filter(function(e){ return e.hasExc; }).length;
+    var nLate = 0, nAbs = 0, nEarly = 0;
+    entries.forEach(function(e){ e.sts.forEach(function(s){ if (s === '遅刻') nLate++; else if (s === '不参加') nAbs++; else if (s === '早退') nEarly++; }); });
+    html += '<p class="note" style="margin:2px 0 0;">ナイターは連絡がない人は参加です。例外の連絡：' + excFams + '家族（遅刻' + nLate + '・欠席' + nAbs + '・早退' + nEarly + '）</p>';
+  } else {
+    var pct = total ? Math.round(ans * 100 / total) : 0;
+    html += '<div class="mod-prog"><div style="width:' + pct + '%"></div></div>' +
+      '<p class="note" style="margin:2px 0 0;">回答 ' + ans + ' / ' + total + '家族' + (ans < total ? '（あと' + (total - ans) + '家族）' : '（全家入力済み）') + '</p>';
+  }
+  html += '<div class="mod-chips">' +
+    '<span class="mod-fchip' + (flt==='all'?' on':'') + '" onclick="setFilter_(\'all\')">全員</span>' +
+    (night
+      ? '<span class="mod-fchip' + (flt==='exc'?' on':'') + '" onclick="setFilter_(\'exc\')">例外のみ</span></div>'
+      : '<span class="mod-fchip' + (flt==='unans'?' on':'') + '" onclick="setFilter_(\'unans\')">未回答のみ</span>' +
+        '<span class="mod-fchip' + (flt==='absent'?' on':'') + '" onclick="setFilter_(\'absent\')">欠席のみ</span></div>') +
     '<p class="note" style="margin:4px 0 0;">名前を押すと、その人の回答を表示して直せます。</p>';
+  var lastKiki = null, shown = 0;
   entries.forEach(function(e){
-    if (attFilter === 'unans' && e.answered) return;
-    if (attFilter === 'absent' && !e.hasAbsent) return;
-    if (!e.answered) {
-      html += '<div class="mod-row" style="cursor:pointer;" onclick="editFam_(\'' + pl.id + '\',\'' + e.f.id + '\')"><div class="mod-r1"><b>' + esc(e.f.name) + '</b><span class="mpill wait" style="margin-left:auto;">未回答</span><span class="menu-chev">›</span></div></div>';
+    if (flt === 'unans' && e.answered) return;
+    if (flt === 'exc' && !e.hasExc) return;
+    if (flt === 'absent' && !e.hasAbsent) return;
+    shown++;
+    var kiki = String(e.f.kiki || '');
+    if (kiki !== lastKiki) { html += '<div class="kiki-hd-div">' + esc(kiki) + '</div>'; lastKiki = kiki; }
+    if (!e.answered && !e.defaulted) {
+      html += '<div class="mod-row" style="cursor:pointer;" onclick="editFam_(\'' + pl.id + '\',\'' + e.f.id + '\')"><div class="mod-r1"><b>' + esc(famLabel_(e.f)) + '</b><span class="mpill wait" style="margin-left:auto;">未回答</span><span class="menu-chev">›</span></div></div>';
       return;
     }
     var pills = e.ps.map(function(p, i){
       var st = e.sts[i];
-      var cls = st === '欠席' ? 'ng' : (st ? 'ok' : 'wait');
+      var cls = st === '不参加' ? 'ng' : (st ? 'ok' : 'wait');
       var label = st || '未回答';
       if (e.ps.length === 1) return '<span class="mpill ' + cls + '">選手 ' + esc(label) + '</span>';
       var nm = p.name.indexOf(e.f.name) === 0 ? p.name.slice(e.f.name.length) : p.name;
       return '<span class="mpill ' + cls + '">' + esc(nm) + ' ' + esc(label) + '</span>';
     }).join(' ');
-    html += '<div class="mod-row" style="cursor:pointer;" onclick="editFam_(\'' + pl.id + '\',\'' + e.f.id + '\')"><div class="mod-r1"><b>' + esc(e.f.name) + '</b><span style="margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">' + pills + '</span><span class="menu-chev">›</span></div>';
+    html += '<div class="mod-row" style="cursor:pointer;" onclick="editFam_(\'' + pl.id + '\',\'' + e.f.id + '\')"><div class="mod-r1"><b>' + esc(famLabel_(e.f)) + '</b><span style="margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">' + pills + '</span><span class="menu-chev">›</span></div>';
     var r2 = '';
-    if (e.r) {
+    if (night) {
+      if (e.r && e.r.equip_ok) r2 += '<span class="mpill done">道具車できます</span>';
+    } else if (e.r) {
       if (e.r.father_status) r2 += '<span class="mpill ' + (e.r.father_status === '参加' ? 'pm' : 'pmoff') + '">父 ' + esc(e.r.father_status) + '</span> ';
       if (e.r.mother_status) r2 += '<span class="mpill ' + (e.r.mother_status === '参加' ? 'pm' : 'pmoff') + '">母 ' + esc(e.r.mother_status) + '</span> ';
       if (e.r.car_ok) r2 += '<span class="mcar">車OK' + (e.r.driver ? '・運転は' + esc(e.r.driver) : '') + '</span> ';
-      if (e.r.rider_memo) r2 += '<span class="note">同乗: ' + esc(e.r.rider_memo) + '</span> ';
-      if (e.r.comment) r2 += '<span class="note">' + esc(e.r.comment) + '</span>';
+      else if (e.r.car_ok === false) r2 += '<span class="mpill pmoff">車 不可</span> ';
+      if (e.r.rider_memo) r2 += '<span class="note">同乗：' + esc(e.r.rider_memo) + '</span> ';
     }
     if (r2) html += '<div class="mod-r2">' + r2 + '</div>';
+    if (e.r && e.r.comment) html += '<div class="note" style="margin-top:3px;">' + esc(e.r.comment) + '</div>';
     html += '</div>';
   });
+  if (!shown) html += '<p class="note">この絞り込みでは表示する家族がありません。</p>';
   t.innerHTML = html;
 }
 function setFilter_(f){ attFilter = f; renderAtt_(); }
 function editFam_(pid, fid){ selFam[pid] = fid; delete selResp[pid]; delete selSt[pid]; renderAtt_(); window.scrollTo(0, 0); }
 function pickerOpen_(){
-  document.getElementById('a-picker-list').innerHTML = plans.map(function(pl){ return '<div onclick="pickPlan_(\'' + pl.id + '\')">' + planCard_(pl, false) + '</div>'; }).join('');
+  var fid = selFam[curAtt] || profile.familyId || '';
+  document.getElementById('a-picker-list').innerHTML = plans.map(function(pl){
+    var past = isPast_(pl);
+    var sel = pl.id === curAtt;
+    var answered = false;
+    if (fid) answered = !!((resp[pl.id] && resp[pl.id][fid]) || (players[fid] || []).some(function(p){ return (att[pl.id] || {})[p.id]; }));
+    var mark = sel ? '<span class="att-pick-check">✓</span>' : (past ? '<span class="att-pick-lock">閲覧のみ</span>' : (answered ? '<span class="att-pick-done">回答済み</span>' : ''));
+    var gl = (groups[pl.id] || []).map(function(g){
+      return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
+        '<div class="att-pcard-s">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') + (g.meet_place ? ' ｜ 集合: ' + esc(g.meet_place) : '') + '</div>';
+    }).join('');
+    return '<div class="att-pick-row' + (sel ? ' sel' : '') + (past ? ' past' : '') + '" onclick="pickPlan_(\'' + pl.id + '\')">' + dateBlock_(pl.date) +
+      '<div class="att-pick-main"><div style="margin-bottom:2px;">' + statusBadge_(pl.status) + '</div>' + gl + '</div>' + mark + '</div>';
+  }).join('') || '<p class="note">予定がありません。</p>';
   document.getElementById('a-picker').classList.add('open');
 }
 function pickerClose_(){ document.getElementById('a-picker').classList.remove('open'); }
@@ -3661,7 +3752,7 @@ function dashCard_(pl){
   var tiles = '';
   tiles += dashTile_(pl.status || '―', pl.status === '確定' ? 'done' : 'mid', '予定', "openPlanEdit('" + pl.id + "')");
   var exc = 0;
-  Object.keys(att[pl.id] || {}).forEach(function(pid){ var st = att[pl.id][pid]; if (st === '遅刻' || st === '欠席' || st === '早退') exc++; });
+  Object.keys(att[pl.id] || {}).forEach(function(pid){ var st = att[pl.id][pid]; if (st === '遅刻' || st === '不参加' || st === '早退') exc++; });
   tiles += dashTile_(exc + '件', exc > 0 ? 'mid' : 'done', '遅刻・欠席', "openAttFor_('" + pl.id + "')");
   var ans = answeredCount_(pl), tot = families.length;
   tiles += dashTile_(ans >= tot ? '全家庭済' : ans + '/' + tot, ans >= tot ? 'done' : 'mid', '父母出欠', "openAttFor_('" + pl.id + "')");
@@ -4206,24 +4297,33 @@ async function saveAtt(pid){
   var fid = selFam[pid];
   var msg = document.getElementById('m-' + pid);
   if (!fid) { msg.textContent = '名前を選んでください'; return; }
+  var plObj = planById_(pid);
+  var night = isNightPlan_(plObj);
   var mine = players[fid] || [];
   var rows = [];
   for (var i=0;i<mine.length;i++) {
-    var st = (selSt[pid] && selSt[pid][mine[i].id]) || (att[pid] && att[pid][mine[i].id]) || '';
+    var st = (selSt[pid] && selSt[pid][mine[i].id]) || (att[pid] && att[pid][mine[i].id]) || (night ? '参加' : '');
     if (!st) { msg.textContent = '選手の出欠を全部選んでください'; return; }
     rows.push({ plan_id: pid, player_id: mine[i].id, status: st, updated_at: new Date().toISOString() });
   }
   var rp = respOf_(pid, fid);
-  if (!rp.father || !rp.mother) { msg.textContent = '父・母の参加を選んでください'; return; }
-  if (!rp.car) { msg.textContent = '配車の可否を選んでください'; return; }
-  if (rp.car === '可' && !rp.driver) { msg.textContent = '運転する人を選んでください'; return; }
+  if (!night) {
+    if (!rp.father || !rp.mother) { msg.textContent = '父・母の参加を選んでください'; return; }
+    if (!rp.car) { msg.textContent = '配車の可否を選んでください'; return; }
+    if (rp.car === '可' && !rp.driver) { msg.textContent = '運転する人を選んでください'; return; }
+  }
   var r1 = await sb.from('attendance').upsert(rows, { onConflict: 'plan_id,player_id' });
   if (r1.error) { msg.textContent = '保存できませんでした: ' + r1.error.message; return; }
+  var savedR = (resp[pid] && resp[pid][fid]) || {};
+  var riderEl = document.getElementById('r-' + pid);
   var r2 = await sb.from('family_responses').upsert({
     plan_id: pid, family_id: fid,
-    father_status: rp.father, mother_status: rp.mother,
-    car_ok: rp.car === '可', driver: rp.car === '可' ? rp.driver : null,
-    rider_memo: document.getElementById('r-' + pid).value,
+    father_status: night ? (savedR.father_status || null) : rp.father,
+    mother_status: night ? (savedR.mother_status || null) : rp.mother,
+    car_ok: night ? (savedR.car_ok || false) : (rp.car === '可'),
+    driver: night ? (savedR.driver || null) : (rp.car === '可' ? rp.driver : null),
+    equip_ok: night ? !!rp.equip : (savedR.equip_ok || false),
+    rider_memo: night ? (savedR.rider_memo || '') : (riderEl ? riderEl.value : ''),
     comment: document.getElementById('c-' + pid).value,
     updated_at: new Date().toISOString()
   }, { onConflict: 'plan_id,family_id' });
