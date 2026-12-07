@@ -721,6 +721,15 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .msg { display: block; background: none; padding: 0; margin: 8px 0 0; }
   .msg:empty { display: none; }
   .trial-note { background:#fff7e8; border:1px solid #f0d9a8; color:#7a5a12; border-radius:10px; padding:8px 12px; font-size:12.5px; margin-bottom:12px; }
+  .rp-scope label:not(.field):not(.check) { display:block; font-size:13px; color:#555; margin:10px 0 4px; }
+  .rp-scope .rp-datenum { display:flex; gap:10px; }
+  .rp-scope .rp-datenum .date-box { flex:none; width:calc(50% - 3px); min-width:0; }
+  .rp-scope .rp-tabs { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:0; margin:10px 0; background:#eef1f5; border-radius:999px; padding:3px; }
+  .rp-scope .rp-tabs button { height:48px; min-width:0; border:none; background:transparent; border-radius:999px; color:#7a8494; font-weight:700; font-size:14px; }
+  .rp-scope .rp-tabs button.on { background:#177245; color:#fff; box-shadow:0 2px 6px rgba(23,114,69,.3); }
+  .rp-scope .btn-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .rp-scope .btn-row button { flex:1; }
+  .rp-scope .hint { display:block; margin-top:8px; }
   .pl-row { display:flex; align-items:center; gap:8px; padding:9px 0; border-bottom:1px solid #e3ebf3; }
   .pl-name { flex:1; font-weight:700; font-size:14.5px; }
   .pl-name .gr { font-size:11.5px; color:#5a6e82; font-weight:600; margin-left:4px; }
@@ -856,11 +865,11 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   <div class="card" style="max-width:420px;width:100%;margin:0;">
     <h3 style="margin-top:0;" id="pgTitle">パスワード</h3>
     <p class="note" id="pgNote"></p>
-    <label class="field"><span>パスワード</span><input type="password" id="pgInput" autocomplete="off"></label>
+    <label class="field"><span>パスワード</span><input type="password" id="pgInput" autocomplete="off" style="font-size:16px;width:100%;box-sizing:border-box;"></label>
     <p class="msg" id="pgMsg" style="color:#b03a3a;"></p>
-    <div class="btn-row">
-      <button type="button" class="primary" id="pgOk">開く</button>
-      <button type="button" class="sub" id="pgCancel">キャンセル</button>
+    <div class="btn-row" style="display:flex;gap:8px;">
+      <button type="button" class="primary" id="pgOk" style="flex:1;width:auto;">開く</button>
+      <button type="button" class="sub" id="pgCancel" style="flex:1;width:auto;">キャンセル</button>
     </div>
   </div>
 </div>
@@ -1122,7 +1131,7 @@ var numHtml = g.num? '<span class="pub-gnum">' + ('①②③④⑤'.indexOf(g.nu
 var places = g.places || [];
 var placeLinks = places.map(function(nm){ return '<a href="javascript:void(0)" class="pub-plink" onclick="openPlaceInfo_(\'' + esc(nm) + '\')">' + esc(nm) + '</a>';}).join(' → ');
 var mems = String(g.members_note || '').split('\n').filter(function(x){ return x.trim()!== '';});
-var pills = mems.map(function(ln){ return '<span class="pub-mem-pill">' + esc(ln.replace(/^(\d年生)(?!　)/, '$1　')) + '</span>';}).join('');
+var pills = mems.map(function(ln){ return '<span class="pub-mem-pill">' + esc(ln) + '</span>';}).join('');
 var catTags = catTagHtml_(g.cats);
 var band, placeHtml = '';
 if (mems.length) {
@@ -1152,7 +1161,9 @@ leftCell = '<div class="pub-act-l"><button class="primary" type="button" style="
 leftCell = '<div class="pub-act-l"><button class="primary" type="button" disabled style="width:100%;opacity:.55;">配車は未確定です</button></div>';
 }
 var eqL = eqListFor_(pl.id, g.num);
-var rightCell = '<div class="pub-act-r"><button class="primary" type="button" style="width:100%;" onclick="openEquipFor_(\'' + pl.id + '\')">道具リスト' + (eqL? '（' + esc(eqL.state) + '）': '') + ' ›</button></div>';
+var rightCell = eqL
+? '<div class="pub-act-r"><button class="primary" type="button" style="width:100%;" onclick="openEquipFor_(\'' + pl.id + '\')">🧰 道具リスト ›</button><div style="font-size:12px;margin-top:6px;">' + esc(eqL.state) + '</div></div>'
+: '<div class="pub-act-r"><button class="primary" type="button" disabled style="width:100%;opacity:.55;">道具リストはまだ作られていません</button></div>';
 return '<div class="pub-gcard">' + band + '<div class="pub-gbody">' + placeHtml + tiles + schedHtml + supHtml +
 '<div class="pub-actrow">' + leftCell + rightCell + '</div></div></div>';
 }
@@ -1168,12 +1179,12 @@ if (confs[pl.id]) chips += '<span class="pub-chip car">🚗 配車のお知ら�
 var attBtn = (pl.status === '中止' || past)
 ? '<button class="primary" type="button" disabled style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;opacity:.55;">出欠を入力 ›</button>'
 : '<button class="primary" type="button" style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;" onclick="goAtt(\'' + pl.id + '\')">出欠を入力 ›</button>';
-var html = '<button class="sub" type="button" onclick="showView_(\'pub\')">‹ 予定一覧</button>' +
+var html = '<div style="margin-bottom:8px;"><a href="#" onclick="showView_(\'pub\');return false;" style="color:#1f5fa8;font-size:13px;">‹ 予定一覧</a></div>' +
 '<div class="card" style="margin-top:10px;"><div style="display:flex;gap:12px;align-items:flex-start;">' + dateBlock_(pl.date) +
 '<div style="flex:1;min-width:0;"><div style="margin-bottom:4px;">' + pubStatusBadge_(pl) + '</div>' +
 (chips? '<div class="pub-meta">' + chips + '</div>': '') +
 (upd? '<div class="pub-upd">最終更新：' + esc(upd) + '</div>': '') + '</div>' + attBtn + '</div>' +
-updInfoHtml_(pl) + '</div>';
+'' + '</div>';
 if (pubHasUpdate_(pl)) html += '<div class="pub-change">' + esc(pl.change_text) + '</div>';
 html += pubCarHtml_(pl);
 var nightTitle = String(pl.title || '').indexOf('ナイター') >= 0;
@@ -3507,14 +3518,14 @@ function renderReportForm_(box){
       '<div><span class="hint">対象車</span><div>' + repTargetCarsHtml_(g, x.cars || [], 'rp-toll-car') + '</div></div>' +
       '<div class="btn-row"><button type="button" class="sub danger" onclick="repDelToll_(' + xi + ')">削除</button></div></div>';
   }).join('');
-  box.innerHTML = '<div class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+  box.innerHTML = '<div class="rp-scope"><div class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
     '<h2 style="margin:0;">' + (repEditId ? '報告を編集' : '新規報告') + '</h2>' +
     '<button type="button" class="sub" style="flex:none;" onclick="supView=\'report\'; renderSupport_();">← 一覧に戻る</button></div></div>' +
     '<div class="card"><h3 style="margin-top:0;">基本情報</h3>' +
     '<div class="rp-datenum"><div class="date-box"><label>活動日</label><input type="date" value="' + repDate + '" onchange="repDate=this.value;"></div></div>' +
     '<div class="rp-tabs">' + tabs + '</div>' +
     '<div class="btn-row"><button type="button" class="sub" onclick="repAddGroup_()">＋ グループを追加</button>' +
-    '<button type="button" class="sub danger" onclick="repDelGroup_()">このグループを削除</button></div>' +
+    (repGroups.length > 1 ? '<button type="button" class="sub danger" onclick="repDelGroup_()">このグループを削除</button>' : '') + '</div>' +
     '<label>活動場所</label><div>' + placeInputs + '</div>' +
     '<button type="button" class="sub" onclick="repAddPlace_()">＋ 活動場所を追加</button>' +
     '<p class="hint">活動場所は複数追加できます。出発地と活動場所の並びで、下の「距離」の区間が自動で作られます。</p>' +
@@ -3557,7 +3568,7 @@ function renderReportForm_(box){
     '<p class="att-save-hint">提出は、保存後に開く詳細画面からできます</p></div>' +
     '<p class="note" id="repm" style="margin:6px 0 0;"></p></div>' +
     '<datalist id="placeList">' + places.map(function(x){ return '<option value="' + esc(x.name) + '">'; }).join('') + '<option value="三角ベース駐車場"></datalist>' +
-    '<datalist id="repCarList">' + carCand.map(function(n){ return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>';
+    '<datalist id="repCarList">' + carCand.map(function(n){ return '<option value="' + esc(n) + '">'; }).join('') + '</datalist></div>';
 }
 function repRefreshTotals_(){
   var t = repGroupTotals_(repGroups[repGroupIdx] || blankRepGroup_()), day = repTotals_();
@@ -5774,7 +5785,7 @@ function showView_(v){
     document.getElementById('btab-' + k).classList.toggle('active', k === tab);
   });
 }
-function tabGo(t){ showView_(t); if (t === 'support') renderSupport_(); window.scrollTo(0, 0); }
+function tabGo(t){ showView_(t); if (t === 'support') renderSupport_(); if (t === 'att') renderAtt_(); window.scrollTo(0, 0); }
 function q_(p){
   return Promise.race([p, new Promise(function(res){ setTimeout(function(){ res({ data: null, error: new Error('timeout') }); }, 10000); })]);
 }
@@ -6097,6 +6108,12 @@ async function load(){
   var live_ = function(rows){ return (rows || []).filter(function(r){ return !r.deleted_at; }); };
   families = live_(rs[1].data);
   players = {}; live_(rs[2].data).forEach(function(p){ (players[p.family_id] = players[p.family_id] || []).push(p); });
+  families.sort(function(a, b){
+    var ka = Math.min.apply(null, (players[a.id] || []).map(function(p){ return p.kiki || 999; }).concat([999]));
+    var kb = Math.min.apply(null, (players[b.id] || []).map(function(p){ return p.kiki || 999; }).concat([999]));
+    if (ka !== kb) return ka - kb;
+    return String(a.name).localeCompare(String(b.name), 'ja');
+  });
   cars = live_(rs[3].data);
   places = live_(rs[4].data);
   supPeriods = rs[6].data || [];
