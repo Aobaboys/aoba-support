@@ -2837,7 +2837,7 @@ function repBuildGroupText_(g){
   });
   lines.push('');
   lines.push('『距離』');
-  (g.legs || []).forEach(function(l){ lines.push('・' + l.from + '→' + l.to + ' ' + l.distanceKm + 'km'); });
+  (g.legs || []).forEach(function(l){ lines.push('・' + l.from + '→' + l.to + ' ' + repNum_(l.distanceKm) + 'km'); });
   lines.push('★総距離 ' + t.distance + 'km');
   lines.push('');
   lines.push('『駐車場代』');
@@ -2907,7 +2907,7 @@ function repDetailHtml_(r){
     return '<div style="margin-bottom:12px;"><b>' + repCircled_(gi + 1) + ' ' + esc((g.places || []).filter(Boolean).join('、')) + '</b>' +
       '<div class="note">場所：' + esc((g.route || []).join('→')) + '</div>' +
       '<div class="note">配車：<br>' + veh + '</div>' +
-      '<div class="note">距離：' + (g.legs || []).map(function(l){ return esc(l.from) + '→' + esc(l.to) + ' ' + esc(l.distanceKm) + 'km'; }).join(' ／ ') + '（★総距離 ' + t.distance + 'km）</div>' +
+      '<div class="note">距離：' + (g.legs || []).map(function(l){ return esc(l.from) + '→' + esc(l.to) + ' ' + repNum_(l.distanceKm) + 'km'; }).join(' ／ ') + '（★総距離 ' + t.distance + 'km）</div>' +
       '<div class="note">駐車場代：<br>' + pk + '（合計 ' + repYen_(t.parking) + '円）</div>' +
       '<div class="note">高速代：<br>' + tl + '（合計 ' + repYen_(t.toll) + '円）</div>' +
       (g.notes ? '<div class="note">備考：' + esc(g.notes) + '</div>' : '') +
