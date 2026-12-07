@@ -2144,8 +2144,8 @@ function periodDates_(per){
   var end = new Date(per.end_date + 'T00:00:00');
   while (d <= end) {
     var w = d.getDay();
-    if (w === 0 || w === 6) {
-      var ds = d.getFullYear() + '-' + ('0'+(d.getMonth()+1)).slice(-2) + '-' + ('0'+d.getDate()).slice(-2);
+    var ds = d.getFullYear() + '-' + ('0'+(d.getMonth()+1)).slice(-2) + '-' + ('0'+d.getDate()).slice(-2);
+    if (w === 0 || w === 6 || holidays_[ds]) {
       if (!supBreaks.some(function(b){ return ds >= b.start_date && ds <= b.end_date; })) out.push(ds);
     }
     d.setDate(d.getDate() + 1);
@@ -2175,88 +2175,174 @@ function renderSupport_(){
   if (supView === 'repform') { renderReportForm_(box); return; }
   var fid = myFamId_();
   var fam = famById_(fid);
-  var per = supPeriod_();
-  var today = new Date(); today.setHours(0,0,0,0);
-  var nextSup = supAssign.filter(function(a){ return a.family_id === fid && new Date(a.date + 'T00:00:00') >= today; }).sort(function(a,b){ return a.date < b.date ? -1 : 1; })[0];
-  var answered = !!(per && (supAns[per.id] || {})[fid]);
+  var today = todayDs_();
+  var nextSup = supAssign.filter(function(a){ return a.family_id === fid && a.date >= today; }).sort(function(a,b){ return a.date < b.date ? -1 : 1; })[0];
+  var planDates = {};
+  plans.forEach(function(p){ if (p.status !== '中止') planDates[p.date] = 1; });
+  var unrep = 0, seenD = {};
+  supAssign.forEach(function(a){
+    if (a.family_id !== fid || a.date >= today || seenD[a.date]) return;
+    seenD[a.date] = 1;
+    if (planDates[a.date] && !reportSubmitted_(a.date)) unrep++;
+  });
+  var cur = null;
+  supPeriods.forEach(function(p){ if (p.end_date >= today && (!cur || p.start_date < cur.start_date)) cur = p; });
+  var declLabel = '申告', declState = '―', declCls = 'wait';
+  if (cur) {
+    declLabel = '申告・' + Number(cur.start_date.slice(5, 7)) + '〜' + Number(cur.end_date.slice(5, 7)) + '月分';
+    var ans = !!((supAns[cur.id] || {})[fid]);
+    declState = fid ? (ans ? '回答済み' : '未入力') : '―';
+    declCls = fid ? (ans ? 'done' : 'warn') : 'wait';
+  }
+  var dutyTxt = nextSup ? supFmtDate2_(nextSup.date) : '―';
   box.innerHTML =
-    '<div class="card" style="background:#eef4fb;"><div style="font-weight:800;font-size:16px;">' + (fam ? esc(fam.name) + 'さん' : '名前が未選択です') + '</div>' +
-    (fam ? '' : '<p class="note" style="margin:2px 0 0;">出欠の画面で名前を選ぶと、ここにあなたの状態が出ます。</p>') + '</div>' +
-    '<h3 style="margin:12px 0 6px;">あなたのダッシュボード</h3>' +
-    '<div style="display:flex;gap:8px;">' +
-    '<div class="card" style="flex:1;margin:0;"><div class="note">次のサポート</div><div style="font-weight:800;">' + (nextSup ? dateLabel_(nextSup.date) : 'なし') + '</div></div>' +
-    '<div class="card" style="flex:1;margin:0;"><div class="note">未提出の活動報告</div><div style="font-weight:800;">' + unsubmittedCount_(fid) + '件</div></div>' +
-    '<div class="card" style="flex:1;margin:0;"><div class="note">申告の状態</div><div style="font-weight:800;">' + (per ? (answered ? '回答済み' : '未入力') : '―') + '</div></div>' +
-    '</div>' +
-    '<div class="st-div"></div><div class="st-sec">サポートメニュー</div>' +
+    '<div class="sd-who"><div class="sd-ava">' + (fam ? esc(famLabel_(fam).charAt(0)) : '？') + '</div>' +
+    '<div><div class="nm">' + (fam ? esc(famLabel_(fam)) + 'さん' : '名前を選択してください') + '</div>' +
+    '<div class="sub2">この方の情報で表示しています</div></div>' +
+    '<button class="sub sd-change" type="button" onclick="sdPickerOpen_()">変更</button></div>' +
+    '<div class="sd-h">あなたのダッシュボード</div>' +
+    '<div class="dash-card" style="margin-bottom:16px;"><div class="dash-tiles sd-tiles" style="margin-top:0;">' +
+    '<div class="dash-tile" onclick="supGo_(\'roster\')"><div class="st ' + (nextSup ? 'mid' : 'wait') + '">' + dutyTxt + '</div><div class="sl">次のサポート</div></div>' +
+    '<div class="dash-tile" onclick="supGo_(\'report\')"><div class="st ' + (unrep > 0 ? 'warn' : 'done') + '">' + (unrep > 0 ? '未提出 ' + unrep + '件' : 'なし') + '</div><div class="sl">活動報告</div></div>' +
+    '<div class="dash-tile" onclick="supGo_(\'apply\')"><div class="st ' + declCls + '">' + declState + '</div><div class="sl">' + declLabel + '</div></div>' +
+    '</div></div>' +
+    '<div class="sd-h">サポートメニュー</div>' +
     '<div class="menu-grid">' +
     menuCard_('mc-green', '📋', 'g', '活動報告', 'その日の活動を報告する（全員）', 'supGo_(\'report\')') +
     menuCard_('mc-purple', '🤝', 'p', 'サポート予定', '決まったサポートを確認する（全員）', 'supGo_(\'roster\')') +
     menuCard_('mc-orange', '📅', 'o', 'サポート予定申告', '都合の悪い日を入れる（全員）', 'supGo_(\'apply\')') +
-    '</div>';
+    '</div>' +
+    '<div id="sd-picker" style="display:none;"><div class="att-pick-dim" onclick="sdPickerClose_()"></div>' +
+    '<div class="att-pick-sheet"><div class="att-pick-grab"></div>' +
+    '<h3 style="margin:0 0 4px;">家族を選ぶ</h3>' +
+    '<p class="note" style="margin:0 0 8px;">ダッシュボードに表示する家族を選んでください</p>' +
+    '<div>' + families.map(function(f){
+      return '<div class="mod-row" style="cursor:pointer;" onclick="pickSupFam_(\'' + f.id + '\'); sdPickerClose_();"><div class="mod-r1"><b>' + esc(famLabel_(f)) + 'さん</b>' + (fid === f.id ? '<span class="mpill ok" style="margin-left:auto;">表示中</span>' : '') + '</div></div>';
+    }).join('') + '</div></div></div>';
 }
+function sdPickerOpen_(){ var pk = document.getElementById('sd-picker'); if (pk) pk.style.display = 'block'; }
+function sdPickerClose_(){ var pk = document.getElementById('sd-picker'); if (pk) pk.style.display = 'none'; }
 function renderRoster_(box){
-  var today = new Date(); today.setHours(0,0,0,0);
-  var rows = supAssign.filter(function(a){ return new Date(a.date + 'T00:00:00') >= today; })
-    .sort(function(a,b){ return a.date < b.date ? -1 : 1; })
-    .map(function(a){
-      var f = famById_(a.family_id);
-      var g = f ? gradeOf_(f.kiki, a.date) : 0;
-      return '<div class="mod-row"><div class="mod-r1"><b>' + dateLabel_(a.date) + '</b>' +
-        '<span style="margin-left:auto;"><b>' + esc(f ? f.name : '') + '</b>' + (g ? ' <span class="mpill ok">' + g + '年</span>' : '') + (a.group_num ? ' ' + esc(a.group_num) : '') + '</span></div></div>';
-    }).join('');
+  var today = todayDs_();
+  var byDate = {};
+  supAssign.forEach(function(a){ if (a.date >= today) (byDate[a.date] = byDate[a.date] || []).push(a); });
+  var dates = Object.keys(byDate).sort();
+  var rows = dates.map(function(ds){
+    var assigns = byDate[ds];
+    var pl = null;
+    plans.forEach(function(p){ if (p.date === ds && p.status !== '中止') pl = p; });
+    var gs = pl ? (groups[pl.id] || []) : [];
+    var names = assigns.map(function(a){ var f = famById_(a.family_id); return f ? f.name : ''; }).filter(Boolean);
+    var inner = '';
+    if (pl && gs.length > 1) {
+      var byG = {};
+      assigns.forEach(function(a){
+        var key = a.group_override || a.group_num || '';
+        if (!key) {
+          var fams = (players[a.family_id] || []);
+          if (fams.length) { var pk = asPlayerGroup_(pl, fams[0]); if (pk) key = pk; }
+        }
+        if (!key) key = 'その他';
+        (byG[key] = byG[key] || []).push(a);
+      });
+      var keys = gs.map(function(g){ return g.num; }).filter(function(k){ return byG[k]; });
+      if (byG['その他']) keys.push('その他');
+      inner = keys.map(function(k){
+        var ns = byG[k].map(function(a){ var f = famById_(a.family_id); return f ? f.name : ''; }).filter(Boolean).join('、');
+        return '<div class="mod-r2">' + esc(k) + '：' + esc(ns) + '</div>';
+      }).join('');
+    } else {
+      inner = '<div class="mod-r2">' + esc(names.join('、')) + '</div>';
+    }
+    return '<div class="mod-row"><div class="mod-r1"><b>' + dateLabel_(ds) + '</b></div>' + inner + '</div>';
+  }).join('');
   box.innerHTML = '<button class="sub" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
-    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">サポート予定</h3>' + (rows || '<p class="note">予定はまだありません</p>') + '</div>';
+    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">サポート予定</h3>' +
+    '<p class="hint">これからのサポート予定です。グループ分けが決まっている日は、①②に分かれて出ます。</p>' +
+    (rows || '<p class="note">予定はまだありません</p>') + '</div>';
 }
+var supAnsFilter = 'all';
 function renderApply_(box){
   var per = supPeriod_();
   var fid = myFamId_();
+  var fam = famById_(fid);
   var dates = periodDates_(per);
   var savedNg = (per && supNg[per.id] && supNg[per.id][fid]) || [];
-  var days = dates.map(function(ds){
-    var on = supNgSel[ds] !== undefined ? supNgSel[ds] : savedNg.indexOf(ds) >= 0;
-    return '<div onclick="supNgSel[\'' + ds + '\']=' + (on ? 'false' : 'true') + '; renderSupport_();" style="display:flex;align-items:center;gap:8px;padding:10px 12px;margin:6px 0;border-radius:10px;cursor:pointer;' +
-      (on ? 'background:#fdecec;border:1.5px solid #d9534f;' : 'background:#fff;border:1px solid #d7e0ec;') + '">' +
-      '<b>' + dateLabel_(ds) + '</b>' + (on ? '<span style="color:#d9534f;font-weight:700;">都合が悪い</span>' : '<span class="note">タップで選択</span>') + '</div>';
+  var byMonth = {};
+  dates.forEach(function(ds){ var mo = ds.slice(0, 7); (byMonth[mo] = byMonth[mo] || []).push(ds); });
+  var daysHtml = Object.keys(byMonth).sort().map(function(mo){
+    var mm = mo.match(/(\d{4})-(\d{1,2})/);
+    var chips = byMonth[mo].map(function(ds){
+      return '<label><input type="checkbox" class="sup-day" value="' + ds + '"' + (savedNg.indexOf(ds) >= 0 ? ' checked' : '') + '><span class="chip">' + supFmtDate2_(ds) + '</span></label>';
+    }).join('');
+    return '<span class="note">' + mm[1] + '年' + Number(mm[2]) + '月</span><div class="daychecks">' + chips + '</div>';
   }).join('');
   var perOpts = supPeriods.map(function(x){ return '<option value="' + x.id + '"' + (per && x.id===per.id?' selected':'') + '>' + esc(supPeriodLabel_(x)) + '</option>'; }).join('');
   var famOpts = families.map(function(f){ return '<option value="' + f.id + '"' + (fid===f.id?' selected':'') + '>' + esc(f.name) + '</option>'; }).join('');
-  var status = families.map(function(f){
-    var ans = per && supAns[per.id] && supAns[per.id][f.id];
-    var ngN = per && supNg[per.id] && supNg[per.id][f.id] ? supNg[per.id][f.id].length : 0;
-    return '<div class="pl-row"><div class="pl-name">' + esc(f.name) + 'さん</div><div>' +
-      (ans ? '<span class="mpill ok">回答済み</span>' + (ngN ? ' <span class="note">都合の悪い日 ' + ngN + '日</span>' : ' <span class="note">都合の悪い日なし</span>') : '<span class="mpill ng">未回答</span>') + '</div></div>';
-  }).join('');
+  var total = families.length;
+  var ansCount = families.filter(function(f){ return per && supAns[per.id] && supAns[per.id][f.id]; }).length;
+  var pct = total ? Math.round(ansCount * 100 / total) : 0;
+  var lastKiki = null, shown = 0, statusRows = '';
+  families.forEach(function(f){
+    var done = !!(per && supAns[per.id] && supAns[per.id][f.id]);
+    if (supAnsFilter === 'unans' && done) return;
+    shown++;
+    var kiki = String(f.kiki || '');
+    if (kiki !== lastKiki) { statusRows += '<div class="kiki-hd-div">' + esc(kiki ? kiki + '期' : '期なし') + '</div>'; lastKiki = kiki; }
+    var ngDays = (per && supNg[per.id] && supNg[per.id][f.id]) || [];
+    var days = ngDays.map(function(ds){ return '<span class="mngd">' + esc(supFmtDate2_(ds)) + '</span>'; }).join(' ');
+    statusRows += '<div class="mod-row" style="cursor:pointer;" onclick="supEditFamily_(\'' + f.id + '\')"><div class="mod-r1"><b>' + esc(famLabel_(f)) + '</b>' +
+      '<span class="mpill ' + (done ? 'done' : 'wait') + '" style="margin-left:auto;">' + (done ? '入力済み' : '未入力') + '</span><span class="menu-chev">›</span></div>' +
+      (done ? '<div class="mod-r2">' + (days || '<span class="note">都合の悪い日なし</span>') + '</div>' : '') + '</div>';
+  });
+  if (!shown) statusRows = '<p class="note">この絞り込みでは表示する家族がありません。</p>';
   box.innerHTML = '<button class="sub" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
     '<div class="card" style="margin-top:10px;"><h2 style="margin-top:0;">⚾ サポート予定申告（都合の悪い日）</h2>' +
+    (fam ? '<p class="msg" style="font-weight:bold;">' + esc(famLabel_(fam)) + 'さんの申告を編集中です</p>' : '') +
     '<div class="row2">' +
-    '<label class="field"><span>期間</span><select onchange="supPeriodId=this.value; supNgSel={}; renderSupport_();">' + perOpts + '</select></label>' +
+    '<label class="field"><span>期間</span><select onchange="supPeriodId=this.value; renderSupport_();">' + perOpts + '</select></label>' +
     '<label class="field"><span>名前</span><select onchange="pickSupFam_(this.value)"><option value="">（名前を選択）</option>' + famOpts + '</select></label></div>' +
     '<p class="note">その期間の土日・祝日のうち、サポート当番をできない日（都合の悪い日）をすべて選んで保存してください。できない日が無い場合は、そのまま保存してください（選んだ日は赤くなります）。</p>' +
-    (fid ? days : '<p class="note">まず名前を選んでください。</p>') +
+    (fid ? daysHtml : '<p class="note">期間と名前を選ぶと、日付が出ます。</p>') +
     '<div class="att-savebar"><button class="primary" type="button" onclick="saveNg_()">都合を保存する</button>' +
     '<p class="note" id="sm" style="margin:6px 0 0;"></p></div>' +
-    '<h3>みんなの入力状況</h3>' + status + '</div>';
+    '<h3>みんなの入力状況</h3>' +
+    '<div class="mod-prog g"><div style="width:' + pct + '%"></div></div>' +
+    '<p class="note" style="margin:2px 0 0;">入力済み ' + ansCount + ' / ' + total + '家族</p>' +
+    '<div class="mod-chips">' +
+    '<span class="mod-fchip' + (supAnsFilter === 'all' ? ' on' : '') + '" onclick="supAnsFilter=\'all\'; renderSupport_();">全員</span>' +
+    '<span class="mod-fchip' + (supAnsFilter === 'unans' ? ' on' : '') + '" onclick="supAnsFilter=\'unans\'; renderSupport_();">未入力のみ</span></div>' +
+    '<p class="note" style="margin:4px 0 0;">名前を押すと、その人の入力を表示して直せます。</p>' +
+    statusRows + '</div>';
 }
-function pickSupFam_(fid){ profile.familyId = fid || ''; saveProfile_(); supNgSel = {}; renderSupport_(); }
+function supEditFamily_(fid){
+  pickSupFam_(fid);
+  window.scrollTo(0, 0);
+}
+function pickSupFam_(fid){ profile.familyId = fid || ''; saveProfile_(); renderSupport_(); }
 async function saveNg_(){
   var per = supPeriod_(); var fid = myFamId_();
   var msg = document.getElementById('sm');
-  if (!per || !fid) { msg.textContent = '期間と名前を確認してください'; return; }
-  var dates = periodDates_(per);
-  var bad = dates.filter(function(ds){
-    var saved = (supNg[per.id] && supNg[per.id][fid]) || [];
-    return supNgSel[ds] !== undefined ? supNgSel[ds] : saved.indexOf(ds) >= 0;
-  });
-  await sb.from('support_ng').delete().eq('period_id', per.id).eq('family_id', fid);
+  if (!per || !fid) { if (msg) msg.textContent = '期間と名前を確認してください'; return; }
+  var bad = [];
+  document.querySelectorAll('.sup-day:checked').forEach(function(c){ bad.push(c.value); });
+  var already = !!((supAns[per.id] || {})[fid]);
+  if (already) {
+    var fam = famById_(fid);
+    var list = bad.length ? bad.map(function(ds){ return Number(ds.slice(5, 7)) + '月' + Number(ds.slice(8, 10)) + '日'; }).join('、') : '都合の悪い日なし';
+    if (!window.confirm((fam ? famLabel_(fam) : '') + 'さんはすでに申告済みです。都合の悪い日を ' + list + ' に変えて上書きしますか？')) return;
+  }
+  var del = await sb.from('support_ng').delete().eq('period_id', per.id).eq('family_id', fid);
+  if (del.error) { if (msg) msg.textContent = '保存できませんでした: ' + del.error.message; return; }
   if (bad.length) {
     var r = await sb.from('support_ng').insert(bad.map(function(ds){ return { period_id: per.id, family_id: fid, date: ds }; }));
-    if (r.error) { msg.textContent = '保存できませんでした: ' + r.error.message; return; }
+    if (r.error) { if (msg) msg.textContent = '保存できませんでした: ' + r.error.message; return; }
   }
   var r2 = await sb.from('support_answered').upsert({ period_id: per.id, family_id: fid, updated_at: new Date().toISOString() }, { onConflict: 'period_id,family_id' });
-  if (r2.error) { msg.textContent = '保存できませんでした: ' + r2.error.message; return; }
-  supNgSel = {};
-  await load(); supView = 'apply'; renderSupport_();
+  if (r2.error) { if (msg) msg.textContent = '保存できませんでした: ' + r2.error.message; return; }
+  (supNg[per.id] = supNg[per.id] || {})[fid] = bad.slice();
+  (supAns[per.id] = supAns[per.id] || {})[fid] = 1;
+  renderSupport_();
   var m2 = document.getElementById('sm'); if (m2) m2.textContent = '保存しました';
 }
 function poolFor_(ds){
@@ -2341,11 +2427,11 @@ function renderSupAssign_(){
     '<button class="primary sup-auto" type="button" onclick="autoSup_()">自動で割り振る</button>' +
     '<p class="note">各日に全学年の中から2家を、都合の悪い日を避けて、回数が均等になるように選びます（44期は1日1家まで。3年生は8月末まで対象です）。すでに割当がある期間は上書きされます。</p>' +
     '<div style="height:8px"></div>' + rowsHtml + '<div style="height:8px"></div>' +
-    '<div class="att-savebar"><button class="primary" type="button" onclick="saveSup_()">サポート割当を保存する</button></div>' +
+    '<div class="att-savebar"><button class="primary" type="button" onclick="saveSup_()">割り振りを保存する</button></div>' +
     '<p class="note" id="sam" style="margin:6px 0 0;"></p>' +
-    '<p class="note">期間の作成・自動割当・割り振りの保存には管理パスワードが要ります。結果はサポート表に入り、週末予定のお知らせに載ります。</p>' +
+    '<p class="note">期間の作成・自動割当・割り振りの保存は、サポート担当または配信の権限でログインしているときにできます。結果はサポート表に入り、週末予定のお知らせに載ります。</p>' +
     '<h3>活動休み</h3>' +
-    '<p class="note">活動のない期間を登録すると、その期間の日は割り振りの対象日から外れます。登録した時点で、その期間に既に入っている割り振りは消えます（消した件数は登録後に知らせます）。追加・削除には管理パスワードが要ります。</p>' +
+    '<p class="note">活動のない期間を登録すると、その期間の日は割り振りの対象日から外れます。登録した時点で、その期間に入っている割り振りは消えます（消した件数は登録後に知らせます）。</p>' +
     '<div>' + (breaks || '<p class="note">登録はありません</p>') + '</div>' +
     '<div class="row2"><label class="field"><span>開始日</span><input type="date" id="sb-start"></label>' +
     '<label class="field"><span>終了日</span><input type="date" id="sb-end"></label></div>' +
@@ -2399,17 +2485,21 @@ function saPick_(ds, slot, fid){
 async function saveSup_(){
   var per = supPeriod_(); if (!per) return;
   var dates = periodDates_(per);
+  var keep = {};
+  supAssign.forEach(function(a){ keep[a.date + '|' + a.family_id] = { group_num: a.group_num, group_override: a.group_override }; });
   for (var i=0;i<dates.length;i++) await sb.from('support_assignments').delete().eq('date', dates[i]);
   var rows = [];
-  dates.forEach(function(ds){ saCurrent_(ds).forEach(function(fid){ rows.push({ date: ds, family_id: fid }); }); });
+  dates.forEach(function(ds){ saCurrent_(ds).forEach(function(fid){ var k = keep[ds + '|' + fid] || {}; rows.push({ date: ds, family_id: fid, group_num: k.group_num || null, group_override: k.group_override || null }); }); });
   var msg = document.getElementById('sam');
-  if (rows.length) { var r = await sb.from('support_assignments').insert(rows); if (r.error) { msg.textContent = '保存できませんでした: ' + r.error.message; return; } }
+  if (rows.length) { var r = await sb.from('support_assignments').insert(rows); if (r.error) { if (msg) msg.textContent = '保存できませんでした: ' + r.error.message; return; } }
   saSel = {};
-  await load(); renderSupAssign_();
+  supAssign = supAssign.filter(function(a){ return dates.indexOf(a.date) < 0; }).concat(rows);
+  renderSupAssign_();
   document.getElementById('sam').textContent = '保存しました';
 }
 async function autoSup_(){
   var per = supPeriod_(); if (!per) return;
+  if (!window.confirm('自動で割り振ると、今の割り振りは上書きされます。よろしいですか？')) return;
   var dates = periodDates_(per);
   var counts = {}, result = {}, missing = [];
   dates.forEach(function(ds){
@@ -2431,8 +2521,9 @@ async function autoSup_(){
     if (picks.length < 2) missing.push(ds);
   });
   saSel = result;
-  renderSupAssign_();
-  document.getElementById('sam').textContent = '自動で割り振りました' + (missing.length ? '（2家そろわない日: ' + missing.map(dateLabel_).join('、') + '）' : '') + '。保存ボタンで確定します';
+  await saveSup_();
+  var m3 = document.getElementById('sam');
+  if (m3) m3.textContent = '自動で割り振りました。' + (missing.length ? ' 割り振れなかった日：' + missing.map(supFmtDate2_).join('、') : '');
 }
 async function addBreak_(){
   var st = document.getElementById('sb-start').value, en = document.getElementById('sb-end').value;
