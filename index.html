@@ -1542,7 +1542,7 @@ function famName2_(fid){ var f = families.filter(function(x){ return x.id === fi
 function asGroups_(pl){
 return (groups[pl.id] || []).map(function(g){
 var ps = g.places || [];
-var label = (g.num || '') + (ps.length? '': '');
+var label = (g.num || '') + (ps.length? '【' + ps.join('→') + '】': '');
 var allBito = ps.length && ps.every(function(x){ return x.indexOf('美東小') >= 0;});
 var meet = String(g.meet_place || '');
 var onsite = meet.indexOf('現地') >= 0 || (!!meet && ps.some(function(x){ return x === meet || x.indexOf(meet) === 0 || meet.indexOf(x) === 0;}));
@@ -1929,7 +1929,10 @@ asDirty = false;
 await load(); openAssign(pl.id);
 var m = document.getElementById('am2'); if (m) m.textContent = '割り振りを保存しました';
 }
-async function runAutoAssign2_(){
+function runAutoAssign2_(){
+  requireAnyRole_(['配車', 'admin'], function(){ runAutoAssignGo_(); });
+}
+async function runAutoAssignGo_(){
 var pl = planById_(assignId); if (!pl) return;
 if (Object.keys(asMap).length > 0 &&!window.confirm('すでに割り振りがあります。自動で割り直すと、今の割り振り（手直し分も含む）は消えます。よろしいですか？')) return;
 var defs = asDefs_(pl);
@@ -1964,7 +1967,7 @@ var p = playerById2_(pid);
 return { plan_id: pl.id, player_id: pid, car_id: result[pid], group_num: p? asPlayerGroup_(pl, p): '', updated_at: new Date().toISOString()};
 });
 await sb.from('assignments').delete().eq('plan_id', pl.id);
-if (rows.length) { var r = await sb.from('assignments').insert(rows); if (r.error) { document.getElementById('am2').textContent = '保存できませんでした: ' + r.error.message; renderCards2_(); return;}}
+if (rows.length) { var r = await sb.from('assignments').insert(rows); if (r.error) { openAssign(pl.id); var em = document.getElementById('am2'); if (em) em.textContent = '保存できませんでした: ' + r.error.message; return; }}
 assigns[pl.id] = rows;
 await clearConfirm_(pl.id);
 asDirty = false;
