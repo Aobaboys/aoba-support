@@ -769,7 +769,10 @@ body.parent.pub-on main section#view-pub { display: block !important; }
     <div class="card" id="profBox"></div>
   </section>
 
-  <section id="view-detail" class="view">
+  <section id="view-cars" class="view">
+<div id="carsBox"></div>
+</section>
+<section id="view-detail" class="view">
     <div id="detailBox"></div>
   </section>
 
@@ -861,6 +864,9 @@ body.parent.pub-on main section#view-pub { display: block !important; }
     </div>
   </div>
 </div>
+<div id="placeModal" style="display:none;position:fixed;inset:0;background:rgba(20,30,45,.55);z-index:200;overflow:auto;padding:60px 16px 16px;">
+  <div class="pi-card" id="placeModalCard"></div>
+</div>
 <div id="authDlg" style="display:none;position:fixed;inset:0;background:rgba(20,30,45,.55);z-index:200;align-items:flex-start;justify-content:center;padding:60px 16px 16px;">
   <div class="card" style="max-width:420px;width:100%;margin:0;">
     <h3 style="margin-top:0;">係ログイン</h3>
@@ -915,7 +921,7 @@ var attFilter = 'all';
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function dateBlock_(ds){
   var d = new Date(ds + 'T00:00:00');
-  var cls = 'att-pcard-dt' + (d.getDay()===0 ? ' sun' : d.getDay()===6 ? ' sat' : '');
+  var cls = 'att-pcard-dt' + ((holidays_[ds] || d.getDay()===0) ? ' sun' : d.getDay()===6 ? ' sat' : '');
   return '<div class="' + cls + '"><div class="m">' + (d.getMonth()+1) + '月</div><div class="d">' + d.getDate() + '</div><div class="w">(' + WEEKDAYS[d.getDay()] + ')</div></div>';
 }
 function statusBadge_(st){
@@ -939,6 +945,55 @@ function answeredFams_(pid){
   return Object.keys(set).length;
 }
 function planById_(pid){ for (var i=0;i<plans.length;i++) if (plans[i].id === pid) return plans[i]; return null; }
+var pubPastOpen = false;
+function togglePast_(){ pubPastOpen = !pubPastOpen; render(); }
+function pubListHtml_(){
+  var today = todayStr_();
+  var td = new Date(today + 'T00:00:00');
+  var nearEnd = ymd_(new Date(td.getFullYear(), td.getMonth(), td.getDate() + 6));
+  var pastStart = ymd_(new Date(td.getFullYear(), td.getMonth() - 2, td.getDate()));
+  var near = [], later = [], past = [];
+  plans.forEach(function(pl){
+    var ds = pl.date;
+    if (ds >= today && ds <= nearEnd) near.push(pl);
+    else if (ds > nearEnd) later.push(pl);
+    else if (ds >= pastStart) past.push(pl);
+  });
+  past.sort(function(a, b){ return a.date < b.date ? 1 : -1; });
+  if (!near.length && !later.length && !past.length) return '<p class="note">予定はまだありません。</p>';
+  var html = '';
+  if (near.length) html += '<div class="pub-sec-hd">直近の予定</div>' + near.map(pubCardHtml_).join('');
+  if (later.length) html += '<div class="pub-sec-hd">今後の予定</div>' + later.map(pubCardHtml_).join('');
+  if (past.length) {
+    html += '<div class="pub-past-hd" onclick="togglePast_()">終わった予定（過去2ヶ月分）' + (pubPastOpen ? ' ▾' : ' ›') + '</div>';
+    if (pubPastOpen) html += past.map(pubCardHtml_).join('');
+  }
+  return html;
+}
+function pubCardHtml_(pl){
+  var dist = supDist_(pl);
+  var gs = groups[pl.id] || [];
+  var ghtml = gs.map(function(g){
+    var mem = String(g.members_note || '').split('\n').filter(function(x){ return x.trim() !== ''; }).join('、');
+    var sups = dist.byNum[g.num] || [];
+    var supHtml = sups.length ? '<div class="pub-grp-sup"><span class="pub-sup-cap">サポート</span>' + sups.map(function(lb){ return '<span class="pub-sup-chip">' + esc(lb) + '</span>'; }).join('') + '</div>' : '';
+    if (!mem) return '<div class="pub-grp"><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b>' + catHtml_(g.cats) + '</div>' + supHtml;
+    return '<div class="pub-grp"><b>' + (g.num ? esc(g.num) + ' ' : '') + esc(mem) + '</b></div>' +
+      '<div class="pub-grp-place">' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' + supHtml;
+  }).join('');
+  if (dist.rest.length) ghtml += '<div class="pub-grp-sup"><span class="pub-sup-cap">サポート（グループ未定）</span>' + dist.rest.map(function(lb){ return '<span class="pub-sup-chip">' + esc(lb) + '</span>'; }).join('') + '</div>';
+  var st = pubStatusBadge_(pl);
+  var chips = '';
+  if (eqLists.some(function(l){ return l.plan_id === pl.id; })) chips += '<span class="pub-chip eq">🧰 道具リスト</span>';
+  if (confs[pl.id]) chips += '<span class="pub-chip car">🚗 配車のお知らせ</span>';
+  var upd = pubHasUpdate_(pl) ? pubFmtUpdated_(pl) : '';
+  var firstLine = String(pl.change_text || '').split('　')[0];
+  return '<div class="pub-card" onclick="openDetail(\'' + pl.id + '\')">' + dateBlock_(pl.date) +
+    '<div class="pub-main">' + (st ? '<div class="pub-meta">' + st + '</div>' : '') + ghtml +
+    (chips ? '<div class="pub-meta">' + chips + '</div>' : '') +
+    (upd ? '<div class="pub-upd">最終更新：' + esc(upd) + (firstLine ? '（' + esc(firstLine) + '）' : '') + '</div>' : '') + '</div>' +
+    '<div class="pub-chev">›</div></div>';
+}
 function planCard_(pl, click){
   var gl = (groups[pl.id] || []).map(function(g){
     return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
@@ -960,7 +1015,7 @@ function respOf_(pid, fid){
 }
 function render(){
   renderProfile_();
-  document.getElementById('pubList').innerHTML = (plans.map(function(pl){ return planCard_(pl, true); }).join('') || '<p class="note">予定がありません</p>') + histBtn_('過去の予定も読み込む（2ヶ月より前）');
+  document.getElementById('pubList').innerHTML = pubListHtml_() + histBtn_('過去の予定も読み込む（2ヶ月より前）');
   renderPubContacts_();
   renderDetail_();
   renderAtt_();
@@ -988,48 +1043,144 @@ function carNoticeHtml_(pl){
   }).join('');
 }
 function playerById_(id){ for (var fid in players) { var arr = players[fid]; for (var i=0;i<arr.length;i++) if (arr[i].id === id) return arr[i]; } return null; }
-function renderDetail_(){
-  var box = document.getElementById('detailBox'); if (!box) return;
-  var pl = planById_(detailId);
-  if (!pl) { box.innerHTML = ''; return; }
-  var today = new Date(); today.setHours(0,0,0,0);
-  var past = new Date(pl.date + 'T00:00:00') < today;
-  var canAtt = !past && pl.status !== '中止';
-  var ghtml = (groups[pl.id] || []).map(function(g){
-    var rows = '';
-    if (g.members_note) rows += '<div class="kv"><b>対象</b>' + esc(g.members_note) + '</div>';
-    rows += '<div class="kv"><b>集合</b>' + esc(g.meet_place || '') + (g.start_time ? ' ' + esc(g.start_time) : '') + '</div>';
-    if (g.schedule) rows += '<div class="kv"><b>スケジュール</b>' + esc(g.schedule) + '</div>';
-    if (g.dissolve_place || g.dissolve_time) rows += '<div class="kv"><b>解散</b>' + esc(g.dissolve_place || '') + (g.dissolve_time ? ' ' + esc(g.dissolve_time) : '') + '</div>';
-    if (g.free_text) rows += '<div class="kv"><b>連絡事項</b>' + esc(g.free_text) + '</div>';
-    if (g.equip_memo) rows += '<div class="kv"><b>道具車メモ</b>' + esc(g.equip_memo) + '</div>';
-    var plinks = (g.places || []).map(function(pn){ return '<a href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(pn) + '" target="_blank" rel="noopener">' + esc(pn) + '</a>'; }).join('→');
-    return '<div class="card"><div class="att-pcard-g" style="font-size:16px;">' + esc(g.num || '') + ' ' + plinks + catHtml_(g.cats) + '</div>' + rows +
-      '<div class="dt-row"><button class="sub" type="button" onclick="openEquipFor_(\'' + pl.id + '\')">道具リスト ›</button>' +
-      '<button class="sub" type="button" onclick="toggleCars_()">配車のお知らせ ›</button></div>' +
-      '<div id="cars-' + g.id + '" style="display:none;">' + carNoticeHtml_(pl) + '</div></div>';
-  }).join('');
-  var carChip = '<span class="pub-badge ' + (confs[pl.id] ? 'kakutei' : 'zantei') + '">🚗 配車 ' + (confs[pl.id] ? '確定' : '未確定') + '</span>';
-  var carBlock = '';
-  if (pl.car_deadline) {
-    var targets = (groups[pl.id] || []).filter(function(g){
-      var ps = g.places || [];
-      if (ps.length && ps.every(function(p){ return p.indexOf('美東小') >= 0; })) return false;
-      if (g.meet_place === '現地集合' && ps.length < 2) return false;
-      return true;
-    }).map(function(g){ return esc(g.num || '') + ' ' + esc((g.places || []).join(' → ')); });
-    if (targets.length) carBlock = '<div class="pub-car"><div class="pub-car-hd">《配車ご協力のお願い》</div>' +
-      targets.map(function(t){ return '<div class="pub-car-line">' + t + '</div>'; }).join('') +
-      '<div class="pub-car-msg">◎配車にご協力可能な方は、上の「出欠を入力」から、<b class="pub-car-dl">【' + esc(pl.car_deadline) + '】</b>までに入力してください。</div></div>';
-  }
-  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'pub\')">‹ 予定一覧</button>' +
-    '<div class="card" style="margin-top:10px;"><div style="display:flex;gap:10px;align-items:flex-start;">' + dateBlock_(pl.date) +
-    '<div style="flex:1;"><div>' + statusBadge_(pl.status) + ' ' + carChip + '</div>' +
-    (pl.title ? '<div style="font-weight:800;font-size:16px;margin-top:4px;">' + esc(pl.title) + '</div>' : '') + '</div></div>' +
-    '<button class="primary" type="button" style="margin-top:10px;" ' + (canAtt ? '' : 'disabled') + ' onclick="goAtt(\'' + pl.id + '\')">出欠を入力</button>' +
-    (past ? '<p class="note">過去の予定のため、出欠は変更できません。</p>' : '') + updInfoHtml_(pl) + '</div>' +
-    ghtml + carBlock;
+var NO_CAR_PLACES_ = ['美東小グランド', '美東小体育館'];
+function pubIsOnsite_(g){
+var m = String(g.meet_place || '').trim();
+if (m.indexOf('現地') >= 0) return true;
+if (m) {
+var ps = g.places || [];
+for (var i = 0; i < ps.length; i++) { if (ps[i] === m || ps[i].indexOf(m) === 0 || m.indexOf(ps[i]) === 0) return true;}
 }
+return false;
+}
+function pubGrade3Only_(g){
+var d = String(g.members_note || '');
+return d.indexOf('3年生') >= 0 && d.indexOf('1年生') < 0 && d.indexOf('2年生') < 0;
+}
+function pubCarTargets_(pl){
+var month = Number(pl.date.slice(5, 7)) || 0;
+var sepMar = month >= 9 || month <= 3;
+var out = [];
+(groups[pl.id] || []).forEach(function(g){
+var places = g.places || [];
+if (places.length && places.every(function(p){ return NO_CAR_PLACES_.indexOf(p) >= 0;})) return;
+var onsite = pubIsOnsite_(g);
+if (onsite && places.length < 2) return;
+if (sepMar && pubGrade3Only_(g)) return;
+var parts = [];
+var meet = String(g.meet_place || '').trim();
+if (!onsite && meet) parts.push(meet);
+places.forEach(function(p){ parts.push(p);});
+var line = (g.num? g.num + ' ': '') + parts.join(' → ');
+if (line) out.push(line);
+});
+return out;
+}
+function pubCarHtml_(pl){
+var dl = attDeadlineLabel_(pl);
+if (!dl) return '';
+var targets = pubCarTargets_(pl);
+if (!targets.length) return '';
+return '<div class="pub-car"><div class="pub-car-hd">《配車ご協力のお願い》</div>' +
+targets.map(function(t){ return '<div class="pub-car-line">' + esc(t) + '</div>';}).join('') +
+'<div class="pub-car-msg">◎配車にご協力可能な方は、上の「出欠を入力」から、<b class="pub-car-dl"></b>までに入力してください。</div></div>';
+}
+function pubGroupHtml_(pl, g, nightTitle, nightNoCar){
+var numHtml = g.num? '<span class="pub-gnum">' + ('①②③④⑤'.indexOf(g.num) + 1) + '</span>': '';
+var places = g.places || [];
+var placeLinks = places.map(function(nm){ return '<a href="javascript:void(0)" class="pub-plink" onclick="openPlaceInfo_(\'' + esc(nm) + '\')">' + esc(nm) + '</a>';}).join(' → ');
+var mems = String(g.members_note || '').split('\n').filter(function(x){ return x.trim()!== '';});
+var pills = mems.map(function(ln){ return '<span class="pub-mem-pill">' + esc(ln.replace(/^(\d年生)(?!　)/, '$1　')) + '</span>';}).join('');
+var catTags = catTagHtml_(g.cats);
+var band, placeHtml = '';
+if (mems.length) {
+band = '<div class="pub-gband"><div class="ttl">' + numHtml + '<span>' + pills + '</span></div></div>';
+placeHtml = '<div class="pub-place-line">' + placeLinks + (catTags? ' ' + catTags: '') + '</div>';
+} else {
+band = '<div class="pub-gband"><div class="ttl">' + numHtml + '<span class="pub-gplace">' + placeLinks + '</span>' + (catTags? ' ' + catTags: '') + '</div></div>';
+}
+var meetPlace = nightTitle && places.length? places[0]: String(g.meet_place || '').trim();
+var meetTime = String(g.start_time || '').trim();
+var endPlace = String(g.dissolve_place || '').trim() || '現地';
+var endTime = String(g.dissolve_time || '').trim();
+var tiles = '<div class="pub-tiles">' +
+'<div class="pub-tile meet"><div class="cap2">集合</div><div class="pl">' + esc(meetPlace || '未定') + '</div><div class="tm">' + esc(meetTime || '未定') + '</div></div>' +
+'<div class="pub-tile"><div class="cap2">解散</div><div class="pl">' + esc(endPlace) + '</div><div class="tm">' + esc(endTime || '未定') + '</div></div></div>';
+var sched = String(g.schedule || '').trim();
+var schedHtml = sched? '<div class="pub-sched">' + esc(sched) + '</div>': '';
+var sups = supDist_(pl).byNum[g.num] || [];
+var supHtml = '<div class="pub-sup-in">' + (sups.length? '<span class="pub-sup-cap">サポート</span>' + sups.map(function(lb){ return '<span class="pub-sup-chip">' + esc(lb) + '</span>';}).join(''): '') + '</div>';
+var leftCell;
+if (nightNoCar) {
+var memo = String(g.equip_memo || '').trim();
+leftCell = memo? '<div class="pub-act-l"><div class="pub-nightcar">道具車：' + esc(memo) + '</div></div>': '<div class="pub-act-l"><div class="pub-nightcar none">道具車は未定です</div></div>';
+} else if (confs[pl.id]) {
+leftCell = '<div class="pub-act-l"><button class="primary" type="button" style="width:100%;" onclick="goCars_(\'' + pl.id + '\')">配車のお知らせ ›</button></div>';
+} else {
+leftCell = '<div class="pub-act-l"><button class="primary" type="button" disabled style="width:100%;opacity:.55;">配車は未確定です</button></div>';
+}
+var eqL = eqListFor_(pl.id, g.num);
+var rightCell = '<div class="pub-act-r"><button class="primary" type="button" style="width:100%;" onclick="openEquipFor_(\'' + pl.id + '\')">道具リスト' + (eqL? '（' + esc(eqL.state) + '）': '') + ' ›</button></div>';
+return '<div class="pub-gcard">' + band + '<div class="pub-gbody">' + placeHtml + tiles + schedHtml + supHtml +
+'<div class="pub-actrow">' + leftCell + rightCell + '</div></div></div>';
+}
+function renderDetail_(){
+var box = document.getElementById('detailBox'); if (!box) return;
+var pl = planById_(detailId);
+if (!pl) { box.innerHTML = ''; return;}
+var past = isPast_(pl);
+var upd = pubHasUpdate_(pl)? pubFmtUpdated_(pl): '';
+var chips = '';
+if (eqLists.some(function(l){ return l.plan_id === pl.id;})) chips += '<span class="pub-chip eq">🧰 道具リスト</span>';
+if (confs[pl.id]) chips += '<span class="pub-chip car">🚗 配車のお知らせ</span>';
+var attBtn = (pl.status === '中止' || past)
+? '<button class="primary" type="button" disabled style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;opacity:.55;">出欠を入力 ›</button>'
+: '<button class="primary" type="button" style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;" onclick="goAtt(\'' + pl.id + '\')">出欠を入力 ›</button>';
+var html = '<button class="sub" type="button" onclick="showView_(\'pub\')">‹ 予定一覧</button>' +
+'<div class="card" style="margin-top:10px;"><div style="display:flex;gap:12px;align-items:flex-start;">' + dateBlock_(pl.date) +
+'<div style="flex:1;min-width:0;"><div style="margin-bottom:4px;">' + pubStatusBadge_(pl) + '</div>' +
+(chips? '<div class="pub-meta">' + chips + '</div>': '') +
+(upd? '<div class="pub-upd">最終更新：' + esc(upd) + '</div>': '') + '</div>' + attBtn + '</div>' +
+updInfoHtml_(pl) + '</div>';
+if (pubHasUpdate_(pl)) html += '<div class="pub-change">' + esc(pl.change_text) + '</div>';
+html += pubCarHtml_(pl);
+var nightTitle = String(pl.title || '').indexOf('ナイター') >= 0;
+var nightNoCar = isNightPlan_(pl);
+html += (groups[pl.id] || []).map(function(g){ return pubGroupHtml_(pl, g, nightTitle, nightNoCar);}).join('');
+var rest = supDist_(pl).rest;
+if (rest.length) html += '<div class="pub-sup-rest"><span class="pub-sup-cap">サポート（グループ未定）</span>' + rest.map(function(lb){ return '<span class="pub-sup-chip">' + esc(lb) + '</span>';}).join('') + '</div>';
+box.innerHTML = html;
+}
+var carsId = '';
+function goCars_(pid){
+carsId = pid;
+var pl = planById_(pid);
+var box = document.getElementById('carsBox');
+if (box && pl) box.innerHTML = '<button class="sub" type="button" onclick="openDetail(\'' + pid + '\')">‹ 予定詳細</button><div style="height:10px"></div>' + carNoticeHtml_(pl);
+showView_('cars');
+}
+function openPlaceInfo_(name){
+var nm = String(name || '').trim();
+var modal = document.getElementById('placeModal');
+var card = document.getElementById('placeModalCard');
+if (!modal ||!card) return;
+var place = null;
+places.forEach(function(p){ if (p.name === nm) place = p;});
+var html = '<h3 style="margin-top:0;">' + esc(nm || '場所の情報') + '</h3>';
+if (!place) {
+html += '<p class="note">この場所はマスタに未登録です。</p>';
+} else {
+if (place.photo_url) html += '<img class="pi-main" src="' + esc(place.photo_url) + '" alt="">';
+if (place.note) html += '<div style="font-weight:bold;margin:12px 0 4px;">注意事項</div><div class="pi-notes">' + esc(place.note) + '</div>';
+if (place.address) html += '<div style="font-weight:bold;margin:12px 0 4px;">住所</div><div style="font-size:14px;">' + esc(place.address) + '</div>';
+var q = (place.lat && place.lng)? (place.lat + ',' + place.lng): (place.address || nm);
+html += '<a href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) + '" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;height:48px;background:#f07d1a;color:#fff;border-radius:8px;font-weight:bold;font-size:16px;text-decoration:none;margin-top:12px;">地図アプリで開く</a>';
+}
+html += '<button class="sub" type="button" style="width:100%;margin-top:8px;" onclick="closePlaceInfo_()">閉じる</button>';
+card.innerHTML = html;
+modal.style.display = 'block';
+}
+function closePlaceInfo_(){ var m = document.getElementById('placeModal'); if (m) m.style.display = 'none';}
 function toggleCars_(){ var pl = planById_(detailId); (groups[pl.id] || []).forEach(function(g){ var el = document.getElementById('cars-' + g.id); if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none'; }); }
 function notYet_(){ alert('再現プロジェクト版では、まだ作っていません'); }
 function goAtt(pid){ curAtt = pid; tabGo('att'); }
@@ -1084,6 +1235,126 @@ function attPlanCardHtml_(pl){
     '<div class="att-pcard-main"><div style="margin-bottom:2px;">' + statusBadge_(pl.status) + '</div>' + gl +
     (dl ? '<div class="att-pcard-s">締切 ' + esc(dl) + '</div>' : '') + '</div>' +
     '<button type="button" class="att-pcard-chg">変更</button></div>';
+}
+function todayStr_(){
+  var d = new Date();
+  return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+}
+function ymd_(d){
+  return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+}
+/* 本番 japaneseHolidays_ の移植（ルール計算：固定日・ハッピーマンデー・春分/秋分・国民の休日・振替休日） */
+function japaneseHolidays_(year){
+  var set = {};
+  function add(m, d){ set[year + '-' + ('0' + m).slice(-2) + '-' + ('0' + d).slice(-2)] = true; }
+  function nthMonday(m, n){ var first = new Date(year, m - 1, 1); var off = (8 - first.getDay()) % 7; return 1 + off + (n - 1) * 7; }
+  function ys(d){ return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  add(1, 1); add(1, nthMonday(1, 2)); add(2, 11); add(2, 23);
+  add(3, Math.floor(20.8431 + 0.242194 * (year - 1980)) - Math.floor((year - 1980) / 4));
+  add(4, 29); add(5, 3); add(5, 4); add(5, 5);
+  add(7, nthMonday(7, 3)); add(8, 11); add(9, nthMonday(9, 3));
+  add(9, Math.floor(23.2488 + 0.242194 * (year - 1980)) - Math.floor((year - 1980) / 4));
+  add(10, nthMonday(10, 2)); add(11, 3); add(11, 23);
+  Object.keys(set).forEach(function(k){
+    var d = new Date(k + 'T00:00:00'); d.setDate(d.getDate() + 1);
+    var dow = d.getDay();
+    if (dow === 0 || dow === 6) return;
+    if (set[ys(d)]) return;
+    var next = new Date(d.getTime()); next.setDate(next.getDate() + 1);
+    if (set[ys(next)]) set[ys(d)] = true;
+  });
+  Object.keys(set).forEach(function(k){
+    var d = new Date(k + 'T00:00:00');
+    if (d.getDay() !== 0) return;
+    var n = new Date(d.getTime());
+    do { n.setDate(n.getDate() + 1); } while (set[ys(n)]);
+    set[ys(n)] = true;
+  });
+  return set;
+}
+[2025, 2026, 2027, 2028].forEach(function(y){ var hs = japaneseHolidays_(y); Object.keys(hs).forEach(function(k){ holidays_[k] = true; }); });
+function pubHasUpdate_(pl){
+  if (!pl || pl.status === '暫定') return false;
+  return !!(pl.change_text && String(pl.change_text).trim()) && pl.date >= todayStr_();
+}
+function pubFmtUpdated_(pl){
+  var m = String(pl.upd_at || '').match(/(\d{4})-(\d{1,2})-(\d{1,2})[T ](\d{1,2}):(\d{2})/);
+  if (!m) return '';
+  var d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return Number(m[2]) + '月' + Number(m[3]) + '日(' + WEEKDAYS[d.getDay()] + ') ' + Number(m[4]) + ':' + m[5];
+}
+function pubStatusBadge_(pl){
+  if (pl.status === '中止') return '<span class="pub-badge chushi">中止</span>';
+  if (pubHasUpdate_(pl)) return '<span class="pub-badge koushin">更新あり</span>';
+  if (pl.status === '暫定') return '<span class="pub-badge zantei">暫定</span>';
+  if (pl.status === '確定') return '<span class="pub-badge kakutei">確定</span>';
+  return '';
+}
+function catTagHtml_(cats){
+  return (cats || []).map(function(t){
+    var cls = 'cat-tag';
+    if (t === '公式戦') cls += ' game';
+    else if (t === '練習試合') cls += ' practice-game';
+    else if (t === '球団イベント' || EVENTS.indexOf(t) >= 0) cls += ' event';
+    return '<span class="' + cls + '">' + esc(t) + '</span>';
+  }).join(' ');
+}
+function supDist_(pl){
+  var gs = groups[pl.id] || [];
+  var byNum = {}, rest = [];
+  supAssign.filter(function(a){ return a.date === pl.date; }).forEach(function(a){
+    var f = null;
+    families.forEach(function(x){ if (x.id === a.family_id) f = x; });
+    if (!f) return;
+    var key = gs.length === 1 ? gs[0].num : (a.group_num || '');
+    var ok = false;
+    gs.forEach(function(g){ if (g.num === key) ok = true; });
+    if (key && ok) (byNum[key] = byNum[key] || []).push(f.name);
+    else rest.push(f.name);
+  });
+  return { byNum: byNum, rest: rest };
+}
+/* 本番 planChangeLines_ の移植（グループ同士を突き合わせて変更文を作る） */
+function planChangeLines_(oldPlan, oldGroups, newPlan, newGroups){
+  var lines = [];
+  function tv(x){ return String(x == null ? '' : x).trim(); }
+  var specs = [
+    [function(g){ return (g.places || []).join('、'); }, '活動場所'],
+    [function(g){ return g.meet_place; }, '集合場所'],
+    [function(g){ return g.start_time; }, '集合時刻'],
+    [function(g){ return g.members_note; }, 'メンバー'],
+    [function(g){ return g.schedule; }, 'スケジュール'],
+    [function(g){ return g.dissolve_place; }, '解散場所'],
+    [function(g){ return g.dissolve_time; }, '解散時刻'],
+    [function(g){ return (g.cats || []).join('、'); }, '活動概要']
+  ];
+  var subj = function(g){
+    if (g.num) return g.num;
+    var pl = g.places || [];
+    return pl.length ? pl[0] : 'グループ';
+  };
+  var n = Math.max(oldGroups.length, newGroups.length);
+  for (var i = 0; i < n; i++) {
+    var og = oldGroups[i], ng = newGroups[i];
+    if (og && !ng) { lines.push(subj(og) + 'が削除されました'); continue; }
+    if (!og && ng) { lines.push(subj(ng) + 'が追加されました'); continue; }
+    if (!og || !ng) continue;
+    var label = subj(ng);
+    specs.forEach(function(sp){ if (tv(sp[0](og)) !== tv(sp[0](ng))) lines.push(label + 'の' + sp[1] + 'が変更になりました'); });
+  }
+  if (tv(oldPlan && oldPlan.car_deadline) !== tv(newPlan && newPlan.car_deadline)) lines.push('配車の入力期限が変更になりました');
+  if (lines.length > 4) { lines = lines.slice(0, 4); lines.push('ほかにも変更があります'); }
+  return lines;
+}
+/* 本番 planUpdState_ の移植 */
+function planUpdState_(oldPlan, newStatus, changes, nowS){
+  var oldStatus = oldPlan ? String(oldPlan.status || '') : '';
+  if (oldPlan && oldStatus === '確定' && newStatus === '確定') {
+    if (changes && changes.length) return { updAt: nowS, changeText: changes.join('　') };
+    return { updAt: oldPlan.upd_at || nowS, changeText: oldPlan.change_text || '' };
+  }
+  if (newStatus === '確定') return { updAt: nowS, changeText: '' };
+  return { updAt: oldPlan ? (oldPlan.upd_at || null) : null, changeText: '' };
 }
 function pickNightCar_(pid, checked){
   if (!selResp[pid]) selResp[pid] = respOf_(pid, selFam[pid]);
@@ -2283,6 +2554,8 @@ async function savePlan_(){
   var dlDate = peVal_('pe-dl-date'), dlTime = peVal_('pe-dl-time');
   var deadline = '';
   if (dlDate) { var dd = new Date(dlDate + 'T00:00:00'); deadline = dlDate + (dlTime ? ' ' + dlTime : ''); }
+  var oldPlan = peId ? planById_(peId) : null;
+  var oldGroups = peId ? (groups[peId] || []).slice().sort(function(a, b){ return (a.sort || 0) - (b.sort || 0); }) : [];
   var row = { date: date, title: peVal_('pe-title'), status: peStatus, car_deadline: deadline, updated_at: new Date().toISOString() };
   var pid = peId;
   if (pid) {
@@ -2305,6 +2578,10 @@ async function savePlan_(){
   });
   var r3 = await sb.from('plan_groups').insert(grows);
   if (r3.error) { msg.textContent = 'グループの保存でエラー: ' + r3.error.message; return; }
+  var newGroups = ((await sb.from('plan_groups').select('*').eq('plan_id', pid)).data || []).slice().sort(function(a, b){ return (a.sort || 0) - (b.sort || 0); });
+  var changes2 = oldPlan ? planChangeLines_(oldPlan, oldGroups, row, newGroups) : [];
+  var updSt2 = planUpdState_(oldPlan, peStatus, changes2, new Date().toISOString());
+  await sb.from('plans').update({ change_text: updSt2.changeText, upd_at: updSt2.updAt }).eq('id', pid);
   peAfterSave = true;
   await load(); renderPlanEdit_();
   document.getElementById('pem').textContent = '保存しました';
@@ -2320,7 +2597,10 @@ async function peDelete_(){
 async function setPlanStatus_(st){
   if (st === '中止' && !await requireRoleP_('admin')) return;
   if (!peId) return;
-  var r = await sb.from('plans').update({ status: st, updated_at: new Date().toISOString() }).eq('id', peId);
+  var updRow = { status: st, updated_at: new Date().toISOString() };
+  if (st === '確定') { updRow.change_text = ''; updRow.upd_at = new Date().toISOString(); }
+  if (st === '暫定') { updRow.change_text = ''; }
+  var r = await sb.from('plans').update(updRow).eq('id', peId);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
   if (st !== '中止') peStatus = st;
   await load(); openPlanEdit(peId);
@@ -4333,10 +4613,10 @@ async function saveAtt(pid){
   var m2 = document.getElementById('m-' + pid); if (m2) m2.textContent = '保存しました';
 }
 function showView_(v){
-  ['pub','detail','att','support','staff','assign','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist'].forEach(function(k){
+  ['pub','detail','cars','att','support','staff','assign','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist'].forEach(function(k){
     document.getElementById('view-' + k).classList.toggle('active', k === v);
   });
-  var tab = v === 'detail' ? 'pub' : ((v === 'assign' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist') ? 'staff' : v);
+  var tab = (v === 'detail' || v === 'cars') ? 'pub' : ((v === 'assign' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist') ? 'staff' : v);
   ['pub','att','support','staff'].forEach(function(k){
     document.getElementById('btab-' + k).classList.toggle('active', k === tab);
   });
