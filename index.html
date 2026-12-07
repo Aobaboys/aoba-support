@@ -1416,7 +1416,7 @@ function renderAtt_(){
       var ch = STS.map(function(v){
         return '<label><input type="radio" name="st-' + pl.id + '-' + p.id + '" value="' + v + '"' + (cur===v?' checked':'') + (past?' disabled':'') + ' onchange="pickSt(\'' + pl.id + '\',\'' + p.id + '\',\'' + v + '\')"><span class="chip">' + v + '</span></label>';
       }).join('');
-      return '<div class="pl-row"><div class="pl-name">' + esc(p.name) + '<span class="gr">' + (p.grade ? p.grade + '年' : '') + '</span></div><div class="chips pl-chips">' + ch + '</div></div>';
+      return '<div class="pl-row"><div class="pl-name">' + esc(p.name) + '<span class="gr">' + (pGrade_(p, pl.date) ? pGrade_(p, pl.date) + '年' : '') + '</span></div><div class="chips pl-chips">' + ch + '</div></div>';
     }).join('');
     inner += banner + '<span class="note">選手</span>' + rows;
     if (night) {
@@ -1588,7 +1588,7 @@ function asPlayerGroup_(pl, p){
 var gs = groups[pl.id] || [];
 for (var i = 0; i < gs.length; i++) {
 var grades = groupGrades_(gs[i]);
-if (!grades || grades.indexOf(p.grade) >= 0) return gs[i].num || '';
+if (!grades || grades.indexOf(pGrade_(p, pl.date)) >= 0) return gs[i].num || '';
 }
 return '';
 }
@@ -2765,7 +2765,8 @@ function renderPlanEdit_(){
     '<label class="field"><span>タイトル</span><select id="pe-title" onchange="peTitleChange_()"><option value="">（選択）</option>' +
       PLAN_TITLES.map(function(t){ return '<option>' + t + '</option>'; }).join('') + '</select></label>' +
     '<div id="pe-tpl-row" style="display:none;"><span class="note">テンプレート（選ぶと、いちばん上のグループに入ります）</span>' +
-      '<div id="pe-tpl-list" style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px;"><span class="note">テンプレートはまだありません。「マスタ確認・編集」の「テンプレート」から作れます。</span></div></div>' +
+      '<div id="pe-tpl-list" style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px;">' +
+      (planTpls.length ? planTpls.map(function(t){ return '<button class="sub" type="button" onclick="peApplyTpl_(\'' + t.id + '\')">' + esc(t.name || '（無名）') + '</button>'; }).join('') : '<span class="note">テンプレートはまだありません。「マスタ確認・編集」の「テンプレート」から作れます。</span>') + '</div></div>' +
     '<div id="pe-deadline-row"><label class="field"><span>配車協力入力期限</span></label>' +
     '<div class="row2">' +
       '<label class="field"><span>日付</span><input type="date" id="pe-dl-date"></label>' +
@@ -2841,6 +2842,30 @@ function peCopyCancelText_(){
   var ta = document.getElementById('pe-cancel-text'); if (!ta || !ta.value) return;
   ta.select();
   if (navigator.clipboard) navigator.clipboard.writeText(ta.value);
+}
+function peApplyTpl_(tid){
+  var t = null;
+  planTpls.forEach(function(x){ if (x.id === tid) t = x; });
+  if (!t) return;
+  peSync_();
+  if (!peGroups.length) peGroups = [blankGroup_(0)];
+  var g = peGroups[0];
+  var pls = String(t.place || '').split('、').map(function(x){ return x.trim(); }).filter(function(x){ return x !== ''; });
+  if (pls.length) g.places = pls;
+  if (t.members_note) g.members = t.members_note;
+  var tm = String(t.meet_text || '').match(/(\d+)時(\d+)分(集合|出発)/);
+  if (tm) { g.time = Number(tm[1]) + ':' + tm[2]; g.kind = tm[3]; }
+  var ev = String(t.dissolve_time || '');
+  var em = ev.match(/(\d{1,2}):(\d{2})/) || ev.match(/(\d{1,2})時(\d{1,2})分/);
+  g.endtime = em ? (Number(em[1]) + ':' + ('0' + em[2]).slice(-2)) : ev;
+  if (t.dissolve_place) g.end = t.dissolve_place;
+  if (t.schedule) g.schedule = t.schedule;
+  if (t.free_text) g.free = t.free_text;
+  if (t.equip_memo) g.carmemo = t.equip_memo;
+  renderPlanEdit_();
+  if (t.title) { var tEl = document.getElementById('pe-title'); if (tEl) tEl.value = t.title; }
+  peApplyTitleFields_();
+  showMsg('テンプレート「' + (t.name || '') + '」を入れました。');
 }
 function todayDs_(){ var d = new Date(); return d.getFullYear() + '-' + ('0'+(d.getMonth()+1)).slice(-2) + '-' + ('0'+d.getDate()).slice(-2); }
 function peDateChange_(){
@@ -3409,8 +3434,8 @@ function renderReportForm_(box){
     return '<button type="button" class="' + (i===repGroupIdx?'on':'') + '" onclick="repSetGroup_(' + i + ')">グループ' + (i + 1) + '</button>';
   }).join('');
   var cand = [];
-  supAssign.forEach(function(a){ if (a.date === repDate) { var f = famById_(a.family_id); if (f && cand.indexOf(f.name) < 0) cand.push(f.name); } });
-  if (!cand.length) families.forEach(function(f){ cand.push(f.name); });
+  supAssign.forEach(function(a){ if (a.date === repDate) { var f = famById_(a.family_id); if (f) { var nm = f.reporter_name || f.name; if (cand.indexOf(nm) < 0) cand.push(nm); } } });
+  if (!cand.length) families.forEach(function(f){ cand.push(f.reporter_name || f.name); });
   var carCand = [];
   var pl = null; plans.forEach(function(x){ if (x.date === repDate) pl = x; });
   if (pl) {
@@ -3556,17 +3581,40 @@ function allPlayers_(){
   return out;
 }
 var meTab = '家族', meEditId = null, meExportOpen = false;
-var ME_TABS2 = ['家族', '選手', '車', '同乗者', '場所', '道具', 'スタッフ'];
-var ME_TABLE2 = { '家族': 'families', '選手': 'players', '車': 'cars', '同乗者': 'riders', '場所': 'places', '道具': 'equipment_items', 'スタッフ': 'staff' };
+var ME_TABS2 = ['家族', '選手', '車', '同乗者', '場所', '文面', '係・連絡先', 'サポート表', '道具', 'スタッフ', 'テンプレート'];
+var ME_TABLE2 = { '家族': 'families', '選手': 'players', '車': 'cars', '同乗者': 'riders', '場所': 'places', '文面': 'notice_texts', '係・連絡先': 'absence_contacts', '道具': 'equipment_items', 'スタッフ': 'staff', 'テンプレート': 'plan_templates' };
+var meAll = {};
+var noticeTexts = [], planTpls = [];
+var meDelOpen = false;
+function meSrc_(tab){ return meAll[ME_TABLE2[tab]] || []; }
 function openMasters(){ requireRole_('admin', function(){ meEditId = null; renderMasters_(); showView_('masters'); window.scrollTo(0,0); }); }
+function pGrade_(p, ds){
+  var f = famById_(p.family_id);
+  var k = p.kiki != null ? p.kiki : (f ? f.kiki : null);
+  if (k == null) return null;
+  var g = gradeOf_(k, ds || todayDs_());
+  return (g >= 0 && g <= 3) ? g : null;
+}
+function gradeLabel2_(g){ return g == null ? '' : (g === 0 ? '6年' : g + '年'); }
+function nText_(kubun, item, fallback){
+  for (var i = 0; i < noticeTexts.length; i++) {
+    var t = noticeTexts[i];
+    if (t.kubun === kubun && t.item === item && t.body) return t.body;
+  }
+  return fallback;
+}
 function meRows_(tab){
-  if (tab === '家族') return families.map(function(f){ return { id: f.id, t: f.name + 'さん', s: f.kiki ? f.kiki + '期' : '' }; });
-  if (tab === '選手') return allPlayers_().map(function(p){ var f = famById_(p.family_id); return { id: p.id, t: p.name, s: (f ? f.name : '?') + '・' + (p.grade || '') + '年' }; });
-  if (tab === '車') return cars.map(function(c){ var f = c.family_id ? famById_(c.family_id) : null; return { id: c.id, t: c.label, s: (c.is_team_car ? 'チーム車' : (f ? f.name : '')) + ' 定員' + (c.capacity_total != null ? c.capacity_total : '—') + '／選手' + (c.capacity_players != null ? c.capacity_players : '—') + '／道具時' + (c.capacity_players_equip != null ? c.capacity_players_equip : '—') }; });
-  if (tab === '同乗者') return ridersM.map(function(x){ var f = famById_(x.family_id); return { id: x.id, t: (f ? f.name : '?') + '家 ' + (x.name || ''), s: (x.relation || '') + (x.usually ? '・普段同乗：' + x.usually : '') }; });
-  if (tab === '場所') return places.map(function(x){ return { id: x.id, t: x.name, s: (x.address || '') + ((x.lat == null || x.lng == null) ? '・座標未取得（報告の距離計算ができません）' : '') + (x.reservable ? '・予約対象' : '') }; });
-  if (tab === '道具') return eqItems.map(function(x){ return { id: x.id, t: x.name, s: '' }; });
-  return staffList.map(function(x){ return { id: x.id, t: x.name, s: x.role || '' }; });
+  var live = meSrc_(tab).filter(function(r){ return !r.deleted_at; });
+  if (tab === '家族') return live.map(function(f){ return { id: f.id, t: f.name + 'さん', s: [f.kiki ? f.kiki + '期' : '', f.reporter_name ? '報告者：' + f.reporter_name : '', f.note || ''].filter(Boolean).join('・') }; });
+  if (tab === '選手') return live.map(function(p){ var f = famById_(p.family_id); return { id: p.id, t: p.name, s: [(f ? f.name : '?'), gradeLabel2_(pGrade_(p)), p.note || ''].filter(Boolean).join('・') }; });
+  if (tab === '車') return live.map(function(c){ var f = c.family_id ? famById_(c.family_id) : null; return { id: c.id, t: c.label, s: [(c.is_team_car ? 'チーム車' : (f ? f.name : '')), c.model || '', '定員' + (c.capacity_total != null ? c.capacity_total : '—') + '／選手' + (c.capacity_players != null ? c.capacity_players : '—') + '／道具時' + (c.capacity_players_equip != null ? c.capacity_players_equip : '—'), c.driver ? '運転者：' + c.driver : ''].filter(Boolean).join(' ') }; });
+  if (tab === '同乗者') return live.map(function(x){ var f = famById_(x.family_id); return { id: x.id, t: (f ? f.name : '?') + '家 ' + (x.name || ''), s: (x.relation || '') + (x.usually ? '・普段同乗：' + x.usually : '') }; });
+  if (tab === '場所') return live.map(function(x){ return { id: x.id, t: x.name, s: (x.address || '') + ((x.lat == null || x.lng == null) ? '・座標未取得（報告の距離計算ができません）' : '') + (x.reservable ? '・予約対象' : '') }; });
+  if (tab === '文面') return live.map(function(x){ return { id: x.id, t: (x.kubun || '') + '・' + (x.item || ''), s: String(x.body || '').slice(0, 40) }; });
+  if (tab === '係・連絡先') return live.map(function(x){ return { id: x.id, t: x.name || '', s: [(x.kubun || ''), x.target || '', x.contact || ''].filter(Boolean).join('・') }; });
+  if (tab === '道具') return live.map(function(x){ return { id: x.id, t: x.name, s: [(x.qty_default != null ? '標準' + x.qty_default : ''), x.note || ''].filter(Boolean).join('・') }; });
+  if (tab === 'テンプレート') return live.map(function(x){ return { id: x.id, t: x.name || '（無名）', s: x.title || '' }; });
+  return live.map(function(x){ return { id: x.id, t: x.name, s: [(x.role || ''), x.car_target || '', x.note || ''].filter(Boolean).join('・') }; });
 }
 function meWarnings2_(){
   var out = [];
@@ -3576,30 +3624,65 @@ function meWarnings2_(){
   if (bad.length) out.push('サポートが1日に3家以上、または同じ家族が重複している日：' + bad.slice(0, 4).map(supFmtDate2_).join('、') + (bad.length > 4 ? ' ほか' + (bad.length - 4) + '件' : '') + '（サポート割当の画面で直してください）');
   var noCoord = places.filter(function(x){ return x.lat == null || x.lng == null; }).map(function(x){ return x.name; });
   if (noCoord.length) out.push('座標未取得の場所：' + noCoord.slice(0, 6).join('、') + (noCoord.length > 6 ? ' ほか' + (noCoord.length - 6) + '件' : '') + '（活動報告の距離計算ができません）');
+  var famIds = {}; families.forEach(function(f){ famIds[f.id] = 1; });
+  var badP = allPlayers_().filter(function(p){ return !famIds[p.family_id]; }).map(function(p){ return p.name; });
+  if (badP.length) out.push('家族マスタにない家族を指している選手：' + badP.slice(0, 6).join('、') + (badP.length > 6 ? ' ほか' : '') + '（家族が削除済みの可能性）');
+  var badC = cars.filter(function(c){ return !c.is_team_car && c.family_id && !famIds[c.family_id]; }).map(function(c){ return c.label; });
+  if (badC.length) out.push('家族マスタにない家族を指している車：' + badC.slice(0, 6).join('、') + (badC.length > 6 ? ' ほか' : '') + '（家族が削除済みの可能性）');
   var badRiders = ridersM.filter(function(r){ return !famById_(r.family_id); });
   if (badRiders.length) out.push('家族マスタにない家族を指している同乗者：' + badRiders.length + '件（家族が削除済みの可能性）');
+  return out;
+}
+function meDelRows_(){
+  var out = [];
+  Object.keys(ME_TABLE2).forEach(function(tab){
+    meSrc_(tab).forEach(function(r){ if (r.deleted_at) out.push({ tab: tab, row: r }); });
+  });
   return out;
 }
 function renderMasters_(){
   var box = document.getElementById('mastersBox'); if (!box) return;
   var w = meWarnings2_();
+  var delRows = meDelRows_();
   box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
     '<div class="card" style="margin-top:10px;"><h2 style="margin:0;">💾 データの書き出し <button class="sub" type="button" style="height:32px;font-size:12px;padding:0 10px;float:right;" onclick="meExportOpen=!meExportOpen; renderMasters_();">' + (meExportOpen ? '閉じる' : '開く') + '</button></h2>' +
-    (meExportOpen ? '<div><p class="note">マスタと主なデータ（家族・選手・車・場所・スタッフ・道具・予定・サポート期間・サポート割当・グランド予約・ご意見箱）をExcelファイルで書き出します。</p>' +
+    (meExportOpen ? '<div><p class="note">全13シート（家族・選手・車・同乗者・場所・係・連絡先・サポート表・文面・道具・道具テンプレ・スタッフ・予定スタッフ・テンプレート）をExcelファイルで書き出します。削除済みの行も含まれます。</p>' +
     '<button class="primary" type="button" onclick="meExport_()">Excelに書き出す</button>' +
     '<p class="note" id="meExportMsg" style="margin:6px 0 0;"></p></div>' : '') + '</div>' +
     '<div class="card"><h2 style="margin:0 0 6px;">⚾ マスタ確認・編集</h2>' +
     (w.length ? '<div style="background:#fff7e0;border:1px solid #e3c86b;border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.7;margin-bottom:10px;"><b>⚠ マスタの確認ポイント</b><br>' + w.map(function(x){ return '・' + esc(x); }).join('<br>') + '</div>' : '') +
     '<div style="display:flex;flex-wrap:wrap;gap:6px;">' + ME_TABS2.map(function(t){ return '<button type="button" class="me-chip' + (meTab === t ? ' active' : '') + '" onclick="meTab=\'' + t + '\'; meEditId=null; renderMasters_();">' + t + '</button>'; }).join('') + '</div>' +
-    '<input type="text" id="meFilter" placeholder="キーワードで絞り込み（名前など）" oninput="meRenderList_()" style="width:100%;height:44px;padding:0 10px;font-size:16px;border:1px solid #bbb;border-radius:8px;margin-top:10px;">' +
-    '<div id="meList" style="margin-top:6px;"></div>' +
-    '<button class="sub" type="button" style="width:100%;" onclick="meOpenForm_(null)">＋ 新規追加</button>' +
-    '<div id="meFormWrap"></div></div>';
+    (meTab === 'サポート表'
+      ? '<p class="note" style="margin:10px 0 6px;">サポート表マスタ（見るだけ）です。割り振りの変更はサポート割当の画面でしてください。</p><div id="meList" style="margin-top:6px;"></div>'
+      : '<input type="text" id="meFilter" placeholder="キーワードで絞り込み（名前・住所など）" oninput="meRenderList_()" style="width:100%;height:44px;padding:0 10px;font-size:16px;border:1px solid #bbb;border-radius:8px;margin-top:10px;">' +
+        '<div id="meList" style="margin-top:6px;"></div>' +
+        '<button class="sub" type="button" style="width:100%;" onclick="meOpenForm_(null)">＋ 新規追加</button>' +
+        '<div id="meFormWrap"></div>') +
+    '</div>' +
+    '<div class="card"><h2 style="margin:0;">🗑 削除済みの管理 <button class="sub" type="button" style="height:32px;font-size:12px;padding:0 10px;float:right;" onclick="meDelOpen=!meDelOpen; renderMasters_();">' + (meDelOpen ? '削除済みの管理を閉じる' : '削除済みの管理を開く') + '</button></h2>' +
+    (meDelOpen ? (delRows.length ? delRows.map(function(d){
+        var label = d.tab === '家族' ? (d.row.name + 'さん') : (d.row.name || d.row.label || ((d.row.kubun || '') + '・' + (d.row.item || '')));
+        return '<div class="me-row"><div style="font-weight:bold;">' + esc(d.tab) + '：' + esc(label) + '</div>' +
+          '<div style="font-size:12px;color:#666;">削除日：' + esc(String(d.row.deleted_at).slice(0, 10)) + '</div>' +
+          '<div class="dt-row"><button class="sub" type="button" onclick="meRestore_(\'' + ME_TABLE2[d.tab] + '\',\'' + d.row.id + '\')">復元する</button>' +
+          '<button class="danger" type="button" onclick="mePurge_(\'' + ME_TABLE2[d.tab] + '\',\'' + d.row.id + '\')">完全に削除する</button></div></div>';
+      }).join('') : '<p class="note">削除済みのデータはありません。</p>') : '') + '</div>';
   meRenderList_();
-  if (meEditId !== null) meRenderForm_();
+  if (meEditId !== null && meTab !== 'サポート表') meRenderForm_();
 }
 function meRenderList_(){
   var box = document.getElementById('meList'); if (!box) return;
+  if (meTab === 'サポート表') {
+    var rows = supAssign.slice().sort(function(a, b){ return a.date < b.date ? -1 : 1; });
+    if (!rows.length) { box.innerHTML = '<p class="note">データがありません。</p>'; return; }
+    box.innerHTML = rows.map(function(a){
+      var f = famById_(a.family_id);
+      var g = a.group_override || a.group_num || '';
+      return '<div class="me-row"><div style="font-weight:bold;">' + esc(supFmtDate2_(a.date)) + '　' + esc(f ? f.name : '?') + '</div>' +
+        '<div style="font-size:12px;color:#666;">' + (g ? 'グループ：' + esc(g) : 'グループ：自動判定') + '</div></div>';
+    }).join('');
+    return;
+  }
   var kwEl = document.getElementById('meFilter');
   var kw = kwEl ? kwEl.value.trim().toLowerCase() : '';
   var rows = meRows_(meTab);
@@ -3612,7 +3695,7 @@ function meRenderList_(){
   }).join('');
 }
 function meRecord_(id){
-  var src = { '家族': families, '選手': allPlayers_(), '車': cars, '同乗者': ridersM, '場所': places, '道具': eqItems, 'スタッフ': staffList }[meTab] || [];
+  var src = meSrc_(meTab);
   for (var i = 0; i < src.length; i++) if (src[i].id === id) return src[i];
   return null;
 }
@@ -3621,45 +3704,86 @@ function meRenderForm_(){
   var wrap = document.getElementById('meFormWrap'); if (!wrap) return;
   var r = meEditId ? meRecord_(meEditId) : null;
   var famOpts = function(sel){ return families.map(function(f){ return '<option value="' + f.id + '"' + (f.id === sel ? ' selected' : '') + '>' + esc(f.name) + '</option>'; }).join(''); };
+  var sel = function(id, opts, cur){ return '<select id="' + id + '">' + opts.map(function(x){ return '<option value="' + x + '"' + (String(cur == null ? '' : cur) === x ? ' selected' : '') + '>' + (x || '（未設定）') + '</option>'; }).join('') + '</select>'; };
   var h = '<div style="border-top:1px solid #e3ebf3;margin-top:12px;padding-top:10px;">';
   if (meTab === '家族') {
     h += '<label class="field"><span>姓</span><input type="text" id="me-name" value="' + esc(r ? r.name : '') + '"></label>' +
-      '<label class="field"><span>期</span><input type="number" id="me-kiki" value="' + (r && r.kiki != null ? r.kiki : '') + '"></label>';
+      '<label class="field"><span>期</span><input type="number" id="me-kiki" value="' + (r && r.kiki != null ? r.kiki : '') + '"></label>' +
+      '<label class="field"><span>報告者表記</span><input type="text" id="me-reporter" value="' + esc(r ? (r.reporter_name || '') : '') + '" placeholder="例：田中母"></label>' +
+      '<label class="field"><span>備考</span><input type="text" id="me-note" value="' + esc(r ? (r.note || '') : '') + '"></label>';
   } else if (meTab === '選手') {
     h += '<label class="field"><span>家族</span><select id="me-fam">' + famOpts(r ? r.family_id : '') + '</select></label>' +
       '<label class="field"><span>名前（表示名）</span><input type="text" id="me-name" value="' + esc(r ? r.name : '') + '"></label>' +
-      '<label class="field"><span>学年</span><select id="me-grade">' + [1, 2, 3, 4, 5, 6].map(function(g){ return '<option value="' + g + '"' + (r && r.grade === g ? ' selected' : '') + '>' + g + '年</option>'; }).join('') + '</select></label>';
+      '<label class="field"><span>期（空なら家族の期で計算）</span><input type="number" id="me-kiki" value="' + (r && r.kiki != null ? r.kiki : '') + '"></label>' +
+      '<p class="note">学年は期から自動で出ます' + (r ? '（いまは ' + gradeLabel2_(pGrade_(r)) + '）' : '') + '。</p>' +
+      '<label class="field"><span>備考</span><input type="text" id="me-note" value="' + esc(r ? (r.note || '') : '') + '"></label>';
   } else if (meTab === '車') {
-    h += '<label class="field"><span>所有</span><select id="me-fam"><option value="">チーム車</option>' + famOpts(r ? r.family_id : '') + '</select></label>' +
-      '<label class="field"><span>表示名（車種など）</span><input type="text" id="me-label" value="' + esc(r ? r.label : '') + '" placeholder="例：田中家の車"></label>' +
+    h += '<label class="field"><span>家族ID／所有</span><select id="me-fam"><option value="">チーム</option>' + famOpts(r ? r.family_id : '') + '</select></label>' +
+      '<label class="field"><span>所有区分</span><input type="text" id="me-own" value="' + (r ? (r.is_team_car ? 'チーム' : '家族') : '家族') + '" readonly></label>' +
+      '<label class="field"><span>運転者</span><input type="text" id="me-driver" value="' + esc(r ? (r.driver || '') : '') + '" placeholder="例：田中父"></label>' +
+      '<label class="field"><span>車種</span><input type="text" id="me-model" value="' + esc(r ? (r.model || '') : '') + '" placeholder="例：ノア"></label>' +
+      '<label class="field"><span>表示名</span><input type="text" id="me-label" value="' + esc(r ? r.label : '') + '" placeholder="例：田中家の車"></label>' +
       '<label class="field"><span>車全体の定員</span><input type="number" id="me-cap" value="' + (r && r.capacity_total != null ? r.capacity_total : '') + '"></label>' +
       '<label class="field"><span>選手が乗れる人数（通常時・運転手除く）</span><input type="number" id="me-capp" value="' + (r && r.capacity_players != null ? r.capacity_players : '') + '"></label>' +
-      '<label class="field"><span>選手が乗れる人数（道具・サポート道具車のとき）</span><input type="number" id="me-cappe" value="' + (r && r.capacity_players_equip != null ? r.capacity_players_equip : '') + '"></label>';
+      '<label class="field"><span>選手が乗れる人数（道具・サポート道具車のとき）</span><input type="number" id="me-cappe" value="' + (r && r.capacity_players_equip != null ? r.capacity_players_equip : '') + '"></label>' +
+      '<label class="field"><span>道具積載</span>' + sel('me-caneq', ['', '可', '不可'], r ? r.can_equip : '') + '</label>' +
+      '<label class="field"><span>運転できる人</span>' + sel('me-drivers', ['', '両方OK', '父のみ', '母のみ'], r ? r.drivers : '') + '</label>' +
+      '<label class="field"><span>備考</span><input type="text" id="me-note" value="' + esc(r ? (r.note || '') : '') + '"></label>';
   } else if (meTab === '同乗者') {
     h += '<label class="field"><span>家族</span><select id="me-fam">' + famOpts(r ? r.family_id : '') + '</select></label>' +
       '<label class="field"><span>同乗者（続柄）</span><input type="text" id="me-relation" value="' + esc(r ? (r.relation || '') : '') + '" placeholder="例：妹"></label>' +
       '<label class="field"><span>名前</span><input type="text" id="me-name" value="' + esc(r ? (r.name || '') : '') + '"></label>' +
-      '<label class="field"><span>普段同乗するか</span><select id="me-usually">' + ['', 'する', 'しない'].map(function(x){ return '<option value="' + x + '"' + (r && (r.usually || '') === x ? ' selected' : '') + '>' + (x || '（未設定）') + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>普段同乗するか</span>' + sel('me-usually', ['', 'はい', 'いいえ'], r ? r.usually : '') + '</label>' +
       '<label class="field"><span>備考</span><input type="text" id="me-note" value="' + esc(r ? (r.note || '') : '') + '"></label>';
   } else if (meTab === '場所') {
     h += '<label class="field"><span>場所名（統一）</span><input type="text" id="me-name" value="' + esc(r ? r.name : '') + '"></label>' +
+      '<label class="field"><span>別名・表記ゆれ</span><input type="text" id="me-aliases" value="' + esc(r ? (r.aliases || '') : '') + '" placeholder="例：美東小"></label>' +
       '<label class="field"><span>住所</span><input type="text" id="me-address" value="' + esc(r ? (r.address || '') : '') + '"></label>' +
       '<label class="field"><span>緯度</span><input type="text" id="me-lat" value="' + (r && r.lat != null ? r.lat : '') + '"></label>' +
       '<label class="field"><span>経度</span><input type="text" id="me-lng" value="' + (r && r.lng != null ? r.lng : '') + '"></label>' +
       '<div class="btn-row"><button type="button" class="sub" onclick="meGeocode_()">座標を取得する（住所または場所名で検索）</button></div>' +
       '<p class="note" id="meGeoMsg" style="margin:4px 0 0;"></p>' +
-      '<label class="field"><span>予約対象（グランド予約の候補に出す）</span><select id="me-res"><option value=""' + (r && r.reservable ? '' : ' selected') + '>対象外</option><option value="1"' + (r && r.reservable ? ' selected' : '') + '>対象</option></select></label>';
+      '<label class="field"><span>予約対象（グランド予約の候補に出す）</span><select id="me-res"><option value=""' + (r && r.reservable ? '' : ' selected') + '>対象外</option><option value="1"' + (r && r.reservable ? ' selected' : '') + '>対象</option></select></label>' +
+      '<label class="field"><span>注意事項</span><textarea id="me-note2" rows="3">' + esc(r ? (r.note || '') : '') + '</textarea></label>' +
+      '<label class="field"><span>写真（Google Driveの共有URLを1行に1つ）</span><textarea id="me-photo" rows="2">' + esc(r ? (r.photo_url || '') : '') + '</textarea></label>' +
+      '<label class="field"><span>備考</span><input type="text" id="me-note" value="' + esc(r ? (r.memo || '') : '') + '"></label>';
+  } else if (meTab === '文面') {
+    h += '<label class="field"><span>区分</span><input type="text" id="me-kubun" value="' + esc(r ? (r.kubun || '') : '') + '" placeholder="例：配信1"></label>' +
+      '<label class="field"><span>項目</span><input type="text" id="me-item" value="' + esc(r ? (r.item || '') : '') + '" placeholder="例：配車募集"></label>' +
+      '<label class="field"><span>内容</span><textarea id="me-body" rows="4">' + esc(r ? (r.body || '') : '') + '</textarea></label>' +
+      '<label class="field"><span>備考</span><input type="text" id="me-note" value="' + esc(r ? (r.note || '') : '') + '"></label>';
+  } else if (meTab === '係・連絡先') {
+    h += '<label class="field"><span>区分</span><input type="text" id="me-kubun" value="' + esc(r ? (r.kubun || '欠席連絡') : '欠席連絡') + '"></label>' +
+      '<label class="field"><span>対象（月・学年など）</span><input type="text" id="me-target" value="' + esc(r ? (r.target || '') : '') + '"></label>' +
+      '<label class="field"><span>名前／担当</span><input type="text" id="me-name" value="' + esc(r ? (r.name || '') : '') + '"></label>' +
+      '<label class="field"><span>連絡先</span><input type="text" id="me-contact" value="' + esc(r ? (r.contact || '') : '') + '"></label>' +
+      '<label class="field"><span>備考</span><input type="text" id="me-note" value="' + esc(r ? (r.note || '') : '') + '"></label>';
   } else if (meTab === '道具') {
     h += '<label class="field"><span>品目名</span><input type="text" id="me-name" value="' + esc(r ? r.name : '') + '"></label>' +
       '<label class="field"><span>標準数量</span><input type="number" id="me-qty" value="' + (r && r.qty_default != null ? r.qty_default : 1) + '"></label>' +
       '<label class="field"><span>備考</span><input type="text" id="me-note" value="' + esc(r ? (r.note || '') : '') + '"></label>';
+  } else if (meTab === 'テンプレート') {
+    h += '<label class="field"><span>テンプレート名</span><input type="text" id="me-name" value="' + esc(r ? (r.name || '') : '') + '"></label>' +
+      '<label class="field"><span>タイトル</span><select id="me-title"><option value=""></option>' + PLAN_TITLES.map(function(t){ return '<option' + (r && r.title === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>活動場所</span><input type="text" id="me-place" value="' + esc(r ? (r.place || '') : '') + '"></label>' +
+      '<label class="field"><span>集合/出発時刻（例：18時20分集合）</span><input type="text" id="me-meet" value="' + esc(r ? (r.meet_text || '') : '') + '"></label>' +
+      '<label class="field"><span>解散時刻（例：21:30）</span><input type="text" id="me-dtime" value="' + esc(r ? (r.dissolve_time || '') : '') + '"></label>' +
+      '<label class="field"><span>解散場所</span><input type="text" id="me-dplace" value="' + esc(r ? (r.dissolve_place || '') : '') + '"></label>' +
+      '<label class="field"><span>対象メンバー説明</span><input type="text" id="me-members" value="' + esc(r ? (r.members_note || '') : '') + '"></label>' +
+      '<label class="field"><span>スケジュール本文</span><textarea id="me-schedule" rows="3">' + esc(r ? (r.schedule || '') : '') + '</textarea></label>' +
+      '<label class="field"><span>自由記入</span><textarea id="me-free" rows="2">' + esc(r ? (r.free_text || '') : '') + '</textarea></label>' +
+      '<label class="field"><span>道具車メモ</span><textarea id="me-carmemo" rows="2">' + esc(r ? (r.equip_memo || '') : '') + '</textarea></label>' +
+      '<label class="field"><span>備考</span><input type="text" id="me-note" value="' + esc(r ? (r.note || '') : '') + '"></label>';
   } else {
     h += '<label class="field"><span>名前</span><input type="text" id="me-name" value="' + esc(r ? r.name : '') + '"></label>' +
-      '<label class="field"><span>役割（スタッフ予定入力の対象）</span><select id="me-role">' + ['', '監督', 'コーチ', 'マネージャー'].map(function(x){ return '<option value="' + x + '"' + (r && (r.role || '') === x ? ' selected' : '') + '>' + (x || '（なし）') + '</option>'; }).join('') + '</select></label>';
+      '<label class="field"><span>スタッフ車対象</span>' + sel('me-cartarget', ['', '対象外'], r ? r.car_target : '') + '</label>' +
+      '<label class="field"><span>備考</span><input type="text" id="me-note" value="' + esc(r ? (r.note || '') : '') + '"></label>' +
+      '<label class="field"><span>役割（スタッフ予定入力の対象）</span>' + sel('me-role', ['', '監督', 'コーチ', 'マネージャー'], r ? r.role : '') + '</label>';
   }
   h += '<div class="dt-row"><button class="primary" type="button" onclick="meSave_()">' + (r ? '保存する' : '追加する') + '</button>' +
     (r ? '<button class="danger" type="button" onclick="meDelete_()">削除する</button>' : '') +
     '<button class="sub" type="button" onclick="meEditId=null; renderMasters_();">閉じる</button></div>' +
+    '<p class="note" style="margin:6px 0 0;">削除は「削除済み」に入り、あとから復元できます（完全な削除は「削除済みの管理」から）。</p>' +
     '<p class="note" id="meMsg" style="margin:6px 0 0;"></p></div>';
   wrap.innerHTML = h;
 }
@@ -3683,13 +3807,16 @@ async function meGeocode_(){
 function meNum_(id){ var v = parseInt(meVal_(id), 10); return isNaN(v) ? null : v; }
 async function meSave_(){
   var obj = null;
-  if (meTab === '家族') { var n = meVal_('me-name').trim(); if (!n) return; obj = { name: n, kiki: meNum_('me-kiki') }; }
-  else if (meTab === '選手') { var n2 = meVal_('me-name').trim(); if (!n2) return; obj = { family_id: meVal_('me-fam'), name: n2, grade: meNum_('me-grade') }; }
-  else if (meTab === '車') { var l = meVal_('me-label').trim(); if (!l) return; var fid = meVal_('me-fam'); obj = { family_id: fid || null, is_team_car: !fid, label: l, capacity_total: meNum_('me-cap'), capacity_players: meNum_('me-capp'), capacity_players_equip: meNum_('me-cappe') }; }
-  else if (meTab === '同乗者') { obj = { family_id: meVal_('me-fam'), relation: meVal_('me-relation'), name: meVal_('me-name'), usually: meVal_('me-usually'), note: meVal_('me-note') }; }
-  else if (meTab === '場所') { var n3 = meVal_('me-name').trim(); if (!n3) return; var latV = parseFloat(meVal_('me-lat')); var lngV = parseFloat(meVal_('me-lng')); obj = { name: n3, reservable: meVal_('me-res') === '1', address: meVal_('me-address'), lat: isNaN(latV) ? null : latV, lng: isNaN(lngV) ? null : lngV }; }
+  if (meTab === '家族') { var n = meVal_('me-name').trim(); if (!n) return; obj = { name: n, kiki: meNum_('me-kiki'), reporter_name: meVal_('me-reporter'), note: meVal_('me-note') }; }
+  else if (meTab === '選手') { var n2 = meVal_('me-name').trim(); if (!n2) return; obj = { family_id: meVal_('me-fam'), name: n2, kiki: meNum_('me-kiki'), note: meVal_('me-note') }; }
+  else if (meTab === '車') { var l = meVal_('me-label').trim(); if (!l) return; var fid = meVal_('me-fam'); obj = { family_id: fid || null, is_team_car: !fid, label: l, driver: meVal_('me-driver'), model: meVal_('me-model'), capacity_total: meNum_('me-cap'), capacity_players: meNum_('me-capp'), capacity_players_equip: meNum_('me-cappe'), can_equip: meVal_('me-caneq') || null, drivers: meVal_('me-drivers') || null, note: meVal_('me-note') }; }
+  else if (meTab === '同乗者') { obj = { family_id: meVal_('me-fam'), relation: meVal_('me-relation'), name: meVal_('me-name'), usually: meVal_('me-usually') || null, note: meVal_('me-note') }; }
+  else if (meTab === '場所') { var n3 = meVal_('me-name').trim(); if (!n3) return; var latV = parseFloat(meVal_('me-lat')); var lngV = parseFloat(meVal_('me-lng')); obj = { name: n3, aliases: meVal_('me-aliases'), reservable: meVal_('me-res') === '1', address: meVal_('me-address'), lat: isNaN(latV) ? null : latV, lng: isNaN(lngV) ? null : lngV, note: meVal_('me-note2'), photo_url: meVal_('me-photo'), memo: meVal_('me-note') }; }
+  else if (meTab === '文面') { obj = { kubun: meVal_('me-kubun'), item: meVal_('me-item'), body: meVal_('me-body'), note: meVal_('me-note') }; }
+  else if (meTab === '係・連絡先') { var n6 = meVal_('me-name').trim(); if (!n6) return; obj = { kubun: meVal_('me-kubun'), target: meVal_('me-target'), name: n6, contact: meVal_('me-contact'), note: meVal_('me-note') }; }
   else if (meTab === '道具') { var n4 = meVal_('me-name').trim(); if (!n4) return; obj = { name: n4, qty_default: meNum_('me-qty') || 1, note: meVal_('me-note') }; }
-  else { var n5 = meVal_('me-name').trim(); if (!n5) return; obj = { name: n5, role: meVal_('me-role') || null }; }
+  else if (meTab === 'テンプレート') { var n7 = meVal_('me-name').trim(); if (!n7) return; obj = { name: n7, title: meVal_('me-title'), place: meVal_('me-place'), meet_text: meVal_('me-meet'), dissolve_time: meVal_('me-dtime'), dissolve_place: meVal_('me-dplace'), members_note: meVal_('me-members'), schedule: meVal_('me-schedule'), free_text: meVal_('me-free'), equip_memo: meVal_('me-carmemo'), note: meVal_('me-note') }; }
+  else { var n5 = meVal_('me-name').trim(); if (!n5) return; obj = { name: n5, car_target: meVal_('me-cartarget') || null, note: meVal_('me-note'), role: meVal_('me-role') || null }; }
   var tbl = ME_TABLE2[meTab];
   var res = meEditId ? await sb.from(tbl).update(obj).eq('id', meEditId) : await sb.from(tbl).insert(obj);
   var msg = document.getElementById('meMsg');
@@ -3699,30 +3826,54 @@ async function meSave_(){
 }
 async function meDelete_(){
   if (!meEditId) return;
-  if (!window.confirm('削除しますか？')) return;
-  var res = await sb.from(ME_TABLE2[meTab]).delete().eq('id', meEditId);
+  if (!window.confirm('削除しますか？（「削除済みの管理」から復元できます）')) return;
+  var res = await sb.from(ME_TABLE2[meTab]).update({ deleted_at: new Date().toISOString() }).eq('id', meEditId);
   if (res.error) { alert('削除できませんでした: ' + res.error.message); return; }
   meEditId = null;
   await load(); renderMasters_();
 }
-function meExport_(){
+async function meRestore_(tbl, id){
+  var res = await sb.from(tbl).update({ deleted_at: null }).eq('id', id);
+  if (res.error) { alert('復元できませんでした: ' + res.error.message); return; }
+  await load(); renderMasters_();
+}
+async function mePurge_(tbl, id){
+  if (!window.confirm('完全に削除しますか？ 元に戻せません。')) return;
+  var res = await sb.from(tbl).delete().eq('id', id);
+  if (res.error) { alert('削除できませんでした: ' + res.error.message); return; }
+  await load(); renderMasters_();
+}
+async function meExport_(){
   var msg = document.getElementById('meExportMsg');
   try {
     if (typeof XLSX === 'undefined') { if (msg) msg.textContent = '書き出しの準備ができていません。通信状態を確認して開き直してください。'; return; }
+    if (msg) msg.textContent = '書き出し中…';
+    var psRes = await sb.from('plan_staff').select('*');
+    var etRes = await sb.from('eq_templates').select('*');
     var wb = XLSX.utils.book_new();
-    function sheet(name, rows){ if (rows && rows.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), name); }
-    var flatGroups = [];
-    Object.keys(groups).forEach(function(pid){ (groups[pid] || []).forEach(function(g){ var c = Object.assign({}, g); c.plan_id = pid; c.places = (g.places || []).join('、'); c.cats = (g.cats || []).join('、'); flatGroups.push(c); }); });
-    var flatResp = [];
-    Object.keys(resp).forEach(function(pid){ Object.keys(resp[pid] || {}).forEach(function(fid){ var c = Object.assign({}, resp[pid][fid]); c.plan_id = pid; c.family_id = fid; flatResp.push(c); }); });
-    sheet('家族', families); sheet('選手', allPlayers_()); sheet('車', cars); sheet('同乗者', ridersM); sheet('場所', places); sheet('スタッフ', staffList); sheet('道具', eqItems);
-    sheet('予定', plans); sheet('予定グループ', flatGroups); sheet('家族の回答', flatResp); sheet('配車割当', Object.keys(assigns).flatMap(function(pid){ return assigns[pid]; }));
-    sheet('サポート期間', supPeriods); sheet('サポート割当', supAssign); sheet('グランド予約', grounds); sheet('ご意見箱', feedback);
+    function sheet(name, rows){ XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{}]), name); }
+    var F = meAll['families'] || [], P = meAll['players'] || [], C = meAll['cars'] || [], R = meAll['riders'] || [], PL = meAll['places'] || [], NT = meAll['notice_texts'] || [], AC = meAll['absence_contacts'] || [], EI = meAll['equipment_items'] || [], ST = meAll['staff'] || [], PT = meAll['plan_templates'] || [];
+    var famName = function(id){ var f = famById_(id); return f ? f.name : ''; };
+    sheet('家族', F.map(function(f){ return { '家族ID': f.id, '姓': f.name, '期': f.kiki != null ? f.kiki + '期' : '', '報告者表記': f.reporter_name || '', '備考': f.note || '' }; }));
+    sheet('選手', P.map(function(p){ var g = pGrade_(p); return { '選手ID': p.id, '名前（表示名）': p.name, '姓': famName(p.family_id), '学年': g != null ? g : '', '期': (p.kiki != null ? p.kiki : (famById_(p.family_id) || {}).kiki) != null ? ((p.kiki != null ? p.kiki : famById_(p.family_id).kiki) + '期') : '', '家族ID': p.family_id, '備考': p.note || '' }; }));
+    sheet('車', C.map(function(c){ return { '車ID': c.id, '家族ID／所有': c.is_team_car ? 'チーム' : (c.family_id || ''), '所有区分': c.is_team_car ? 'チーム' : '家族', '運転者': c.driver || '', '車全体の定員': c.capacity_total != null ? c.capacity_total : '', '選手が乗れる人数（通常時・運転手除く）': c.capacity_players != null ? c.capacity_players : '', '選手が乗れる人数（道具・サポート道具車のとき）': c.capacity_players_equip != null ? c.capacity_players_equip : '', '道具積載': c.can_equip || '', '車種': c.model || '', '備考': c.note || '', '運転できる人': c.drivers || '' }; }));
+    sheet('同乗者', R.map(function(r){ return { '家族ID': r.family_id, '同乗者（続柄）': r.relation || '', '名前': r.name || '', '普段同乗するか': r.usually || '', '備考': r.note || '' }; }));
+    sheet('場所', PL.map(function(x){ return { '場所名（統一）': x.name, '別名・表記ゆれ': x.aliases || '', '住所': x.address || '', '緯度': x.lat != null ? x.lat : '', '経度': x.lng != null ? x.lng : '', '備考': x.memo || '', '注意事項': x.note || '', '写真': x.photo_url || '' }; }));
+    sheet('係', AC.filter(function(c){ return c.kubun && c.kubun !== '欠席連絡'; }).map(function(c){ return { '区分': c.kubun || '', '対象（月・学年など）': c.target || '', '名前／担当': c.name || '', '連絡先': c.contact || '', '備考': c.note || '' }; }));
+    sheet('連絡先', AC.filter(function(c){ return !c.kubun || c.kubun === '欠席連絡'; }).map(function(c){ return { '区分': c.kubun || '', '対象（月・学年など）': c.target || '', '名前／担当': c.name || '', '連絡先': c.contact || '', '備考': c.note || '' }; }));
+    sheet('サポート表', supAssign.map(function(a){ return { '日付': a.date, '家族ID': a.family_id, '姓': famName(a.family_id), '備考': '', 'グループ': a.group_override || a.group_num || '' }; }));
+    sheet('文面', NT.map(function(t){ return { '区分': t.kubun || '', '項目': t.item || '', '内容': t.body || '', '備考': t.note || '' }; }));
+    sheet('道具', EI.map(function(x){ return { '道具ID': x.id, '品目名': x.name, '標準数量': x.qty_default != null ? x.qty_default : '', '備考': x.note || '' }; }));
+    var itemName = {}; eqItems.forEach(function(x){ itemName[x.id] = x.name; });
+    sheet('道具テンプレ', (etRes.data || []).map(function(r){ return { 'テンプレート名': r.name, '品目名': itemName[r.item_id] || r.item_id, '数量': r.qty != null ? r.qty : '' }; }));
+    sheet('スタッフ', ST.map(function(s){ return { 'スタッフID': s.id, '名前': s.name, 'スタッフ車対象': s.car_target || '', '備考': s.note || '', '役割': s.role || '' }; }));
+    sheet('予定スタッフ', (psRes.data || []).map(function(r){ return { '予定ID': r.plan_id, 'グループ': r.group_num || '', 'スタッフ': (r.staff_names || []).join('、'), '車の種別': r.car_type || '', '車名': r.car_name || '', 'メモ': r.car_text || '' }; }));
+    sheet('テンプレート', PT.map(function(t){ return { 'テンプレート名': t.name || '', 'タイトル': t.title || '', '活動場所': t.place || '', '集合/出発時刻': t.meet_text || '', '解散時刻': t.dissolve_time || '', '解散場所': t.dissolve_place || '', '対象メンバー説明': t.members_note || '', 'スケジュール本文': t.schedule || '', '自由記入': t.free_text || '', '道具車メモ': t.equip_memo || '', '備考': t.note || '' }; }));
     var out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
     var blob = new Blob([out], { type: 'application/octet-stream' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'データ書き出し.xlsx';
+    a.download = 'マスタ書き出し.xlsx';
     document.body.appendChild(a); a.click(); a.remove();
     if (msg) msg.textContent = '書き出しました。';
   } catch (e) {
@@ -5062,7 +5213,7 @@ function nPlayerGroupKey_(pl, p){
 var gs = groups[pl.id] || [];
 for (var i = 0; i < gs.length; i++) {
 var grades = groupGrades_(gs[i]);
-if (!grades || grades.indexOf(p.grade) >= 0) return nGroupKey_(gs[i], i);
+if (!grades || grades.indexOf(pGrade_(p, pl.date)) >= 0) return nGroupKey_(gs[i], i);
 }
 return gs.length? null: '';
 }
@@ -5164,8 +5315,8 @@ lines.push(nHeading_(g));
 var rparts = nIsOnsite_(g)? (g.places || []).slice(): nRouteParts_(g);
 if (rparts.length) lines.push(rparts.join('\n→'));
 });
-var recruit = '配車にご協力可能な方は、【{期限}】までにこちらに入力お願いします。';
-recruit = recruit.replace('{期限}', nDeadlineLabel_(pl));
+var recruit = nText_('配信1', '配車募集', '配車にご協力可能な方は、【{期限}】までにこちらに入力お願いします。');
+recruit = recruit.replace('{ツールURL}', '').replace('{期限}', nDeadlineLabel_(pl));
 lines.push('');
 lines.push('◎' + recruit);
 lines.push('-----------------------------------');
@@ -5184,7 +5335,7 @@ if (g.schedule) lines.push(String(g.schedule));
 if (g.dissolve_time) lines.push(nTimeOnly_(g.dissolve_time) + '解散予定');
 lines.push('-----------------------------------');
 });
-lines.push('活動に参加される際はネームプレートを必ず着用願います。');
+lines.push(nText_('固定文', 'ネームプレート', '活動に参加される際はネームプレートを必ず着用願います。'));
 lines.push('');
 nSupportLines_(pl).forEach(function(l){ lines.push(l);});
 nAbsenceLines_().forEach(function(l){ lines.push(l);});
@@ -5310,10 +5461,11 @@ if (rider) ls.push(rider);
 }
 return ls;
 }
-function memberCountLines_(members){
+function memberCountLines_(members, ds){
 var order = [], byGrade = {};
 members.forEach(function(p){
-var key = p.grade!= null? (p.grade === 0? '6年生': p.grade + '年生'): 'メンバー';
+var g = pGrade_(p, ds);
+var key = g != null? (g === 0? '6年生': g + '年生'): 'メンバー';
 if (!byGrade[key]) { byGrade[key] = []; order.push(key);}
 byGrade[key].push(p.name);
 });
@@ -5322,7 +5474,7 @@ return order.map(function(key){ return key + ' ' + byGrade[key].length + '名';}
 var usedCars = {};
 if (!gs.length) {
 lines.push('■メンバー');
-memberCountLines_(attending).forEach(function(l){ lines.push(l);});
+memberCountLines_(attending, pl.date).forEach(function(l){ lines.push(l);});
 lines.push('');
 lines.push('■スタッフ');
 lines.push('');
@@ -5334,7 +5486,7 @@ var gkey = nGroupKey_(g, gi);
 lines.push(nHeading_(g));
 lines.push('■メンバー');
 var members = attending.filter(function(p){ return nPlayerGroupKey_(pl, p) === gkey;});
-memberCountLines_(members).forEach(function(l){ lines.push(l);});
+memberCountLines_(members, pl.date).forEach(function(l){ lines.push(l);});
 lines.push('');
 lines.push('■集合');
 if (g.meet_place) lines.push(String(g.meet_place));
@@ -5910,22 +6062,28 @@ async function load(){
     q_(sb.from('eq_templates').select('*')),
     q_(sb.from('riders').select('*').order('sort')),
     q_(sb.from('support_assignments').select('*').gte('date', loadFloor).order('date')),
-    q_(sb.from('app_profiles').select('*'))
+    q_(sb.from('app_profiles').select('*')),
+    q_(sb.from('notice_texts').select('*').order('sort')),
+    q_(sb.from('plan_templates').select('*').order('sort'))
   ]));
   plans = rs[0].data || [];
-  families = rs[1].data || [];
-  players = {}; (rs[2].data || []).forEach(function(p){ (players[p.family_id] = players[p.family_id] || []).push(p); });
-  cars = rs[3].data || [];
-  places = rs[4].data || [];
+  meAll = { families: rs[1].data || [], players: rs[2].data || [], cars: rs[3].data || [], places: rs[4].data || [], staff: rs[9].data || [], equipment_items: rs[12].data || [], absence_contacts: rs[13].data || [], riders: rs[15].data || [], notice_texts: rs[18].data || [], plan_templates: rs[19].data || [] };
+  var live_ = function(rows){ return (rows || []).filter(function(r){ return !r.deleted_at; }); };
+  families = live_(rs[1].data);
+  players = {}; live_(rs[2].data).forEach(function(p){ (players[p.family_id] = players[p.family_id] || []).push(p); });
+  cars = live_(rs[3].data);
+  places = live_(rs[4].data);
   supPeriods = rs[6].data || [];
   if (!supPeriodId && supPeriods.length) supPeriodId = supPeriods[0].id;
   supBreaks = rs[7].data || [];
-  staffList = rs[9].data || [];
+  staffList = live_(rs[9].data);
   feedback = rs[11].data || [];
-  eqItems = rs[12].data || [];
-  absenceContacts = rs[13].data || [];
+  eqItems = live_(rs[12].data);
+  absenceContacts = live_(rs[13].data);
   eqTpls = {}; (rs[14].data || []).forEach(function(r){ (eqTpls[r.name] = eqTpls[r.name] || {})[r.item_id] = r.qty; });
-  ridersM = rs[15].data || [];
+  ridersM = live_(rs[15].data);
+  noticeTexts = live_(rs[18].data);
+  planTpls = live_(rs[19].data);
   profiles = {}; (rs[17].data || []).forEach(function(p){ profiles[p.user_id] = p.display_name; });
   applyData_({ grounds: rs[5].data || [], reports: rs[8].data || [], staffAvail: rs[10].data || [], supAssign: rs[16].data || [] });
   var riRes = await sb.from('report_imports').select('*');
