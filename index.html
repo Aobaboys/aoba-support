@@ -744,6 +744,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 </style>
 </head>
 <body>
+<div id="msg" class="msg"></div>
 <header>
   <div class="hd-in">
     <div class="hd-txt">
@@ -2842,6 +2843,14 @@ function peCopyCancelText_(){
   var ta = document.getElementById('pe-cancel-text'); if (!ta || !ta.value) return;
   ta.select();
   if (navigator.clipboard) navigator.clipboard.writeText(ta.value);
+}
+function showMsg(text, isErr){
+  var m = document.getElementById('msg');
+  if (!m) return;
+  m.textContent = text;
+  m.className = 'msg' + (isErr ? ' err' : '');
+  m.style.display = 'block';
+  window.scrollTo(0, 0);
 }
 function peApplyTpl_(tid){
   var t = null;
@@ -5740,6 +5749,7 @@ async function saveAtt(pid){
 }
 function showView_(v){
   curViewKey_ = v;
+  var msgEl = document.getElementById('msg'); if (msgEl) msgEl.style.display = 'none';
   ['pub','detail','cars','att','support','staff','assign','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist'].forEach(function(k){
     document.getElementById('view-' + k).classList.toggle('active', k === v);
   });
