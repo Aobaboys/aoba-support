@@ -4622,8 +4622,10 @@ function supOverrideHtml_(pl){
     '<p class="note">各サポートが入るグループを1つ選んでください。選んだグループが「自動」と同じ場合は、自動のまま保存されます。保存には係ログイン（サポート担当・配信・管理者）が要ります。変えたら配信文を作り直してください。</p>';
   return html;
 }
-async function saveSupGroups_(){
-  if (!hasRole_('support') && !hasRole_('delivery') && !hasRole_('admin')) { await requireRoleP_('support'); }
+function saveSupGroups_(){
+  requireAnyRole_(['support', 'delivery', 'admin'], function(){ saveSupGroupsGo_(); });
+}
+async function saveSupGroupsGo_(){
   var pl = planById_(noticePlanId); if (!pl) return;
   var rows = supAssign.filter(function(a){ return a.date === pl.date; });
   for (var i = 0; i < rows.length; i++) {
