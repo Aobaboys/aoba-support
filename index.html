@@ -727,6 +727,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .rp-tabs { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:0; margin:10px 0; background:#eef1f5; border-radius:999px; padding:3px; }
   .rp-tabs button { height:48px; min-width:0; border:none; background:transparent; border-radius:999px; color:#7a8494; font-weight:700; font-size:14px; }
   .rp-tabs button.on { background:#177245; color:#fff; box-shadow:0 2px 6px rgba(23,114,69,.3); }
+  .mpill.warn { background:#d9a406; color:#fff; }
   .rp-scope .btn-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
   .rp-scope .btn-row button { flex:1; }
   .rp-scope .hint { display:block; margin-top:8px; }
@@ -869,7 +870,6 @@ body.parent.pub-on main section#view-pub { display: block !important; }
     <p class="msg" id="pgMsg" style="color:#b03a3a;"></p>
     <div class="btn-row" style="display:flex;gap:8px;">
       <button type="button" class="primary" id="pgOk" style="flex:1;width:auto;">開く</button>
-      <button type="button" class="sub" id="pgCancel" style="flex:1;width:auto;">キャンセル</button>
     </div>
   </div>
 </div>
@@ -909,12 +909,12 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   <div class="card" style="max-width:420px;width:100%;margin:0;">
     <h3 style="margin-top:0;">係ログイン</h3>
     <p class="note" id="authDlgNote">係・スタッフ専用です。保護者はログイン不要です。</p>
-    <label class="field"><span>メールアドレス</span><input type="email" id="authEmail" autocomplete="username"></label>
-    <label class="field"><span>パスワード</span><input type="password" id="authPass" autocomplete="current-password"></label>
+    <label class="field"><span>メールアドレス</span><input type="email" id="authEmail" autocomplete="username" style="font-size:16px;width:100%;box-sizing:border-box;"></label>
+    <label class="field"><span>パスワード</span><input type="password" id="authPass" autocomplete="current-password" style="font-size:16px;width:100%;box-sizing:border-box;"></label>
     <p class="msg" id="authDlgMsg" style="color:#b03a3a;"></p>
-    <div class="btn-row">
-      <button type="button" class="primary" onclick="authLogin_()">ログイン</button>
-      <button type="button" class="sub" onclick="authDlgClose_()">キャンセル</button>
+    <div class="btn-row" style="display:flex;gap:8px;">
+      <button type="button" class="primary" style="flex:1;width:auto;" onclick="authLogin_()">ログイン</button>
+      <button type="button" class="sub" style="flex:1;width:auto;" onclick="authDlgClose_()">キャンセル</button>
     </div>
   </div>
 </div>
@@ -1026,7 +1026,7 @@ function pubCardHtml_(pl){
   var st = pubStatusBadge_(pl);
   var chips = '';
   if (eqLists.some(function(l){ return l.plan_id === pl.id; })) chips += '<span class="pub-chip eq">🧰 道具リスト</span>';
-  if (confs[pl.id]) chips += '<span class="pub-chip car">🚗 配車のお知らせ</span>';
+  if (confs[pl.id]) chips += '<span class="pub-chip car">🚗 配車</span>';
   var upd = pubHasUpdate_(pl) ? pubFmtUpdated_(pl) : '';
   var firstLine = String(pl.change_text || '').split('　')[0];
   return '<div class="pub-card" onclick="openDetail(\'' + pl.id + '\')">' + dateBlock_(pl.date) +
@@ -1049,6 +1049,13 @@ function chips_(pid, key, values, cur, dis){
     return '<label><input type="radio" name="' + key + '-' + pid + '" value="' + v + '"' + (cur===v?' checked':'') + ((dis && dis.indexOf(v) >= 0) ? ' disabled' : '') + ' onchange="pickResp(\'' + pid + '\',\'' + key + '\',\'' + v + '\')"><span class="chip">' + v + '</span></label>';
   }).join('') + '</div>';
 }
+function famCarConstraint_(fid){
+  var car = cars.filter(function(c){ return c.family_id === fid && !c.is_team_car; })[0];
+  return car ? String(car.drivers || '') : '';
+}
+function driverChoiceNeeded_(rp, fid){
+  return rp.car === '可' && rp.father === '参加' && rp.mother === '参加' && famCarConstraint_(fid) === '両方OK';
+}
 function respOf_(pid, fid){
   if (selResp[pid]) return selResp[pid];
   var r = (resp[pid] && resp[pid][fid]) || {};
@@ -1069,6 +1076,12 @@ function riderLabel2_(planId, familyId){
   var parts = ridersM.filter(function(r){ return r.family_id === familyId && r.usually === 'する'; }).map(function(r){ return r.relation; });
   return parts.length ? parts.join('・') + '同乗' : '';
 }
+function carDispName_(c){
+  if (!c) return '車';
+  if (c.is_team_car) return c.label || 'チーム車';
+  var f = c.family_id ? famById_(c.family_id) : null;
+  return f ? f.name + '車' : (c.label || '車');
+}
 function carNoticeHtml_(pl){
   if (!confs[pl.id]) return '<p class="note">まだ決まっていません</p>';
   var byCar = {};
@@ -1079,7 +1092,7 @@ function carNoticeHtml_(pl){
     var car = cars.filter(function(c){ return c.id === cid; })[0];
     var names = byCar[cid].map(function(a){ var p = playerById_(a.player_id); return p ? esc(p.name) : ''; }).join('、');
     var note = car && car.family_id ? riderLabel2_(pl.id, car.family_id).replace(/同乗$/, '') : '';
-    return '<div class="kv"><b>' + esc(car ? car.label : '車') + '</b>' + names + '</div>' +
+    return '<div class="kv"><b>' + esc(carDispName_(car)) + '</b>' + names + '</div>' +
       (note ? '<div style="font-size:12px;color:#66707c;">同乗者：' + esc(note) + '</div>' : '');
   }).join('');
 }
@@ -1163,7 +1176,7 @@ leftCell = '<div class="pub-act-l"><button class="primary" type="button" disable
 var eqL = eqListFor_(pl.id, g.num);
 var rightCell = eqL
 ? '<div class="pub-act-r"><button class="primary" type="button" style="width:100%;" onclick="openEquipFor_(\'' + pl.id + '\')">🧰 道具リスト ›</button><div style="font-size:12px;margin-top:6px;">' + esc(eqL.state) + '</div></div>'
-: '<div class="pub-act-r"><button class="primary" type="button" disabled style="width:100%;opacity:.55;">道具リストはまだ作られていません</button></div>';
+: '<div class="pub-act-r"><button class="primary" type="button" disabled style="width:100%;opacity:.55;">道具リストは未確定です</button></div>';
 return '<div class="pub-gcard">' + band + '<div class="pub-gbody">' + placeHtml + tiles + schedHtml + supHtml +
 '<div class="pub-actrow">' + leftCell + rightCell + '</div></div></div>';
 }
@@ -1289,7 +1302,7 @@ function attPlanCardHtml_(pl){
   var dl = attDeadlineLabel_(pl);
   var gl = (groups[pl.id] || []).map(function(g){
     return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
-      '<div class="att-pcard-s">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') + (g.meet_place ? ' ｜ 集合: ' + esc(g.meet_place) : '') + '</div>';
+      '<div class="att-pcard-s">' + esc(g.start_time || '') + (g.meet_place ? ' ' + esc(g.meet_place) : '') + '</div>';
   }).join('');
   return '<div class="att-pcard">' + dateBlock_(pl.date) +
     '<div class="att-pcard-main"><div style="margin-bottom:2px;">' + statusBadge_(pl.status) + '</div>' + gl +
@@ -1456,7 +1469,7 @@ function renderAtt_(){
       inner += '<span class="fld-label">父</span>' + chips_(pl.id, 'father', PSTS, rp.father, past ? PSTS : (bothOut ? ['可'] : null)) +
         '<span class="fld-label">母</span>' + chips_(pl.id, 'mother', PSTS, rp.mother, past ? PSTS : null) +
         '<span class="fld-label">配車の可否（車を出せるか）</span>' + chips_(pl.id, 'car', ['可','不可'], rp.car, past ? ['可','不可'] : (bothOut ? ['可'] : null)) +
-        (rp.car === '可' ? '<span class="fld-label">運転する人</span>' + chips_(pl.id, 'driver', ['父','母'], rp.driver, past ? ['父','母'] : null) : '') +
+        (driverChoiceNeeded_(rp, fid) ? '<span class="fld-label">運転する人</span>' + chips_(pl.id, 'driver', ['父','母'], rp.driver, past ? ['父','母'] : null) : '') +
         '<label class="field"><span>同乗者メモ（母や兄弟姉妹が乗る場合など）</span><input type="text" id="r-' + pl.id + '" placeholder="例：母･妹同乗" value="' + esc(saved.rider_memo || '') + '"' + (past ? ' disabled' : '') + '></label>' +
         (function(){ var rh = ridersM.filter(function(r){ return r.family_id === fid; }); return rh.length ? '<p class="note" style="margin:2px 0 6px;">この家で普段同乗する人：' + rh.map(function(r){ return esc(r.relation); }).join('･') + '（今回も乗る場合は同乗者メモに書いてください）</p>' : ''; })();
     }
@@ -1523,7 +1536,7 @@ function renderAttTable_(pl){
     }
     var pills = e.ps.map(function(p, i){
       var st = e.sts[i];
-      var cls = st === '不参加' ? 'ng' : (st ? 'ok' : 'wait');
+      var cls = st === '不参加' ? 'ng' : (st === '遅刻' || st === '早退') ? 'warn' : (st ? 'ok' : 'wait');
       var label = st || '未回答';
       if (e.ps.length === 1) return '<span class="mpill ' + cls + '">選手 ' + esc(label) + '</span>';
       var nm = p.name.indexOf(e.f.name) === 0 ? p.name.slice(e.f.name.length) : p.name;
@@ -1536,7 +1549,7 @@ function renderAttTable_(pl){
     } else if (e.r) {
       if (e.r.father_status) r2 += '<span class="mpill ' + (e.r.father_status === '参加' ? 'pm' : 'pmoff') + '">父 ' + esc(e.r.father_status) + '</span> ';
       if (e.r.mother_status) r2 += '<span class="mpill ' + (e.r.mother_status === '参加' ? 'pm' : 'pmoff') + '">母 ' + esc(e.r.mother_status) + '</span> ';
-      if (e.r.car_ok) r2 += '<span class="mcar">車OK' + (e.r.driver ? '・運転は' + esc(e.r.driver) : '') + '</span> ';
+      if (e.r.car_ok) { var drv = e.r.driver || (e.r.father_status === '参加' && e.r.mother_status !== '参加' ? '父' : (e.r.mother_status === '参加' && e.r.father_status !== '参加' ? '母' : '')); r2 += '<span class="mcar">車OK' + (drv ? '・' + esc(drv) + '運転' : '') + '</span> '; }
       else if (e.r.car_ok === false) r2 += '<span class="mpill pmoff">車 不可</span> ';
       if (e.r.rider_memo) r2 += '<span class="note">同乗：' + esc(e.r.rider_memo) + '</span> ';
     }
@@ -1677,8 +1690,8 @@ renderAssign_(); showView_('assign'); window.scrollTo(0,0);
 }
 function openAssignTop(){
 var t = todayStr_();
-var nx = plans.filter(function(x){ return x.date >= t;})[0];
-var pl = nx || plans[plans.length - 1];
+var nx = plans.filter(function(x){ return x.date >= t && !isNightPlan_(x);})[0];
+var pl = nx || plans.filter(function(x){ return !isNightPlan_(x); }).slice(-1)[0] || plans[plans.length - 1];
 if (pl) openAssign(pl.id);
 }
 function asPlanCardHtml_(pl){
@@ -1686,13 +1699,17 @@ return attPlanCardHtml_(pl).replace('class="att-pcard-chg">', 'class="att-pcard-
 }
 function asPickerOpen_(){
 var ov = document.getElementById('as-picker'); if (!ov) return;
-document.getElementById('as-picker-list').innerHTML = plans.map(function(x){
-var gs = groups[x.id] || [];
-return '<div class="att-pick-row' + (x.id === assignId? ' sel': '') + '" onclick="asPickerPick_(\'' + x.id + '\')"><div class="att-pick-main">' +
-'<div class="att-pick-d">' + dateLabel_(x.date) + ' ' + statusBadge_(x.status) + '</div>' +
-gs.map(function(g){ return '<div class="att-pick-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + '</div>';}).join('') +
-'</div>' + (x.id === assignId? '<span class="att-pick-check">✓</span>': '') + '</div>';
+document.getElementById('as-picker-list').innerHTML = plans.filter(function(x){ return !isNightPlan_(x); }).map(function(pl){
+var past = isPast_(pl);
+var sel = pl.id === assignId;
+var mark = sel ? '<span class="att-pick-check">✓</span>' : (past ? '<span class="att-pick-lock">閲覧のみ</span>' : '');
+var gl = (groups[pl.id] || []).map(function(g){
+return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
+'<div class="att-pcard-s">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') + (g.meet_place ? ' ｜ 集合: ' + esc(g.meet_place) : '') + '</div>';
 }).join('');
+return '<div class="att-pick-row' + (sel ? ' sel' : '') + (past ? ' past' : '') + '" onclick="asPickerPick_(\'' + pl.id + '\')">' + dateBlock_(pl.date) +
+'<div class="att-pick-main"><div style="margin-bottom:2px;">' + statusBadge_(pl.status) + '</div>' + gl + '</div>' + mark + '</div>';
+}).join('') || '<p class="note">予定がありません。</p>';
 ov.style.display = 'block';
 }
 function asPickerClose_(){ var ov = document.getElementById('as-picker'); if (ov) ov.style.display = 'none';}
@@ -1743,7 +1760,7 @@ var pl = planById_(assignId); if (!pl) { box.innerHTML = ''; return;}
 var night = isNightPlan_(pl);
 box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
 '<div style="margin-top:10px;">' + asPlanCardHtml_(pl) + '</div>' +
-'<button class="sub" type="button" style="width:100%;margin-top:8px;" onclick="openDetail(\'' + pl.id + '\')">配車お知らせ確認</button>' +
+'<button class="sub" type="button" style="width:100%;margin:8px 0 12px;" onclick="openDetail(\'' + pl.id + '\')">配車お知らせ確認</button>' +
 (night? '<div style="background:#eef4fb;border:1px solid #b9cfea;border-radius:8px;padding:10px 12px;margin-top:10px;font-size:14px;">この予定は平日ナイターのため、配車割当はありません（道具車のみ）。道具車の立候補は出欠で集まります。</div>': '') +
 (night? '': '<div class="card"><h3 style="margin:0 0 6px;">使う車と役割</h3><div id="as-supwarn"></div><div id="as-roles"></div>' +
 '<button class="primary" type="button" onclick="saveRoles2_()">車と役割を保存する</button>' +
@@ -1800,7 +1817,7 @@ return '<div class="role-row" data-car="' + c.id + '">' +
 var parts = String(def.role || '選手配車').split('・');
 var r2 = (parts[0] === '役割なし')? '': (parts[1] || '');
 return '<div class="role-row' + (parts[0] === '役割なし'? ' norole': '') + '" data-car="' + c.id + '">' +
-'<div class="role-flex"><div class="rname2">' + esc(c.label) + '</div>' +
+'<div class="role-flex"><div class="rname2">' + esc(carDispName_(c)) + '</div>' +
 '<select class="role-sel">' + roleOpts2_(parts[0], true) + '</select></div>' +
 (r2? '<div class="role2-wrap"><div class="cap">兼務（2つ目の役割）</div><select class="role-sel2"><option value="">なし</option>' + roleOpts2_(r2, false) + '</select></div>': '') +
 '</div>';
@@ -1866,7 +1883,7 @@ var cap = asCapOf_(def);
 var over = pids.length > cap;
 var names = pids.map(function(pid){ return playerById2_(pid);}).filter(Boolean);
 return '<div class="carcard" onclick="asCarTap_(\'' + def.carId + '\')">' +
-'<div class="chead"><span>' + esc(def.car.label) + '｜' + esc(def.role) + '</span>' +
+'<div class="chead"><span>' + esc(carDispName_(def.car)) + '｜' + esc(def.role) + '</span>' +
 '<span class="seats' + (over? ' over': '') + '">' + pids.length + ' / ' + cap + '名</span></div>' +
 '<div class="as-bar' + (over? ' over': (cap > 0 && pids.length >= cap? ' full': '')) + '"><i style="width:' + (cap > 0? Math.min(100, Math.round(pids.length / cap * 100)): 0) + '%"></i></div>' +
 '<div>' + (names.length? names.map(chip2_).join(''): '<span class="note">（まだ誰も乗っていません）</span>') + '</div></div>';
@@ -2486,7 +2503,7 @@ function poolFor_(ds){
   });
   return { all: all, single: single };
 }
-function openSupAssign(){ requireAnyRole_(['サポート', '配信'], function(){ renderSupAssign_(); showView_('supassign'); window.scrollTo(0,0); }); }
+function openSupAssign(){ renderSupAssign_(); showView_('supassign'); window.scrollTo(0,0); }
 function saCurrent_(ds){
   if (saSel[ds] !== undefined) return saSel[ds];
   var order = {}; families.forEach(function(f, i){ order[f.id] = i; });
@@ -2613,6 +2630,7 @@ function saPick_(ds, slot, fid){
   renderSupAssign_();
 }
 async function saveSup_(){
+  if (!await requireAnyRoleP_(['サポート', '配信'])) return;
   var per = supPeriod_(); if (!per) return;
   var dates = periodDates_(per);
   var keep = {};
@@ -2673,7 +2691,7 @@ async function delBreak_(id){
   await load(); renderSupAssign_();
 }
 var peCalYm = '', peStatus = '暫定', peAfterSave = false;
-function openPlanList(){ requireRole_('配信', function(){ openPlanEdit(''); }); }
+function openPlanList(){ openPlanEdit(''); }
 function blankGroup_(n){
   return { num: String(n + 1), places: [''], cats: [], event: '', members: '全員', meet: '三角ベース駐車場', time: '', kind: '出発', endtime: '', end: '', schedule: '', free: '', carmemo: '' };
 }
@@ -4409,7 +4427,7 @@ function eqMainHtml_(pl, g, list){
   if (!g) return '<p class="note">グループがありません。</p>';
   if (!list) {
     var memos = (groups[pl.id] || []).filter(function(x){ return x.equip_memo; }).map(function(x){ return '<p class="note" style="margin:2px 0;">' + esc(x.num || '') + ' 道具車メモ: ' + esc(x.equip_memo) + '</p>'; }).join('');
-    return '<p class="note">このグループの道具リストはまだ作られていません。</p>' + memos +
+    return '<p class="note">このグループの道具リストは未確定です。</p>' + memos +
       '<button class="primary" type="button" style="width:100%;" onclick="eqOpenEditor_(\'new\')">道具リストを作る</button>';
   }
   if (!eqListId || eqListId !== list.id) {
@@ -4428,7 +4446,7 @@ function eqListHtml_(pl, g, list){
   var defs = asDefs_(pl).filter(function(def){ return EQUIP_ROLES.indexOf(String(def.role || '').split('・')[0]) >= 0; });
   var eqLine = defs.length ? defs.map(function(def){
     var c = def.car;
-    var lbl = c.is_team_car ? (def.role || 'チーム道具車') : (c.label || '');
+    var lbl = c.is_team_car ? (def.role || 'チーム道具車') : carDispName_(c);
     return esc(lbl) + (def.driver ? '（' + esc(def.driver) + '）' : '');
   }).join('、') : '道具車は未定です';
   html += '<div style="font-size:12px;color:#66707c;margin-top:6px;">担当：' + eqLine + '</div>';
@@ -5693,11 +5711,13 @@ function nSetText_(t, okMsg){
   nSetStatus_(okMsg + ' 下の欄に配信文が出ています。', true);
 }
 function makeNotice1_(){
+if (!hasRole_('配信')) { requireRole_('配信', function(){ makeNotice1_(); }); return; }
 var pl = planById_(noticePlanId); if (!pl) return;
 var night = isNight2_(pl);
 nSetText_(night? genNightNotice_(pl): genNotice1_(pl), night? 'ナイター文を作りました。': '週末予定を作りました。');
 }
 function makeNotice2_(){
+if (!hasRole_('配信')) { requireRole_('配信', function(){ makeNotice2_(); }); return; }
 var pl = planById_(noticePlanId); if (!pl) return;
 var chk = nCarCheck_(pl);
 var parts = [];
@@ -5710,6 +5730,7 @@ if (parts.length) {
 nSetText_(genNotice2_(pl), '配車のお知らせを作りました。');
 }
 function makeCancel_(){
+if (!hasRole_('配信')) { requireRole_('配信', function(){ makeCancel_(); }); return; }
 var pl = planById_(noticePlanId); if (!pl) return;
 var gs = groups[pl.id] || [];
 var keys = [];
@@ -5752,7 +5773,7 @@ async function saveAtt(pid){
   if (!night) {
     if (!rp.father || !rp.mother) { msg.textContent = '父・母の参加を選んでください'; return; }
     if (!rp.car) { msg.textContent = '配車の可否を選んでください'; return; }
-    if (rp.car === '可' && !rp.driver) { msg.textContent = '運転する人を選んでください'; return; }
+    if (driverChoiceNeeded_(rp, fid) && !rp.driver) { msg.textContent = '運転する人を選んでください'; return; }
   }
   var r1 = await sb.from('attendance').upsert(rows, { onConflict: 'plan_id,player_id' });
   if (r1.error) { msg.textContent = '保存できませんでした: ' + r1.error.message; return; }
@@ -5763,7 +5784,7 @@ async function saveAtt(pid){
     father_status: night ? (savedR.father_status || null) : rp.father,
     mother_status: night ? (savedR.mother_status || null) : rp.mother,
     car_ok: night ? (savedR.car_ok || false) : (rp.car === '可'),
-    driver: night ? (savedR.driver || null) : (rp.car === '可' ? rp.driver : null),
+    driver: night ? (savedR.driver || null) : (driverChoiceNeeded_(rp, fid) ? rp.driver : null),
     equip_ok: night ? !!rp.equip : (savedR.equip_ok || false),
     rider_memo: night ? (savedR.rider_memo || '') : (riderEl ? riderEl.value : ''),
     comment: document.getElementById('c-' + pid).value,
@@ -5773,6 +5794,7 @@ async function saveAtt(pid){
   delete selResp[pid]; delete selSt[pid];
   await load();
   var m2 = document.getElementById('m-' + pid); if (m2) m2.textContent = '保存しました';
+  showMsg('保存しました');
 }
 function showView_(v){
   curViewKey_ = v;
@@ -5858,15 +5880,16 @@ function passGateP_(role, title, note){
     if (passFlags[role] && !passRemembered_(role)) pgCancelHook_ = function(){ res(false); };
   });
 }
-var profile = { familyId: '', role: '' };
-try { var pj = JSON.parse(localStorage.getItem('repro_profile') || '{}'); if (pj && typeof pj === 'object') profile = { familyId: pj.familyId || '', role: pj.role || '' }; } catch (e) {}
+var profile = { familyId: '', role: '', roles: [] };
+try { var pj = JSON.parse(localStorage.getItem('repro_profile') || '{}'); if (pj && typeof pj === 'object') { profile = { familyId: pj.familyId || '', role: pj.role || '', roles: Array.isArray(pj.roles) ? pj.roles : (pj.role ? [pj.role] : []) }; } } catch (e) {}
 if (!profile.familyId) { try { profile.familyId = localStorage.getItem('repro_family_id') || ''; } catch (e) {} }
 function saveProfile_(){
   try { localStorage.setItem('repro_profile', JSON.stringify(profile)); localStorage.setItem('repro_family_id', profile.familyId || ''); } catch (e) {}
 }
 function profSaveUi_(){
   profile.familyId = document.getElementById('profFam').value;
-  profile.role = document.getElementById('profRole').value;
+  profile.roles = Array.prototype.slice.call(document.querySelectorAll('.profRoleChk:checked')).map(function(x){ return x.value; });
+  profile.role = profile.roles[0] || '';
   saveProfile_();
   plans.forEach(function(pl){ selFam[pl.id] = profile.familyId; });
   render(); renderSupport_(); renderStaff_();
@@ -5877,19 +5900,18 @@ function renderProfile_(){
   var famOpts = '<option value="">（未設定）</option>' + families.map(function(f){ return '<option value="' + f.id + '"' + (profile.familyId === f.id ? ' selected' : '') + '>' + esc(f.name) + 'さん</option>'; }).join('');
   var roles = ['', '配信', '配車', '道具', 'グランド', '会計', 'サポート'];
   var roleLabel = { '': '（係はなし）', '配信': '配信係', '配車': '配車係', '道具': '道具係', 'グランド': 'グランド係', '会計': '会計係', 'サポート': 'サポート担当' };
-  var roleOpts = roles.map(function(r){ return '<option value="' + r + '"' + (profile.role === r ? ' selected' : '') + '>' + roleLabel[r] + '</option>'; }).join('');
+  var roleChks = roles.filter(function(r){ return r; }).map(function(r){ return '<label style="display:inline-flex;align-items:center;gap:6px;margin:0 10px 6px 0;font-size:15px;"><input type="checkbox" class="profRoleChk" value="' + r + '"' + (profile.roles.indexOf(r) >= 0 ? ' checked' : '') + ' style="width:20px;height:20px;">' + roleLabel[r] + '</label>'; }).join('');
   box.innerHTML = '<h3 style="margin-top:0;">プロファイル設定</h3>' +
     '<p class="note">自分の名前と係をこの端末に覚えさせます。出欠やダッシュボードが自分の家の表示になります。</p>' +
     '<label class="field"><span>自分の名前（家族）</span><select id="profFam">' + famOpts + '</select></label>' +
-    '<label class="field"><span>係</span><select id="profRole">' + roleOpts + '</select></label>' +
+    '<div class="field"><span>係（複数選べます）</span><div>' + roleChks + '</div></div>' +
     '<div class="btn-row"><button type="button" class="primary" onclick="profSaveUi_()">保存する</button></div>' +
     '<p class="msg" id="profMsg"></p>';
 }
 function profBadge_(roleName){
-  return (profile.role && profile.role === roleName) ? ' <span class="mpill ok">あなたの係</span>' : '';
+  return (profile.roles && profile.roles.indexOf(roleName) >= 0) ? ' <span class="mpill ok">あなたの係</span>' : '';
 }
 document.getElementById('pgOk').addEventListener('click', pgSubmit_);
-document.getElementById('pgCancel').addEventListener('click', pgClose_);
 document.getElementById('pgInput').addEventListener('keydown', function(e){ if (e.key === 'Enter') pgSubmit_(); });
 var authUser = null;
 var myRoles = [];
@@ -5914,11 +5936,8 @@ async function loadMyRoles_(){
 }
 function hasRole_(role){ return myRoles.indexOf('admin') >= 0 || myRoles.indexOf(role) >= 0; }
 function gotoLogin_(roleLabel){
-  showView_('staff'); renderStaff_();
   if (authUser) {
-    var m = document.getElementById('authMsg');
-    if (m) m.textContent = 'その操作には「' + roleLabel + '」権限が必要です。（今の権限：' + (myRoles.length ? myRoles.join('・') : 'なし') + '）';
-    window.scrollTo(0, 0);
+    showMsg('その操作には「' + roleLabel + '」権限が必要です。（今の権限：' + (myRoles.length ? myRoles.join('・') : 'なし') + '）', true);
   } else {
     authDlgOpen_('この操作には「' + roleLabel + '」の権限でログインが必要です。ログインすると元の操作に戻ります。');
   }
@@ -5952,6 +5971,14 @@ function requireRoleP_(role){
     gotoLogin_(role);
   });
 }
+function requireAnyRoleP_(roles){
+  return new Promise(function(res){
+    for (var i = 0; i < roles.length; i++) { if (hasRole_(roles[i])) { res(true); return; } }
+    pendingRoleCb_ = function(){ res(true); };
+    pendingRoleName_ = roles[0]; pendingRoleAlt_ = roles;
+    gotoLogin_(roles.join('・'));
+  });
+}
 async function authLogin_(){
   var em = (document.getElementById('authEmail').value || '').trim();
   var pw = document.getElementById('authPass').value;
@@ -5969,9 +5996,7 @@ async function authLogin_(){
     var cb = pendingRoleCb_; pendingRoleCb_ = null; pendingRoleAlt_ = null;
     if (ok) { cb(); }
     else {
-      showView_('staff'); renderStaff_();
-      var m2 = document.getElementById('authMsg');
-      if (m2) m2.textContent = 'ログインしましたが、その操作の権限がありません。';
+      showMsg('ログインしましたが、その操作の権限がありません。', true);
     }
   }
 }
@@ -6091,7 +6116,7 @@ async function load(){
     q_(sb.from('support_periods').select('*').order('start_date')),
     q_(sb.from('support_breaks').select('*')),
     q_(sb.from('reports').select('*').gte('date', loadFloor).order('date')),
-    q_(sb.from('staff').select('*').order('name')),
+    q_(sb.from('staff').select('*').order('sort')),
     q_(sb.from('staff_availability').select('*').gte('date', loadFloor)),
     q_(sb.from('feedback').select('*').order('created_at', { ascending: false }).limit(100)),
     q_(sb.from('equipment_items').select('*').order('sort')),
@@ -6120,6 +6145,7 @@ async function load(){
   if (!supPeriodId && supPeriods.length) supPeriodId = supPeriods[0].id;
   supBreaks = rs[7].data || [];
   staffList = live_(rs[9].data);
+  staffList.sort(function(a, b){ var ka = a.role === '監督' ? 0 : 1, kb = b.role === '監督' ? 0 : 1; if (ka !== kb) return ka - kb; return (a.sort == null ? 9999 : a.sort) - (b.sort == null ? 9999 : b.sort); });
   feedback = rs[11].data || [];
   eqItems = live_(rs[12].data);
   absenceContacts = live_(rs[13].data);
