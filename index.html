@@ -1278,10 +1278,10 @@ function pubHasUpdate_(pl){
   return !!(pl.change_text && String(pl.change_text).trim()) && pl.date >= todayStr_();
 }
 function pubFmtUpdated_(pl){
-  var m = String(pl.upd_at || '').match(/(\d{4})-(\d{1,2})-(\d{1,2})[T ](\d{1,2}):(\d{2})/);
-  if (!m) return '';
-  var d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  return Number(m[2]) + '月' + Number(m[3]) + '日(' + WEEKDAYS[d.getDay()] + ') ' + Number(m[4]) + ':' + m[5];
+  if (!pl.upd_at) return '';
+  var d = new Date(pl.upd_at);
+  if (isNaN(d.getTime())) return '';
+  return (d.getMonth() + 1) + '月' + d.getDate() + '日(' + WEEKDAYS[d.getDay()] + ') ' + d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2);
 }
 function pubStatusBadge_(pl){
   if (pl.status === '中止') return '<span class="pub-badge chushi">中止</span>';
