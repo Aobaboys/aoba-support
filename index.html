@@ -1582,7 +1582,11 @@ defs.push({ carId: cid, car: c, role: saved[cid].role || '', group: saved[cid].g
 });
 var teamDriver = '';
 defs.forEach(function(d){ if (d.car.is_team_car && d.driver) teamDriver = d.driver;});
-if (teamDriver) defs = defs.filter(function(d){ return d.car.is_team_car || famName2_(d.car.family_id)!== teamDriver;});
+if (teamDriver) {
+var tf = families.filter(function(f){ return f.name === teamDriver;})[0] || families.filter(function(f){ return teamDriver.indexOf(f.name) === 0;})[0] || null;
+if (tf) defs = defs.filter(function(d){ return d.car.is_team_car || d.car.family_id!== tf.id;});
+else defs = defs.filter(function(d){ return d.car.is_team_car || famName2_(d.car.family_id)!== teamDriver;});
+}
 return defs;
 }
 function asCarGroupKey_(pl, def){
@@ -1612,12 +1616,77 @@ asStaffWork[g.num] = { members: (r.staff_names || []).slice(), carType: r.car_ty
 asDefs_(planById_(pid) || { id: pid}).forEach(function(d){ if (d.car.is_team_car && d.driver) asTeamOpen = true;});
 renderAssign_(); showView_('assign'); window.scrollTo(0,0);
 }
+function openAssignTop(){
+var t = todayStr_();
+var nx = plans.filter(function(x){ return x.date >= t;})[0];
+var pl = nx || plans[plans.length - 1];
+if (pl) openAssign(pl.id);
+}
+function asPlanCardHtml_(pl){
+return attPlanCardHtml_(pl).replace('class="att-pcard-chg">', 'class="att-pcard-chg" onclick="asPickerOpen_()">');
+}
+function asPickerOpen_(){
+var ov = document.getElementById('as-picker'); if (!ov) return;
+document.getElementById('as-picker-list').innerHTML = plans.map(function(x){
+var gs = groups[x.id] || [];
+return '<div class="att-pick-row' + (x.id === assignId? ' sel': '') + '" onclick="asPickerPick_(\'' + x.id + '\')"><div class="att-pick-main">' +
+'<div class="att-pick-d">' + dateLabel_(x.date) + ' ' + statusBadge_(x.status) + '</div>' +
+gs.map(function(g){ return '<div class="att-pick-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + '</div>';}).join('') +
+'</div>' + (x.id === assignId? '<span class="att-pick-check">✓</span>': '') + '</div>';
+}).join('');
+ov.style.display = 'block';
+}
+function asPickerClose_(){ var ov = document.getElementById('as-picker'); if (ov) ov.style.display = 'none';}
+function asPickerPick_(pid){ asPickerClose_(); openAssign(pid);}
+function teamDriverFam_(defs){
+var drv = '';
+(defs || []).forEach(function(d){ if (d.car.is_team_car && d.driver) drv = d.driver;});
+if (!drv) return null;
+return families.filter(function(f){ return f.name === drv;})[0] || families.filter(function(f){ return drv.indexOf(f.name) === 0;})[0] || null;
+}
+function supWarnFor_(pl){
+var gs = groups[pl.id] || [];
+if (gs.length <= 1) return [];
+var defs = asDefs_(pl);
+var tdFam = teamDriverFam_(defs);
+var warns = [];
+supAssign.filter(function(a){ return a.date === pl.date;}).forEach(function(a){
+var f = famById_(a.family_id); if (!f) return;
+var derived = '';
+var ps = players[a.family_id] || [];
+for (var i = 0; i < ps.length; i++) { var k = asPlayerGroup_(pl, ps[i]); if (k) { derived = k; break;}}
+var sup = a.group_override || derived;
+if (!sup) return;
+defs.forEach(function(d){
+if (d.car.is_team_car || d.car.family_id!== a.family_id) return;
+var cg = asCarGroupKey_(pl, d);
+if (cg && cg!== sup) warns.push(f.name + '家：サポートの担当は' + sup + 'ですが、車は' + cg + 'に置かれています');
+});
+if (tdFam && tdFam.id === a.family_id) {
+defs.forEach(function(d){
+if (!d.car.is_team_car) return;
+var tg = d.group || '';
+if (tg && tg!== sup) warns.push('チーム道具車：運転手の' + f.name + '家のサポート担当は' + sup + 'ですが、チーム道具車は' + tg + 'になっています');
+});
+}
+});
+return warns;
+}
+function renderSupWarn2_(){
+var el = document.getElementById('as-supwarn'); if (!el) return;
+var pl = planById_(assignId); if (!pl) { el.innerHTML = ''; return;}
+var warns = supWarnFor_(pl);
+el.innerHTML = warns.length? '<div class="edit-banner">⚠ サポートの担当グループと食い違いがあります<br>' + warns.map(esc).join('<br>') + '<br>配信文の■サポートと配車が食い違うので、どちらかに合わせて保存し直してください。<br>サポートのグループは『配信文作成』画面で変えられます。</div>': '';
+}
 function renderAssign_(){
 var box = document.getElementById('assignBox'); if (!box) return;
 var pl = planById_(assignId); if (!pl) { box.innerHTML = ''; return;}
+var night = isNightPlan_(pl);
 box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
-'<div style="margin-top:10px;">' + planCard_(pl, false) + '</div>' +
-'<div class="card"><h3 style="margin:0 0 6px;">使う車と役割</h3><div id="as-roles"></div>' +
+'<div style="margin-top:10px;">' + asPlanCardHtml_(pl) + '</div>' +
+'<button class="sub" type="button" style="width:100%;margin-top:8px;" onclick="openDetail(\'' + pl.id + '\')">配車お知らせ確認</button>' +
+(night? '<div style="background:#eef4fb;border:1px solid #b9cfea;border-radius:8px;padding:10px 12px;margin-top:10px;font-size:14px;">この予定は平日ナイターのため、配車割当はありません（道具車のみ）。道具車の立候補は出欠で集まります。</div>': '') +
+(night? '': '<div class="card"><h3 style="margin:0 0 6px;">使う車と役割</h3><div id="as-supwarn"></div><div id="as-roles"></div>' +
 '<button class="primary" type="button" onclick="saveRoles2_()">車と役割を保存する</button>' +
 '<div class="edit-banner">車と役割を変えたら、必ず先に保存してください。</div>' +
 '<p class="note" id="am1" style="margin:6px 0 0;"></p></div>' +
@@ -1628,13 +1697,15 @@ box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')
 '<div class="att-savebar"><button class="primary" type="button" onclick="saveAssign2_()">割り振りを保存する</button></div>' +
 '<div id="as-confirm" style="margin-top:10px;"></div>' +
 '<p class="note">選手をタップして選んでから、別の選手をタップすると入れ替え、車のカード（選手以外）をタップするとその車へ移動、「未割当」のカードをタップすると未割当に戻します。</p>' +
-'<p class="note" id="am2" style="margin:6px 0 0;"></p></div>' +
+'<p class="note" id="am2" style="margin:6px 0 0;"></p></div>') +
 '<div class="card"><h3 style="margin:0 0 6px;">スタッフ</h3>' +
 '<p class="note">その日に来るコーチ・マネージャーをグループごとに選びます。選んだ内容は「配車のお知らせ」の■スタッフに入ります。</p>' +
 '<div id="as-staff-body"></div>' +
 '<button class="primary" type="button" onclick="saveStaff2_()">スタッフを保存する</button>' +
-'<p class="note" id="am4" style="margin:6px 0 0;"></p></div>';
-renderRoles2_(); renderCards2_(); renderStaffBody2_();
+'<p class="note" id="am4" style="margin:6px 0 0;"></p></div>' +
+'<div id="as-picker" style="display:none;"><div class="att-pick-dim" onclick="asPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 4px;">予定を選ぶ</h3><p class="note" style="margin:0 0 8px;">配車割当をする予定を選んでください</p><div id="as-picker-list"></div></div></div>';
+if (!night) { renderRoles2_(); renderCards2_();}
+renderStaffBody2_();
 }
 function roleOpts2_(selected, withNone){
 return CAR_ROLES.concat(withNone? ['役割なし']: []).map(function(r){ return '<option value="' + r + '"' + (r === selected? ' selected': '') + '>' + r + '</option>';}).join('');
@@ -1683,6 +1754,7 @@ return html;
 function renderRoles2_(){
 var pl = planById_(assignId); var el = document.getElementById('as-roles'); if (!pl ||!el) return;
 var defs = asDefs_(pl);
+renderSupWarn2_();
 if (!defs.length) { el.innerHTML = '<p class="note">使う車がまだありません。出欠で「配車可否＝可」の回答が入ると、ここに出ます。</p>'; return;}
 var gs = asGroups_(pl);
 var gkeys = gs.map(function(g){ return g.num;});
@@ -1851,12 +1923,13 @@ var p = playerById2_(pid);
 return { plan_id: pl.id, player_id: pid, car_id: asMap[pid], group_num: p? asPlayerGroup_(pl, p): '', updated_at: new Date().toISOString()};
 });
 if (rows.length) { var r = await sb.from('assignments').insert(rows); if (r.error) { document.getElementById('am2').textContent = '保存できませんでした: ' + r.error.message; return;}}
+assigns[pl.id] = rows;
 await clearConfirm_(pl.id);
 asDirty = false;
 await load(); openAssign(pl.id);
 var m = document.getElementById('am2'); if (m) m.textContent = '割り振りを保存しました';
 }
-function runAutoAssign2_(){
+async function runAutoAssign2_(){
 var pl = planById_(assignId); if (!pl) return;
 if (Object.keys(asMap).length > 0 &&!window.confirm('すでに割り振りがあります。自動で割り直すと、今の割り振り（手直し分も含む）は消えます。よろしいですか？')) return;
 var defs = asDefs_(pl);
@@ -1868,25 +1941,36 @@ gs.forEach(function(g){
 if (g.noCar) return;
 var members = att.filter(function(p){ return asPlayerGroup_(pl, p) === g.num;});
 if (!members.length) return;
-var cand = defs.filter(function(d){ return asCarGroupKey_(pl, d) === g.num && String(d.role || '').split('・')[0] === '選手配車' && asCapOf_(d) > 0;})
-.sort(function(a, b){ return asCapOf_(b) - asCapOf_(a);});
+var cand = defs.filter(function(d){ return!d.car.is_team_car && asCarGroupKey_(pl, d) === g.num && String(d.role || '').split('・')[0]!== '役割なし' && asCapOf_(d) > 0;});
+for (var i = cand.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var tmp = cand[i]; cand[i] = cand[j]; cand[j] = tmp;}
+cand.sort(function(a, b){ return asCapOf_(b) - asCapOf_(a);});
 var chosen = [], capSum = 0;
-for (var i = 0; i < cand.length && capSum < members.length; i++) { chosen.push(cand[i]); capSum += asCapOf_(cand[i]);}
+for (var i2 = 0; i2 < cand.length && capSum < members.length; i2++) { chosen.push(cand[i2]); capSum += asCapOf_(cand[i2]);}
 var load = {}; chosen.forEach(function(d){ load[d.carId] = 0;});
-members.filter(function(p){ return chosen.some(function(d){ return d.car.family_id === p.family_id;});}).forEach(function(p){
-var own = chosen.filter(function(d){ return d.car.family_id === p.family_id;})[0];
-if (load[own.carId] < asCapOf_(own)) { result[p.id] = own.carId; load[own.carId]++;}
+members.forEach(function(p){
+var own = null;
+chosen.forEach(function(d){ if (d.car.family_id === p.family_id && load[d.carId] < asCapOf_(d)) own = d;});
+if (own) { result[p.id] = own.carId; load[own.carId]++;}
 });
 members.forEach(function(p){
 if (result[p.id]) return;
-for (var j = 0; j < chosen.length; j++) { if (load[chosen[j].carId] < asCapOf_(chosen[j])) { result[p.id] = chosen[j].carId; load[chosen[j].carId]++; break;}}
+for (var j2 = 0; j2 < chosen.length; j2++) { if (load[chosen[j2].carId] < asCapOf_(chosen[j2])) { result[p.id] = chosen[j2].carId; load[chosen[j2].carId]++; break;}}
 if (!result[p.id]) unassigned.push(p.name);
 });
 });
-asMap = result; asSel = null; asDirty = true;
+asMap = result; asSel = null;
+var rows = Object.keys(result).map(function(pid){
+var p = playerById2_(pid);
+return { plan_id: pl.id, player_id: pid, car_id: result[pid], group_num: p? asPlayerGroup_(pl, p): '', updated_at: new Date().toISOString()};
+});
+await sb.from('assignments').delete().eq('plan_id', pl.id);
+if (rows.length) { var r = await sb.from('assignments').insert(rows); if (r.error) { document.getElementById('am2').textContent = '保存できませんでした: ' + r.error.message; renderCards2_(); return;}}
+assigns[pl.id] = rows;
+await clearConfirm_(pl.id);
+asDirty = false;
 renderCards2_();
 var m = document.getElementById('am2');
-if (m) m.textContent = '自動で割り振りました：' + Object.keys(result).length + '名を割当。' + (unassigned.length? ' 席が足りず未割当：' + unassigned.join('、'): '');
+if (m) m.textContent = '自動で割り振って保存しました：' + rows.length + '名を割当。' + (unassigned.length? ' 席が足りず未割当：' + unassigned.join('、'): '');
 }
 function renderStaffBody2_(){
 var box = document.getElementById('as-staff-body'); if (!box) return;
@@ -4152,7 +4236,7 @@ function renderStaff_(){
     '<div class="menu-grid" id="staffMenuGrid">' +
     menuCard_('mc-orange', '🗓️', 'o', '予定入力', '週末・ナイターの予定', 'openPlanList()') +
     menuCard_('mc-orange', '✉️', 'o', '配信文作成', 'LINE用テキスト', 'openNotice()', profBadge_('配信')) +
-    menuCard_('mc-blue', '🚗', 'b', '配車割当', '車と役割・割振り', 'openAssignPick()', profBadge_('配車')) +
+    menuCard_('mc-blue', '🚗', 'b', '配車割当', '車と役割・割振り', 'openAssignTop()', profBadge_('配車')) +
     menuCard_('mc-green', '🧰', 'g', '道具リスト作成', 'リスト作成・チェック管理' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEquip()', profBadge_('道具')) +
     menuCard_('mc-purple', '🤝', 'p', 'サポート割当', '期間と自動割当', 'openSupAssign()', profBadge_('サポート')) +
     menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '予約とキャンセル期日', 'openGround()', profBadge_('グランド')) +
