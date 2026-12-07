@@ -4623,7 +4623,7 @@ function supOverrideHtml_(pl){
   return html;
 }
 function saveSupGroups_(){
-  requireAnyRole_(['support', 'delivery', 'admin'], function(){ saveSupGroupsGo_(); });
+  requireAnyRole_(['サポート', '配信', 'admin'], function(){ saveSupGroupsGo_(); });
 }
 async function saveSupGroupsGo_(){
   var pl = planById_(noticePlanId); if (!pl) return;
