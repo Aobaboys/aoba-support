@@ -2053,7 +2053,7 @@ function gRowHtml_(r){
   if (r.fee) sub.push('使用料 ¥' + Number(r.fee).toLocaleString('ja-JP'));
   var dim = (r.status === '落選' || r.status === 'キャンセル済') ? ' style="opacity:.55;"' : '';
   return '<div class="att-pick-row" onclick="gOpenForm_(\'' + r.id + '\')"' + dim + '>' +
-    '<div class="att-pick-dt ' + pubDateClass_(r.date) + '"><div class="m">' + (m ? Number(m[2]) + '月' : '') + '</div><div class="d">' + (m ? Number(m[3]) : '') + '</div><div class="w">(' + wd + ')</div></div>' +
+    dateBlock_(r.date) +
     '<div class="att-pick-main"><div class="att-pick-t">' + esc(r.place) + '</div><div class="att-pick-s">' + sub.join('／') + updSuffix_(r) + '</div></div>' +
     gPill_(r.status) + '</div>';
 }
