@@ -901,6 +901,7 @@ var assignId = '';
 var grounds = [], places = [];
 var profiles = {};
 var supPeriods = [], supNg = {}, supAns = {}, supAssign = [], supBreaks = [];
+var bootLoaded = false;
 var supPeriodId = '', supView = 'home', supNgSel = {}, saSel = {};
 var peId = '', peGroups = [];
 var reports = [], repImports = [], repView = '', repDate = '', repGroups = [];
@@ -2195,6 +2196,9 @@ function renderSupport_(){
     declCls = fid ? (ans ? 'done' : 'warn') : 'wait';
   }
   var dutyTxt = nextSup ? supFmtDate2_(nextSup.date) : '―';
+  if (!bootLoaded) { dutyTxt = '読み込み中…'; declState = '読み込み中…'; declCls = 'wait'; }
+  var repTxt = !bootLoaded ? '読み込み中…' : (unrep > 0 ? '未提出 ' + unrep + '件' : 'なし');
+  var repCls = !bootLoaded ? 'wait' : (unrep > 0 ? 'warn' : 'done');
   box.innerHTML =
     '<div class="sd-who"><div class="sd-ava">' + (fam ? esc(famLabel_(fam).charAt(0)) : '？') + '</div>' +
     '<div><div class="nm">' + (fam ? esc(famLabel_(fam)) + 'さん' : '名前を選択してください') + '</div>' +
@@ -2203,7 +2207,7 @@ function renderSupport_(){
     '<div class="sd-h">あなたのダッシュボード</div>' +
     '<div class="dash-card" style="margin-bottom:16px;"><div class="dash-tiles sd-tiles" style="margin-top:0;">' +
     '<div class="dash-tile" onclick="supGo_(\'roster\')"><div class="st ' + (nextSup ? 'mid' : 'wait') + '">' + dutyTxt + '</div><div class="sl">次のサポート</div></div>' +
-    '<div class="dash-tile" onclick="supGo_(\'report\')"><div class="st ' + (unrep > 0 ? 'warn' : 'done') + '">' + (unrep > 0 ? '未提出 ' + unrep + '件' : 'なし') + '</div><div class="sl">活動報告</div></div>' +
+    '<div class="dash-tile" onclick="supGo_(\'report\')"><div class="st ' + repCls + '">' + repTxt + '</div><div class="sl">活動報告</div></div>' +
     '<div class="dash-tile" onclick="supGo_(\'apply\')"><div class="st ' + declCls + '">' + declState + '</div><div class="sl">' + declLabel + '</div></div>' +
     '</div></div>' +
     '<div class="sd-h">サポートメニュー</div>' +
@@ -2230,7 +2234,7 @@ function renderRoster_(box){
   var rows = dates.map(function(ds){
     var assigns = byDate[ds];
     var pl = null;
-    plans.forEach(function(p){ if (p.date === ds && p.status !== '中止') pl = p; });
+    plans.forEach(function(p){ if (p.date === ds && p.status !== '中止' && (!pl || p.status === '確定')) pl = p; });
     var gs = pl ? (groups[pl.id] || []) : [];
     var names = assigns.map(function(a){ var f = famById_(a.family_id); return f ? f.name : ''; }).filter(Boolean);
     var inner = '';
@@ -5531,7 +5535,8 @@ async function load(){
   clearTimeout(timer); loadTried_ = 0;
   if (!curAtt && plans.length) { var today = new Date(); today.setHours(0,0,0,0); var up = plans.filter(function(p){ return new Date(p.date + 'T00:00:00') >= today; }); curAtt = (up[0] || plans[plans.length-1]).id; }
   try { var mf = myFamId_(); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
-  render();
+  bootLoaded = true;
+  render(); renderSupport_();
 }
 async function loadHistory_(){
   if (historyLoaded) return;
