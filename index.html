@@ -4637,6 +4637,7 @@ async function saveSupGroupsGo_(){
     if ((a.group_override || null) !== ov) {
       var r = await sb.from('support_assignments').update({ group_override: ov }).eq('date', a.date).eq('family_id', a.family_id);
       if (r.error) { alert('保存できませんでした: ' + r.error.message); return; }
+      a.group_override = ov;
     }
   }
   await load(); renderNotice_();
