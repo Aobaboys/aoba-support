@@ -2647,7 +2647,7 @@ async function delBreak_(id){
 var peCalYm = '', peStatus = '暫定', peAfterSave = false;
 function openPlanList(){ requireRole_('配信', function(){ openPlanEdit(''); }); }
 function blankGroup_(n){
-  return { num: String(n + 1), places: [''], cats: [], event: '', members: '', meet: '三角ベース駐車場', time: '', kind: '出発', endtime: '', end: '', schedule: '', free: '', carmemo: '' };
+  return { num: String(n + 1), places: [''], cats: [], event: '', members: '全員', meet: '三角ベース駐車場', time: '', kind: '出発', endtime: '', end: '', schedule: '', free: '', carmemo: '' };
 }
 function openPlanEdit(pid){
   var pl = pid ? planById_(pid) : null;
@@ -2698,6 +2698,8 @@ function peCalHtml_(){
     '<button class="sav-mini" type="button" onclick="peCalNav_(-1)">‹ 前の月</button>' +
     '<div style="font-weight:bold;flex:1;text-align:center;">' + y + '年' + m + '月</div>' +
     '<button class="sav-mini" type="button" onclick="peCalNav_(1)">次の月 ›</button></div>' +
+    '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:2px;">' +
+    ['日','月','火','水','木','金','土'].map(function(w, wi){ return '<div style="text-align:center;font-size:11px;font-weight:700;color:' + (wi === 0 ? '#c0392b' : (wi === 6 ? '#1f5fa8' : '#66707c')) + ';">' + w + '</div>'; }).join('') + '</div>' +
     '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;">' + cells + '</div>' +
     '<p class="note" style="margin:4px 0 0;">予定のある日を押すと、その予定を直せます。</p>';
 }
@@ -2719,7 +2721,7 @@ function peGroupHtml_(g, gi){
     return '<button type="button" class="sub" style="border-radius:999px;padding:6px 13px;' + (on ? 'background:#1f5fa8;color:#fff;border-color:#1f5fa8;' : '') + '" onclick="peToggleCat_(' + gi + ',\'' + c + '\')">' + c + '</button>';
   }).join('');
   return '<div class="group-block">' +
-    '<label class="field"><span>グループ番号</span><select class="pe-num">' +
+    '<label class="field"><span>グループ番号</span><select class="pe-num"><option value="">（選択）</option>' +
     ['1','2','3'].map(function(n){ return '<option value="' + n + '"' + (g.num===n?' selected':'') + '>' + '①②③'[Number(n)-1] + '</option>'; }).join('') + '</select></label>' +
     '<span class="note">活動場所</span><div>' + placeInputs + '</div>' +
     '<button class="sub" type="button" onclick="peAddPlace_(' + gi + ')">＋ 活動場所を追加</button>' +
@@ -2729,18 +2731,18 @@ function peGroupHtml_(g, gi){
     (g.cats.indexOf('球団イベント') >= 0 ? '<label class="field"><span>イベントの種類</span><select class="pe-event"><option value="">（選んでください）</option>' +
       EVENTS.map(function(e){ return '<option' + (g.event===e?' selected':'') + '>' + e + '</option>'; }).join('') + '</select></label>' : '<input type="hidden" class="pe-event" value="' + esc(g.event) + '">') +
     '<label class="field"><span>メンバー説明</span><input type="text" class="pe-members" list="memberList" placeholder="例：2年生全員・1年生全員" value="' + esc(g.members) + '"></label>' +
-    '<label class="field"><span>集合場所</span><input type="text" class="pe-meet" list="placeList" placeholder="例：三角ベース駐車場" value="' + esc(g.meet) + '"></label>' +
+    '<label class="field pe-f-meet"><span>集合場所</span><input type="text" class="pe-meet" list="placeList" placeholder="例：三角ベース駐車場" value="' + esc(g.meet) + '"></label>' +
     '<div class="row2">' +
-      '<label class="field"><span>時刻</span><input type="text" class="pe-time" placeholder="例：7:00" value="' + esc(g.time) + '"></label>' +
+      '<label class="field"><span>時刻</span><input type="text" class="pe-time" list="timeList" placeholder="例：7:00" value="' + esc(g.time) + '"></label>' +
       '<label class="field"><span>集合／出発</span><select class="pe-kind"><option' + (g.kind==='集合'?' selected':'') + '>集合</option><option' + (g.kind==='出発'?' selected':'') + '>出発</option></select></label>' +
     '</div>' +
-    '<div class="row2">' +
-      '<label class="field"><span>解散時刻（任意）</span><input type="text" class="pe-endtime" placeholder="例：15:30" value="' + esc(g.endtime) + '"></label>' +
+    '<div class="row2 pe-f-end">' +
+      '<label class="field"><span>解散時刻（任意）</span><input type="text" class="pe-endtime" list="timeList" placeholder="例：15:30" value="' + esc(g.endtime) + '"></label>' +
       '<label class="field"><span>解散場所（任意）</span><input type="text" class="pe-end" list="placeList" placeholder="例：三角ベース駐車場" value="' + esc(g.end) + '"></label>' +
     '</div>' +
     '<label class="field"><span>スケジュール本文</span><textarea class="pe-schedule" placeholder="到着・練習・試合などの流れを書きます">' + esc(g.schedule) + '</textarea></label>' +
     '<label class="field"><span>自由記入（ナイター文の※書きなど）</span><textarea class="pe-free" placeholder="その回だけの注意書きを書きます">' + esc(g.free) + '</textarea></label>' +
-    '<label class="field"><span>道具車メモ（ナイター文用・自由記載）</span><textarea class="pe-car" placeholder="例：往復2年生: ○○父車">' + esc(g.carmemo) + '</textarea></label>' +
+    '<label class="field pe-f-carmemo"><span>道具車メモ（ナイター文用・自由記載）</span><textarea class="pe-car" placeholder="例：往復2年生: ○○父車">' + esc(g.carmemo) + '</textarea></label>' +
     '<button class="sub danger" type="button" onclick="peDelGroup_(' + gi + ')">このグループを消す</button>' +
     '</div>';
 }
@@ -2760,13 +2762,15 @@ function renderPlanEdit_(){
     '<div id="pe-copy-list" style="display:none;margin-bottom:10px;">' +
       (pastPlans.length ? pastPlans.map(function(x){ return '<div class="mod-row" style="cursor:pointer;" onclick="peCopy_(\'' + x.id + '\')"><b>' + dateLabel_(x.date) + '</b> をコピー</div>'; }).join('') : '<p class="note">過去の予定はまだありません</p>') +
     '</div>' +
-    '<label class="field"><span>タイトル</span><select id="pe-title"><option value="">（選択）</option>' +
+    '<label class="field"><span>タイトル</span><select id="pe-title" onchange="peTitleChange_()"><option value="">（選択）</option>' +
       PLAN_TITLES.map(function(t){ return '<option>' + t + '</option>'; }).join('') + '</select></label>' +
-    '<label class="field"><span>配車協力入力期限</span></label>' +
+    '<div id="pe-tpl-row" style="display:none;"><span class="note">テンプレート（選ぶと、いちばん上のグループに入ります）</span>' +
+      '<div id="pe-tpl-list" style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px;"><span class="note">テンプレートはまだありません。「マスタ確認・編集」の「テンプレート」から作れます。</span></div></div>' +
+    '<div id="pe-deadline-row"><label class="field"><span>配車協力入力期限</span></label>' +
     '<div class="row2">' +
       '<label class="field"><span>日付</span><input type="date" id="pe-dl-date"></label>' +
       '<label class="field"><span>時間</span><select id="pe-dl-time"><option value="">（選択）</option><option>9時</option><option>12時</option><option>15時</option><option>17時</option><option>18時</option><option>20時</option><option>21時</option></select></label>' +
-    '</div>' +
+    '</div></div>' +
     '<h3>グループ（同じ日に行き先が分かれる場合は複数）</h3>' +
     peGroups.map(peGroupHtml_).join('') +
     '<button class="sub" type="button" onclick="peAddGroup_()">＋ グループを追加</button>' +
@@ -2784,12 +2788,59 @@ function renderPlanEdit_(){
     (pl ? '<div style="height:8px"></div><button class="danger" type="button" onclick="peDelete_()">この予定を削除する</button>' : '') +
     (pl ? '<div style="margin-top:16px;"><h3>予定の中止</h3>' +
       (pl.status === '中止'
-        ? '<p class="note">この予定は中止になっています。</p><button class="sub" type="button" onclick="setPlanStatus_(\'暫定\')">中止を取り消す</button>'
-        : '<button class="danger" type="button" onclick="setPlanStatus_(\'中止\')">予定を中止にする</button>') + '</div>' : '') +
+        ? '<p class="note" style="color:#a33;font-weight:bold;">この予定は「中止」になっています。</p><button class="sub" type="button" onclick="setPlanStatus_(\'暫定\')">中止を取り消す（暫定に戻す）</button>'
+        : '<label class="field"><span>中止の理由</span><input type="text" id="pe-cancel-reason" value="雨の為"></label>' +
+          '<button class="danger" type="button" onclick="peCancelUi_()">この予定を中止にして、中止文を作る</button>' +
+          '<div id="pe-cancel-result" style="display:none;margin-top:10px;"><textarea id="pe-cancel-text" class="notice" rows="6" readonly></textarea>' +
+          '<div style="margin-top:8px;"><button class="sub" type="button" onclick="peCopyCancelText_()">中止文をコピーする</button></div></div>' +
+          '<p class="note">中止にすると、一覧に「中止」と出て、係ダッシュボードの対象からも外れます。中止文は全グループ分が作られます（一部のグループだけ中止にしたいときは、配信文作成の画面で文だけ作ってください）。</p>') + '</div>' : '') +
     '</div>' +
-    '<datalist id="placeList">' + places.map(function(x){ return '<option value="' + esc(x.name) + '">'; }).join('') + '<option value="三角ベース駐車場"><option value="現地集合"></datalist>' +
-    '<datalist id="memberList"><option value="1年生全員"><option value="2年生全員"><option value="3年生全員"><option value="全学年"></datalist>';
+    '<datalist id="placeList">' + places.map(function(x){ return '<option value="' + esc(x.name) + '">'; }).join('') + '</datalist>' +
+    '<datalist id="memberList"><option value="全員"><option value="3年生全員"><option value="2年生全員"><option value="1年生全員"></datalist>' +
+    '<datalist id="timeList">' + ['6:00','6:30','7:00','7:30','8:00','8:30','9:00','9:30','10:00','10:30','11:00','11:30','12:00','12:30','13:00','13:30','14:00','14:30','15:00','15:30','16:00','16:30','17:00','17:30','18:00','18:30','19:00'].map(function(t){ return '<option value="' + t + '">'; }).join('') + '</datalist>';
   if (pl) { var dEl = document.getElementById('pe-date'); if (dEl) dEl.value = pl.date; setPeTitle_(pl); }
+  peApplyTitleFields_();
+}
+var NIGHT_PLACES_ = ['瀬谷本郷球場', '北新横浜室内練習場', '保土ケ谷体育館', 'サーティーフォー保土ケ谷球場'];
+function peTitleChange_(){ peApplyTitleFields_(); }
+function peApplyTitleFields_(){
+  var tEl = document.getElementById('pe-title'); if (!tEl) return;
+  var t = tEl.value || '';
+  var night = t.indexOf('ナイター') >= 0;
+  var dl = document.getElementById('pe-deadline-row');
+  if (dl) dl.style.display = (t === '活動予定のお知らせ&配車ご協力のお願い') ? '' : 'none';
+  var tr = document.getElementById('pe-tpl-row');
+  if (tr) tr.style.display = night ? '' : 'none';
+  document.querySelectorAll('#planEditBox .pe-f-meet, #planEditBox .pe-f-end').forEach(function(el){ el.style.display = night ? 'none' : ''; });
+  document.querySelectorAll('#planEditBox .pe-f-carmemo').forEach(function(el){ el.style.display = night ? '' : 'none'; });
+  var dlEl = document.getElementById('placeList');
+  if (dlEl) {
+    var cands = places;
+    if (night) { var f = places.filter(function(p){ return NIGHT_PLACES_.indexOf(p.name) >= 0; }); if (f.length) cands = f; }
+    dlEl.innerHTML = cands.map(function(x){ return '<option value="' + esc(x.name) + '">'; }).join('');
+  }
+}
+async function peCancelUi_(){
+  if (!peId) return;
+  if (!window.confirm('この予定を「中止」にして、中止文を作ります。よろしいですか？')) return;
+  if (!await requireRoleP_('admin')) return;
+  var reason = peVal_('pe-cancel-reason');
+  var pl = planById_(peId); if (!pl) return;
+  var r = await sb.from('plans').update({ status: '中止', updated_at: new Date().toISOString() }).eq('id', peId);
+  if (r.error) { alert('エラー: ' + r.error.message); return; }
+  pl.status = '中止';
+  var keys = (groups[peId] || []).map(function(g, i){ return nGroupKey_(g, i); });
+  var text = genCancelNotice_(pl, keys, reason);
+  var box = document.getElementById('pe-cancel-result');
+  var ta = document.getElementById('pe-cancel-text');
+  if (ta) ta.value = text;
+  if (box) box.style.display = 'block';
+  showMsg('予定を中止にし、中止文を作りました。');
+}
+function peCopyCancelText_(){
+  var ta = document.getElementById('pe-cancel-text'); if (!ta || !ta.value) return;
+  ta.select();
+  if (navigator.clipboard) navigator.clipboard.writeText(ta.value);
 }
 function todayDs_(){ var d = new Date(); return d.getFullYear() + '-' + ('0'+(d.getMonth()+1)).slice(-2) + '-' + ('0'+d.getDate()).slice(-2); }
 function peDateChange_(){
@@ -2874,8 +2925,28 @@ async function savePlan_(){
 }
 async function peDelete_(){
   if (!peId) return;
-  await sb.from('plan_groups').delete().eq('plan_id', peId);
-  var r = await sb.from('plans').delete().eq('id', peId);
+  var pl = planById_(peId);
+  var label = pl ? dateLabel_(pl.date) : '';
+  if (!window.confirm(label + ' の予定を削除しますか？ 出欠・配車のデータも一緒に消えます。')) return;
+  if (!await requireRoleP_('配信')) return;
+  var pid = peId;
+  var lids = eqLists.filter(function(l){ return l.plan_id === pid; }).map(function(l){ return l.id; });
+  if (lids.length) {
+    await sb.from('eq_list_items').delete().in('list_id', lids);
+    await sb.from('eq_list_checks').delete().in('list_id', lids);
+    await sb.from('eq_comments').delete().in('list_id', lids);
+    await sb.from('eq_lists').delete().eq('plan_id', pid);
+  }
+  await sb.from('attendance').delete().eq('plan_id', pid);
+  await sb.from('family_responses').delete().eq('plan_id', pid);
+  await sb.from('assignments').delete().eq('plan_id', pid);
+  await sb.from('plan_cars').delete().eq('plan_id', pid);
+  await sb.from('plan_staff').delete().eq('plan_id', pid);
+  await sb.from('car_confirmations').delete().eq('plan_id', pid);
+  await sb.from('eq_messages').delete().eq('plan_id', pid);
+  await sb.from('eq_threads').delete().eq('plan_id', pid);
+  await sb.from('plan_groups').delete().eq('plan_id', pid);
+  var r = await sb.from('plans').delete().eq('id', pid);
   if (r.error) { alert('削除できませんでした: ' + r.error.message); return; }
   peId = '';
   await load(); openPlanEdit('');
@@ -5754,9 +5825,13 @@ async function qAllF_(table, ord1, ord2, col, vals){
 }
 function unwrap_(rs){ return rs.map(function(r){ return r.status === 'fulfilled' ? r.value : { data: null, error: r.reason }; }); }
 function mergeArr_(arr, rows, keyFn){
-  var seen = {};
-  arr.forEach(function(r){ seen[keyFn(r)] = 1; });
-  (rows || []).forEach(function(r){ if (!seen[keyFn(r)]) { arr.push(r); seen[keyFn(r)] = 1; } });
+  var idx = {};
+  arr.forEach(function(r, i){ idx[keyFn(r)] = i; });
+  (rows || []).forEach(function(r){
+    var k = keyFn(r);
+    if (idx[k] !== undefined) arr[idx[k]] = r;
+    else { idx[k] = arr.length; arr.push(r); }
+  });
   return arr;
 }
 async function fetchPlanData_(ids){
