@@ -756,7 +756,6 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   </div>
 </header>
 <main>
-  <div class="trial-note">再現プロジェクト版（Supabase）― データはダミーです。</div>
 
   <section id="view-pub" class="view active">
     <div class="card">
@@ -1192,6 +1191,19 @@ var box = document.getElementById('carsBox');
 if (box && pl) box.innerHTML = '<button class="sub" type="button" onclick="openDetail(\'' + pid + '\')">‹ 予定詳細</button><div style="height:10px"></div>' + carNoticeHtml_(pl);
 showView_('cars');
 }
+function placePhotoUrls_(place){
+var raw = String((place && place.photo_url) || '');
+var out = [];
+raw.split(/[\s、,]+/).forEach(function(tok){
+tok = tok.trim();
+if (!tok) return;
+var m = tok.match(/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/) || tok.match(/[?&]id=([A-Za-z0-9_-]+)/);
+if (m) out.push('https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w1000');
+else if (/^https?:\/\//.test(tok)) out.push(tok);
+else if (/^[A-Za-z0-9_-]{20,}$/.test(tok)) out.push('https://drive.google.com/thumbnail?id=' + tok + '&sz=w1000');
+});
+return out;
+}
 function openPlaceInfo_(name){
 var nm = String(name || '').trim();
 var modal = document.getElementById('placeModal');
@@ -1203,7 +1215,11 @@ var html = '<h3 style="margin-top:0;">' + esc(nm || '場所の情報') + '</h3>'
 if (!place) {
 html += '<p class="note">この場所はマスタに未登録です。</p>';
 } else {
-if (place.photo_url) html += '<img class="pi-main" src="' + esc(place.photo_url) + '" alt="">';
+var photos = placePhotoUrls_(place);
+if (photos.length) {
+html += '<img class="pi-main" src="' + esc(photos[0]) + '" alt="">';
+if (photos.length > 1) html += '<div class="pi-thumbs">' + photos.slice(1).map(function(u){ return '<img src="' + esc(u) + '" alt="">'; }).join('') + '</div>';
+}
 if (place.note) html += '<div style="font-weight:bold;margin:12px 0 4px;">注意事項</div><div class="pi-notes">' + esc(place.note) + '</div>';
 if (place.address) html += '<div style="font-weight:bold;margin:12px 0 4px;">住所</div><div style="font-size:14px;">' + esc(place.address) + '</div>';
 var q = (place.lat && place.lng)? (place.lat + ',' + place.lng): (place.address || nm);
