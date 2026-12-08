@@ -2392,6 +2392,7 @@ function gRowHtml_(r){
 }
 function renderGround_(){
   var box = document.getElementById('groundBox'); if (!box) return;
+  if (gFormOpen) hdSet_('予約の入力', 'グランド係用'); else hdSet_('グランド予約', '予約とキャンセル期日');
   if (gFormOpen) { renderGroundForm_(box); return; }
   var today = todayDs_();
   var t0 = new Date(today + 'T00:00:00').getTime();
@@ -2571,6 +2572,10 @@ function dateLabel_(ds){ var d = new Date(ds + 'T00:00:00'); return (d.getMonth(
 function supGo_(v){ supView = v; renderSupport_(); window.scrollTo(0,0); }
 function renderSupport_(){
   var box = document.getElementById('supportBox'); if (!box) return;
+  if (supView === 'roster') hdSet_('サポート予定', '決まったサポートを確認');
+  else if (supView === 'apply') hdSet_('サポート予定申告', '都合の悪い日を入れます');
+  else if (supView === 'report' || supView === 'repform') hdSet_('活動報告', 'その日の活動を報告します');
+  else hdSet_('サポート', '活動報告と申告');
   if (supView === 'roster') { renderRoster_(box); return; }
   if (supView === 'apply') { renderApply_(box); return; }
   if (supView === 'report') { renderReportList_(box); return; }
@@ -6091,6 +6096,28 @@ async function saveAtt(pid){
   var m2 = document.getElementById('m-' + pid); if (m2) m2.textContent = msg54;
   showMsg(msg54);
 }
+var VIEW_HD_R_ = {
+  pub: ['活動サポートツール', '青葉ボーイズ ｜ みんなの予定'],
+  detail: ['活動サポートツール', '青葉ボーイズ ｜ みんなの予定'],
+  cars: ['配車を見る', '全員向け表示'],
+  att: ['出欠入力', '予定を選んで入力してください'],
+  support: ['サポート', '活動報告と申告'],
+  staff: ['係メニュー', '配信係・配車係・道具係・サポート係 用'],
+  assign: ['配車割当', '車と役割・割振り'],
+  staffsel: ['スタッフ選択', 'グループごとに選ぶ'],
+  attdash: ['出欠ダッシュボード', '未回答・遅刻・欠席・早退'],
+  ground: ['グランド予約', '予約とキャンセル期日'],
+  supassign: ['サポート割当', '期間と自動割当'],
+  planedit: ['予定入力', '週末・ナイターの予定'],
+  masters: ['マスタ管理', '確認・編集と書き出し'],
+  feedback: ['ご意見箱', '届いた声を見る'],
+  equip: ['道具リスト', '作成とチェック'],
+  notice: ['配信文作成', 'LINE用テキスト']
+};
+function hdSet_(t, sub){
+  var hdT = document.getElementById('hdTitle'); if (hdT) hdT.textContent = t;
+  var hdS = document.getElementById('hdSub'); if (hdS) hdS.textContent = sub;
+}
 var staffSubTitle_ = '';
 function showView_(v){
   curViewKey_ = v;
@@ -6104,8 +6131,8 @@ function showView_(v){
   });
   var staffView = (v === 'staffarea' || v === 'stafflist');
   document.body.classList.toggle('staff-hd', staffView);
-  var hdT = document.getElementById('hdTitle'); if (hdT) hdT.textContent = staffView ? (v === 'stafflist' ? 'スタッフ予定一覧' : (staffSubTitle_ || 'スタッフ専用')) : '活動サポートツール';
-  var hdS = document.getElementById('hdSub'); if (hdS) hdS.textContent = staffView ? '青葉ボーイズ ｜ スタッフ用' : '青葉ボーイズ ｜ みんなの予定';
+  if (staffView) hdSet_(v === 'stafflist' ? 'スタッフ予定一覧' : (staffSubTitle_ || 'スタッフ専用'), '青葉ボーイズ ｜ スタッフ用');
+  else { var hd = VIEW_HD_R_[v]; if (hd) hdSet_(hd[0], hd[1]); }
 }
 function tabGo(t){ showView_(t); if (t === 'support') renderSupport_(); if (t === 'att') renderAtt_(); window.scrollTo(0, 0); }
 function q_(p){
