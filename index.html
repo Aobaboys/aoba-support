@@ -727,6 +727,11 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .att-pick-row.past { opacity: .55; }
   .att-pcard { align-items: stretch; }
   body.staff-mode #tabbar { display: none; }
+  #famBar { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 5px 10px; background: #fff; border: 1px solid #e3e8ee; border-radius: 8px; margin-bottom: 10px; font-size: 13.5px; color: #1c2733; box-sizing: border-box; }
+  #famBar .fb-ava { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #1f5fa8; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  #famBar .fb-nm { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #famBar.clickable { cursor: pointer; }
+  body.staff-mode #famBar { display: none; }
   body.staff-mode main { padding-bottom: 20px; }
   body.staff-away main { padding-bottom: 92px; }
   #staffBackBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; background: linear-gradient(120deg, #09392d 0%, #0c4a3e 60%, #127a5f 100%); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); box-shadow: 0 -2px 10px rgba(10,20,40,.25); }
@@ -798,6 +803,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   </div>
 </header>
 <main>
+<div id="famBar" style="display:none;"></div>
 <div id="msg" class="msg"></div>
 
   <section id="view-pub" class="view active">
@@ -1111,24 +1117,28 @@ function respOf_(pid, fid){
   var r = (resp[pid] && resp[pid][fid]) || {};
   return { father: r.father_status || '', mother: r.mother_status || '', car: (r.car_ok === true ? '可' : r.car_ok === false ? '不可' : ''), driver: r.driver || '', equip: r.equip_ok === true };
 }
-function pubWhoHtml_(){
+function famBarSync_(){
+  var bar = document.getElementById('famBar'); if (!bar) return;
+  if (staffModeOn_() || curViewKey_ === 'staffarea' || curViewKey_ === 'stafflist') { bar.style.display = 'none'; return; }
   var fam = famById_(myFamId_());
-  var lbl = fam ? famLabel_(fam) : '';
-  return '<div class="sd-who" onclick="pubWhoTap_()" style="cursor:pointer;">' +
-    '<div class="sd-ava">' + (fam ? esc(lbl.charAt(0)) : '？') + '</div>' +
-    '<div><div class="nm">' + (fam ? esc(lbl) + 'さん' : '家族が未選択です') + '</div>' +
-    '<div class="sub2">' + (fam ? 'この端末で選択中の家族' : '出欠やサポートの表示に使います') + '</div></div>' +
-    '<span style="margin-left:auto;font-size:13px;color:#a08b74;flex:none;">変更 ›</span></div>';
-}
-function pubWhoTap_(){
-  var b = document.getElementById('profBox'); if (b && b.scrollIntoView) b.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (fam) {
+    var lbl = famLabel_(fam);
+    bar.innerHTML = '<span class="fb-ava">' + esc(lbl.charAt(0)) + '</span><span class="fb-nm">' + esc(lbl) + 'さん</span>';
+    bar.classList.remove('clickable'); bar.onclick = null;
+  } else {
+    bar.innerHTML = '<span class="fb-ava">？</span><span class="fb-nm">家族が未選択です</span>';
+    bar.classList.add('clickable');
+    bar.onclick = function(){ showView_('pub'); setTimeout(function(){ var b = document.getElementById('profBox'); if (b && b.scrollIntoView) b.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); };
+  }
+  bar.style.display = 'flex';
 }
 function renderPubList_(){
   var el = document.getElementById('pubList'); if (!el) return;
-  el.innerHTML = pubWhoHtml_() + pubListHtml_() + histBtn_('過去の予定も読み込む（2ヶ月より前）');
+  el.innerHTML = pubListHtml_() + histBtn_('過去の予定も読み込む（2ヶ月より前）');
   renderPubContacts_();
 }
 function render(){
+  famBarSync_();
   renderProfile_();
   renderPubList_();
   renderDetail_();
@@ -6558,7 +6568,7 @@ function staffEntryWanted_(){
   return false;
 }
 function staffModeSet_(){ try { sessionStorage.setItem('repro_staff_mode', '1'); } catch (e) {} staffChromeSync_(); }
-function staffChromeSync_(){ var on = staffModeOn_(); document.body.classList.toggle('staff-mode', on); var bar = document.getElementById('staffBackBar'); if (bar) { var away = on && curViewKey_ !== 'staffarea' && curViewKey_ !== 'stafflist'; bar.style.display = away ? 'block' : 'none'; document.body.classList.toggle('staff-away', away); } }
+function staffChromeSync_(){ var on = staffModeOn_(); document.body.classList.toggle('staff-mode', on); var bar = document.getElementById('staffBackBar'); if (bar) { var away = on && curViewKey_ !== 'staffarea' && curViewKey_ !== 'stafflist'; bar.style.display = away ? 'block' : 'none'; document.body.classList.toggle('staff-away', away); } famBarSync_(); }
 function goStaffTop_(){ renderStaffArea_(); showView_('staffarea'); window.scrollTo(0, 0); }
 function showView_(v){
   curViewKey_ = v;
@@ -6571,6 +6581,7 @@ function showView_(v){
     document.getElementById('btab-' + k).classList.toggle('active', k === tab);
   });
   staffChromeSync_();
+  famBarSync_();
   var staffView = (v === 'staffarea' || v === 'stafflist');
   document.body.classList.toggle('staff-hd', staffView);
   if (staffView) hdSet_(v === 'stafflist' ? 'スタッフ予定一覧' : (staffSubTitle_ || 'スタッフ専用'), '青葉ボーイズ ｜ スタッフ用');
