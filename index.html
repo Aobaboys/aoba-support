@@ -731,6 +731,8 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   #passGate input[type="password"], #authDlg input[type="email"], #authDlg input[type="password"] { width:100%; padding:11px; font-size:16px; border:1px solid #bbb; border-radius:8px; background:#fff; color:#222; height:48px; box-sizing:border-box; -webkit-appearance:none; appearance:none; }
   div.field { display:block; margin-bottom:10px; }
   .dash-tile.sel { outline: 2px solid #1f5fa8; outline-offset: 1px; }
+  .back-link { display:inline-block; background:none; border:none; color:#1f5fa8; font-size:13px; font-weight:700; padding:6px 2px; cursor:pointer; text-decoration:none; font-family:inherit; }
+  #view-staffarea .stafftop-g { font-size:16px; color:#1c2733; }
   .att-row { display:flex; align-items:center; gap:8px; padding:10px 2px; border-bottom:1px solid #eef1f5; font-size:14px; cursor:pointer; }
   .att-row:last-child { border-bottom:none; }
   .att-row .nm { flex:1; min-width:0; font-weight:700; }
@@ -994,7 +996,7 @@ function statusBadge_(st){
 function catHtml_(cats){
   return (cats || []).map(function(t){
     var cls = 'grp-cat';
-    if (t === '公式戦') cls += ' game'; else if (t === '練習試合') cls += ' practice-game'; else if (t === '球団イベント') cls += ' event';
+    if (t === '公式戦') cls += ' game'; else if (t === '練習試合') cls += ' practice-game'; else if (t === '球団イベント' || EVENTS.indexOf(t) >= 0) cls += ' event';
     return '<span class="' + cls + '">' + esc(t) + '</span>';
   }).join('');
 }
@@ -1212,7 +1214,7 @@ if (confs[pl.id]) chips += '<span class="pub-chip car">🚗 配車のお知ら�
 var attBtn = (pl.status === '中止' || past)
 ? '<button class="primary" type="button" disabled style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;opacity:.55;">出欠を入力 ›</button>'
 : '<button class="primary" type="button" style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;" onclick="goAtt(\'' + pl.id + '\')">出欠を入力 ›</button>';
-var html = '<div style="margin-bottom:8px;"><a href="#" onclick="showView_(\'pub\');return false;" style="color:#1f5fa8;font-size:13px;">‹ 予定一覧</a></div>' +
+var html = '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="showView_(\'pub\');return false;">‹ 予定一覧</a></div>' +
 '<div class="card" style="margin-top:10px;"><div style="display:flex;gap:12px;align-items:flex-start;">' + dateBlock_(pl.date) +
 '<div style="flex:1;min-width:0;"><div style="margin-bottom:4px;">' + pubStatusBadge_(pl) + '</div>' +
 (chips? '<div class="pub-meta">' + chips + '</div>': '') +
@@ -1232,7 +1234,7 @@ function goCars_(pid){
 carsId = pid;
 var pl = planById_(pid);
 var box = document.getElementById('carsBox');
-if (box && pl) box.innerHTML = '<button class="sub" type="button" onclick="openDetail(\'' + pid + '\')">‹ 予定詳細</button><div style="height:10px"></div>' + carNoticeHtml_(pl);
+if (box && pl) box.innerHTML = '<button class="back-link" type="button" onclick="openDetail(\'' + pid + '\')">‹ 予定詳細</button><div style="height:10px"></div>' + carNoticeHtml_(pl);
 showView_('cars');
 }
 function placePhotoUrls_(place){
@@ -1790,7 +1792,7 @@ function renderAssign_(){
 var box = document.getElementById('assignBox'); if (!box) return;
 var pl = planById_(assignId); if (!pl) { box.innerHTML = ''; return;}
 var night = isNightPlan_(pl);
-box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
 '<div style="margin-top:10px;">' + asPlanCardHtml_(pl) + '</div>' +
 (night? '<div style="background:#eef4fb;border:1px solid #b9cfea;border-radius:8px;padding:10px 12px;margin-top:10px;font-size:14px;">この予定は平日ナイターのため、配車割当はありません（道具車のみ）。道具車の立候補は出欠で集まります。</div>': '') +
 (night? '': '<div class="card"><h3 style="margin:0 0 6px;">使う車と役割</h3><div id="as-supwarn"></div><div id="as-roles"></div>' +
@@ -2156,7 +2158,7 @@ function renderStaffSel_(){
   var box = document.getElementById('staffselBox'); if (!box) return;
   var pl = planById_(ssPlanId);
   if (!pl) { box.innerHTML = '<p class="note">予定がありません。</p>'; return; }
-  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+  box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
     '<div class="card" style="margin-top:10px;">' + asPlanCardHtml_(pl) +
     '<div style="text-align:right;"><button class="sub" type="button" onclick="ssPickerOpen_()">予定を変更</button></div></div>' +
     '<div class="card"><h3 style="margin:0 0 6px;">スタッフ選択</h3>' +
@@ -2295,7 +2297,7 @@ function renderAttDash_(){
   var d = adData_(pl);
   adUnansIds_ = d.unans.map(function(f){ return f.id; });
   var pct = d.total ? Math.round(d.answered / d.total * 100) : 0;
-  var html = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+  var html = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
     '<div class="dash-card" style="margin-top:10px;">' +
     '<div class="dash-hd">' + adDateBlock_(pl.date) + '<div class="dash-title">出欠ダッシュボード</div>' +
     '<div style="margin-left:auto;"><button class="sub" type="button" onclick="adPickerOpen_()">予定を変更</button></div></div>' +
@@ -2424,7 +2426,7 @@ function renderGround_(){
   }
   var dayRows = (byDate[gSelDate] || []).map(gRowHtml_).join('');
   var listHtml = sorted.length ? sorted.map(gRowHtml_).join('') : '<p class="note" style="padding:8px 0;">まだ予約がありません。</p>';
-  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+  box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
     '<p class="note" style="margin:8px 0 0;">追加・編集はグランドの権限でログインしているときにできます。予定とは連携しません。</p>' +
     alertHtml +
     '<div class="card" style="margin-top:10px;"><div style="display:flex;gap:8px;align-items:center;">' +
@@ -2474,7 +2476,7 @@ function renderGroundForm_(box){
   var hasOpts = placeOpts.length > 0;
   var opts = placeOpts.map(function(n){ return '<option value="' + esc(n) + '"' + (curPlace===n?' selected':'') + '>' + esc(n) + '</option>'; }).join('') +
     '<option value="__other"' + (isOther ? ' selected' : '') + '>その他</option>';
-  box.innerHTML = '<button class="sub" type="button" onclick="gFormOpen=false; renderGround_();">‹ グランド予約</button>' +
+  box.innerHTML = '<button class="back-link" type="button" onclick="gFormOpen=false; renderGround_();">‹ グランド予約</button>' +
     '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 8px;">' + (gEditId ? '予約を編集' : '予約を追加') + '</h3>' +
     (hasOpts
       ? '<label class="field"><span>施設</span><select id="gf-place" onchange="document.getElementById(\'gf-place-free-wrap\').style.display = this.value===\'__other\' ? \'block\' : \'none\'">' + opts + '</select></label>' +
@@ -2646,7 +2648,7 @@ function renderRoster_(box){
   var byDate = {};
   supAssign.forEach(function(a){ if (a.date >= today) (byDate[a.date] = byDate[a.date] || []).push(a); });
   var dates = Object.keys(byDate).sort();
-  var head = '<button class="sub" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
+  var head = '<button class="back-link" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
     '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">サポート予定</h3>' +
     '<p class="hint">これからのサポート予定です。グループ分けが決まっている日は、①②に分かれて出ます。</p>';
   if (!dates.length) { box.innerHTML = head + '<p class="note">これからのサポート予定はまだ決まっていません。</p></div>'; return; }
@@ -2709,7 +2711,7 @@ function renderApply_(box){
       (done ? '<div class="mod-r2">' + (days || '<span class="note">都合の悪い日なし</span>') + '</div>' : '') + '</div>';
   });
   if (!shown) statusRows = '<p class="note">この絞り込みでは表示する家族がありません。</p>';
-  box.innerHTML = '<button class="sub" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
+  box.innerHTML = '<button class="back-link" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
     '<div class="card" style="margin-top:10px;"><h2 style="margin-top:0;">⚾ サポート予定申告（都合の悪い日）</h2>' +
     (fam ? '<p class="msg" style="font-weight:bold;">' + esc(famLabel_(fam)) + 'さんの申告を編集中です</p>' : '') +
     '<div class="row2">' +
@@ -2756,7 +2758,10 @@ async function saveNg_(){
   (supNg[per.id] = supNg[per.id] || {})[fid] = bad.slice();
   (supAns[per.id] = supAns[per.id] || {})[fid] = 1;
   renderSupport_();
-  var m2 = document.getElementById('sm'); if (m2) m2.textContent = '保存しました';
+  var fam54 = families.filter(function(f){ return f.id === fid; })[0];
+  var msg54 = (fam54 ? famLabel_(fam54) : '') + 'さんの申告を保存しました';
+  var m2 = document.getElementById('sm'); if (m2) m2.textContent = msg54;
+  showMsg(msg54);
 }
 function poolFor_(ds){
   var all = [], single = [];
@@ -2826,7 +2831,7 @@ function renderSupAssign_(){
     return '<div class="pl-row"><div class="pl-name">' + esc(b.start_date) + ' 〜 ' + esc(b.end_date) + (b.memo ? '<span class="gr">' + esc(b.memo) + '</span>' : '') + '</div>' +
       '<button class="sub" type="button" onclick="delBreak_(\'' + b.id + '\')">削除</button></div>';
   }).join('');
-  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+  box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
     '<div class="card support-admin" style="margin-top:10px;">' +
     '<label class="field"><span>期間</span><select onchange="supPeriodId=this.value; saSel={}; renderSupAssign_();">' + perOpts + '</select></label>' +
     '<h3>期間を作る</h3>' +
@@ -3062,7 +3067,7 @@ function renderPlanEdit_(){
   var box = document.getElementById('planEditBox'); if (!box) return;
   var pl = peId ? planById_(peId) : null;
   var pastPlans = plans.filter(function(x){ return x.date < todayDs_(); });
-  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+  box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
     '<div class="card plan-admin" style="margin-top:10px;">' +
     '<h2 style="margin-top:0;">' + (pl ? '予定を直す' : '予定を作る') + '</h2>' +
     peCalHtml_() +
@@ -3625,7 +3630,7 @@ function renderReportList_(box){
           '<div class="note">' + esc(x.place || '') + ' ｜ 報告者: ' + esc(x.reporter || '') + '<br>総距離 ' + x.total_distance + 'km ｜ 駐車場代 ' + repYen_(x.parking_total) + '円 ｜ 高速代 ' + repYen_(x.toll_total) + '円 ｜ 費用合計 ' + repYen_(x.fee_total) + '円' + (x.notes ? '<br>備考: ' + esc(x.notes) : '') + (x.cancelled && x.cancel_reason ? '<br>取消理由: ' + esc(x.cancel_reason) : '') + '</div></div>';
       }).join('') : '<p class="note">取込はまだありません（会計チェックをした報告がここに入ります）</p>') + '</div>';
   }
-  box.innerHTML = '<button class="sub" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
+  box.innerHTML = '<button class="back-link" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
     '<div class="card" style="margin-top:10px;"><p class="hint" style="margin-top:0;">報告の一覧です。新しく作るときは、予定を選ぶと配車などが入った状態で始められます。予定がない日は「白紙から作る」のままでどうぞ。</p>' +
     '<label class="field"><span>予定から作る（日付で選ぶ）</span><select id="rp-newplan">' + planOpts + '</select></label>' +
     '<button type="button" class="primary" onclick="repNew_()">新規報告を作成</button></div>' +
@@ -3967,7 +3972,7 @@ function renderMasters_(){
   var box = document.getElementById('mastersBox'); if (!box) return;
   var w = meWarnings2_();
   var delRows = meDelRows_();
-  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+  box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
     '<div class="card" style="margin-top:10px;"><h2 style="margin:0;">💾 データの書き出し <button class="sub" type="button" style="height:32px;font-size:12px;padding:0 10px;float:right;" onclick="meExportOpen=!meExportOpen; renderMasters_();">' + (meExportOpen ? '閉じる' : '開く') + '</button></h2>' +
     (meExportOpen ? '<div><p class="note">全13シート（家族・選手・車・同乗者・場所・係・連絡先・サポート表・文面・道具・道具テンプレ・スタッフ・予定スタッフ・テンプレート）をExcelファイルで書き出します。削除済みの行も含まれます。</p>' +
     '<button class="primary" type="button" onclick="meExport_()">Excelに書き出す</button>' +
@@ -4240,23 +4245,25 @@ function shiftMonth_(ym, delta){
   return d.getFullYear() + '-' + ('0'+(d.getMonth()+1)).slice(-2);
 }
 function renderStaffArea_(){
+  staffSubTitle_ = '';
   var box = document.getElementById('staffAreaBox'); if (!box) return;
-  var today = new Date(); today.setHours(0,0,0,0);
-  var upcoming = plans.filter(function(pl){ var d = new Date(pl.date + 'T00:00:00'); return d >= today && d.getTime() <= today.getTime() + 6 * 86400000 && pl.status !== '中止'; });
+  var upcoming = dashPlans_();
   var top = upcoming.map(function(pl){
     var names = [];
     Object.keys(staffAvail).forEach(function(sid){
       var a = staffAvail[sid] && staffAvail[sid][pl.date];
       if (a && a.status === '参加') { var st = staffById_(sid); if (st) names.push(st.name); }
     });
+    var pills = names.length ? names.map(function(n){ return '<span class="mpill done">' + esc(n) + '</span>'; }).join(' ') : '<span style="color:#9aa7b5;">まだ回答なし</span>';
     var glines = (groups[pl.id] || []).map(function(g){
-      return '<div class="stafftop-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + (g.cats && g.cats.length ? ' ' + esc(g.cats.join('・')) : '') + '</div>';
+      return '<div class="att-pcard-g stafftop-g">' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>';
     }).join('');
-    return '<div class="card"><div class="mod-r1"><b>' + dateLabel_(pl.date) + '</b><span style="margin-left:auto;">' + statusBadge_(pl.status) + '</span></div>' +
-      glines + '<div class="note" style="margin-top:4px;">参加スタッフ: ' + (names.length ? names.map(esc).join('、') : '（未入力）') + '</div></div>';
+    return '<div class="card" style="margin-bottom:10px;"><div style="display:flex;gap:12px;">' + dateBlock_(pl.date) +
+      '<div style="flex:1;min-width:0;">' + statusBadge_(pl.status) + glines +
+      '<div style="font-size:13px;margin-top:4px;"><span style="color:#5a6472;">参加スタッフ：</span>' + pills + '</div></div></div></div>';
   }).join('');
   var eqOpen = eqOpenCount_();
-  box.innerHTML = '<div class="st-sec first">直近の予定</div>' + (top || '<p class="note">直近の予定はありません</p>') +
+  box.innerHTML = '<div class="st-sec first">直近の予定</div>' + (top || '<p class="note">直近の予定はありません。</p>') +
     '<div class="st-div"></div><div class="st-sec">スタッフメニュー</div>' +
     '<div class="menu-grid">' +
     menuCard_('mc-green', '👥', 'g', 'スタッフ予定一覧', '参加するスタッフを見る', 'openStaffList()') +
@@ -4292,6 +4299,7 @@ function saMemo_(ds){
   return saved.memo || '';
 }
 function renderStaffAvail_(){
+  staffSubTitle_ = 'スタッフ予定入力';
   var box = document.getElementById('staffAreaBox'); if (!box) return;
   var coaches = staffList.filter(function(x){ return x.role === '監督' || x.role === 'コーチ'; });
   if (!saStaffId && coaches.length) saStaffId = coaches[0].id;
@@ -4308,7 +4316,7 @@ function renderStaffAvail_(){
       '<input type="text" class="sav-memo" placeholder="メモ（任意）" value="' + esc(saMemo_(ds)) + '" oninput="saEdit[\'' + ds + '_memo\']=this.value">' +
       '</div></div>';
   }).join('');
-  box.innerHTML = '<div style="margin-bottom:8px;"><a href="#" onclick="openStaffArea();return false;" style="color:#1f5fa8;font-size:13px;">‹ スタッフ専用トップ</a></div>' +
+  box.innerHTML = '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="openStaffArea();return false;">‹ スタッフ専用トップ</a></div>' +
     '<div class="card"><label class="field" style="margin-bottom:0;"><span>あなたの名前</span><select onchange="saStaffId=this.value; try{localStorage.setItem(\'repro_staff_id\',this.value);}catch(e){} saEdit={}; renderStaffAvail_();">' +
     coaches.map(function(x){ return '<option value="' + x.id + '"' + (x.id===saStaffId?' selected':'') + '>' + esc(x.name) + '（' + esc(x.role || '') + '）</option>'; }).join('') + '</select></label></div>' +
     monthNav_(savMonth, 'savMonthNav_') +
@@ -4378,7 +4386,7 @@ function renderStaffList_(){
     }
     return '<div class="sav-row">' + dateBlock_(ds) + '<div class="sav-main">' + inner + '</div></div>';
   }).join('');
-  box.innerHTML = '<div style="margin-bottom:8px;"><a href="#" onclick="openStaffArea();return false;" style="color:#1f5fa8;font-size:13px;">‹ スタッフ専用トップ</a></div>' +
+  box.innerHTML = '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="openStaffArea();return false;">‹ スタッフ専用トップ</a></div>' +
     monthNav_(slMonth, 'slMonthNav_') +
     (rows || '<p class="note">対象日がありません。</p>');
 }
@@ -4400,9 +4408,10 @@ function openEqReq(){
   renderEqReq_(); showView_('staffarea'); window.scrollTo(0,0);
 }
 function renderEqReq_(){
+  staffSubTitle_ = '道具リクエスト';
   var box = document.getElementById('staffAreaBox'); if (!box) return;
   var pl = planById_(eqrPlanId);
-  var back = '<div style="margin-bottom:8px;"><a href="#" onclick="openStaffArea();return false;" style="color:#1f5fa8;font-size:13px;">‹ スタッフ専用トップ</a></div>';
+  var back = '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="openStaffArea();return false;">‹ スタッフ専用トップ</a></div>';
   if (!pl) { box.innerHTML = back + '<p class="note">これからの予定がありません</p>'; return; }
   var st = eqThreadState_(pl.id);
   var dl = dateLabel_(pl.date);
@@ -4485,7 +4494,7 @@ async function eqrWithdraw_(){
 function openFeedback(){ renderFeedback_(); showView_('feedback'); window.scrollTo(0,0); }
 function renderFeedback_(){
   var box = document.getElementById('feedbackBox'); if (!box) return;
-  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+  box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
     '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">📮 ご意見内容</h3>' +
     '<p class="note" style="margin:0 0 8px;">投稿は全画面の 📮 ボタンからできます。</p>' + fbListHtml_() + '</div>';
 }
@@ -4674,7 +4683,7 @@ function renderEquip_(){
           '<button class="primary" type="button" style="flex:1;" onclick="eqReplySend_(\'' + rp.id + '\', true)">返信して対応済みにする</button></div></div>';
       }).join('') + '</div>';
   }
-  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+  box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
     '<div class="card" style="margin-top:10px;">' + eqPlanCardHtml_(pl) +
     gtabs + status + '</div>' +
     inbox +
@@ -5481,7 +5490,7 @@ function openAssignPick(){
   var rows = plans.map(function(pl){
     return '<div class="mod-row" style="cursor:pointer;" onclick="openAssign(\'' + pl.id + '\')"><div class="mod-r1"><b>' + dateLabel_(pl.date) + '</b><span style="margin-left:auto;">' + statusBadge_(pl.status) + '</span><span class="menu-chev">›</span></div></div>';
   }).join('');
-  box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+  box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
     '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">配車割当</h3>' + rows + '</div>';
   showView_('assign'); window.scrollTo(0,0);
 }
@@ -5957,7 +5966,7 @@ var pl = planById_(noticePlanId);
 if (!pl && plans.length) { var t = todayStr_(); var nx = plans.filter(function(x){ return x.date >= t; })[0]; pl = nx || plans[plans.length - 1]; noticePlanId = pl.id; }
 var gs = pl? (groups[pl.id] || []): [];
 var titleNight = pl && String(pl.title || '').indexOf('ナイター') >= 0;
-box.innerHTML = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
 '<div class="card" style="margin-top:10px;">' +
 (pl? nPlanCardHtml_(pl): '<p class="note">予定がありません</p>') +
 '<div id="n-support-groups">' + (pl? supOverrideHtml_(pl): '') + '</div>' +
@@ -6077,9 +6086,12 @@ async function saveAtt(pid){
   if (r2.error) { msg.textContent = '保存できませんでした: ' + r2.error.message; return; }
   delete selResp[pid]; delete selSt[pid];
   await load();
-  var m2 = document.getElementById('m-' + pid); if (m2) m2.textContent = '保存しました';
-  showMsg('保存しました');
+  var fam54 = families.filter(function(f){ return f.id === fid; })[0];
+  var msg54 = (fam54 ? famLabel_(fam54) : '') + 'さんの出欠を保存しました';
+  var m2 = document.getElementById('m-' + pid); if (m2) m2.textContent = msg54;
+  showMsg(msg54);
 }
+var staffSubTitle_ = '';
 function showView_(v){
   curViewKey_ = v;
   var msgEl = document.getElementById('msg'); if (msgEl) msgEl.style.display = 'none';
@@ -6090,6 +6102,10 @@ function showView_(v){
   ['pub','att','support','staff'].forEach(function(k){
     document.getElementById('btab-' + k).classList.toggle('active', k === tab);
   });
+  var staffView = (v === 'staffarea' || v === 'stafflist');
+  document.body.classList.toggle('staff-hd', staffView);
+  var hdT = document.getElementById('hdTitle'); if (hdT) hdT.textContent = staffView ? (v === 'stafflist' ? 'スタッフ予定一覧' : (staffSubTitle_ || 'スタッフ専用')) : '活動サポートツール';
+  var hdS = document.getElementById('hdSub'); if (hdS) hdS.textContent = staffView ? '青葉ボーイズ ｜ スタッフ用' : '青葉ボーイズ ｜ みんなの予定';
 }
 function tabGo(t){ showView_(t); if (t === 'support') renderSupport_(); if (t === 'att') renderAtt_(); window.scrollTo(0, 0); }
 function q_(p){
