@@ -730,6 +730,16 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .mpill.warn { background:#d9a406; color:#fff; }
   #passGate input[type="password"], #authDlg input[type="email"], #authDlg input[type="password"] { width:100%; padding:11px; font-size:16px; border:1px solid #bbb; border-radius:8px; background:#fff; color:#222; height:48px; box-sizing:border-box; -webkit-appearance:none; appearance:none; }
   div.field { display:block; margin-bottom:10px; }
+  .dash-tile.sel { outline: 2px solid #1f5fa8; outline-offset: 1px; }
+  .att-row { display:flex; align-items:center; gap:8px; padding:10px 2px; border-bottom:1px solid #eef1f5; font-size:14px; cursor:pointer; }
+  .att-row:last-child { border-bottom:none; }
+  .att-row .nm { flex:1; min-width:0; font-weight:700; }
+  .att-row .cmt { font-size:12px; color:#66707c; font-weight:400; margin-top:2px; }
+  .att-pill { flex:none; font-size:12px; font-weight:800; border-radius:999px; padding:3px 10px; color:#fff; }
+  .att-pill.late { background:#d9a406; }
+  .att-pill.absent { background:#b03a3a; }
+  .att-pill.early { background:#d9a406; }
+  .att-pill.wait { background:#8a94a6; }
   .rp-scope .btn-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
   .rp-scope .btn-row button { flex:1; }
   .rp-scope .hint { display:block; margin-top:8px; }
@@ -794,6 +804,10 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 
   <section id="view-staffsel" class="view">
     <div id="staffselBox"></div>
+  </section>
+
+  <section id="view-attdash" class="view">
+    <div id="attDashBox"></div>
   </section>
 
   <section id="view-notice" class="view">
@@ -1514,7 +1528,12 @@ function renderAttTable_(pl){
       hasExc: sts.some(function(s){ return s === '遅刻' || s === '不参加' || s === '早退'; }),
       hasAbsent: sts.indexOf('不参加') >= 0 };
   });
-  entries.sort(function(a, b){ return (String(a.f.kiki || '') < String(b.f.kiki || '') ? -1 : String(a.f.kiki || '') > String(b.f.kiki || '') ? 1 : 0) || (a.f.name < b.f.name ? -1 : 1); });
+  entries.sort(function(a, b){
+    var ka = Math.min.apply(null, (players[a.f.id] || []).map(function(p){ return p.kiki || 999; }).concat([999]));
+    var kb = Math.min.apply(null, (players[b.f.id] || []).map(function(p){ return p.kiki || 999; }).concat([999]));
+    if (ka !== kb) return ka - kb;
+    return String(a.f.name).localeCompare(String(b.f.name), 'ja');
+  });
   var total = entries.length;
   var ans = entries.filter(function(e){ return e.answered; }).length;
   var html = '';
@@ -2224,6 +2243,125 @@ function ssPickerClose_(){ var p = document.getElementById('ss-picker'); if (p) 
 function ssPick_(i){
   var pl = plans[i]; if (!pl) return;
   ssPlanId = pl.id; ssPickerClose_(); ssLoadWork_(); renderStaffSel_();
+}
+var adPlanId = '';
+var adFilter = '';
+var adUnansIds_ = [];
+function adDateBlock_(ds){
+  var d = new Date(ds + 'T00:00:00');
+  var cls = 'dash-date' + ((holidays_[ds] || d.getDay() === 0) ? ' sun' : d.getDay() === 6 ? ' sat' : '');
+  return '<div class="' + cls + '"><div class="m">' + (d.getMonth() + 1) + '月</div><div class="d">' + d.getDate() + '</div><div class="w">(' + WEEKDAYS[d.getDay()] + ')</div></div>';
+}
+function adGradePillP_(p, pl){
+  var g = pGrade_(p, pl.date);
+  if (g == null) return '';
+  return '<span class="gp g' + g + '">' + (g ? g + '年' : '6年') + '</span>';
+}
+function adGradePillF_(f, pl){
+  var ps = (players[f.id] || []).slice().sort(function(a, b){ return (a.kiki || 999) - (b.kiki || 999); });
+  return ps.length ? adGradePillP_(ps[0], pl) : '';
+}
+function adData_(pl){
+  var night = isNightPlan_(pl);
+  var fams = families.filter(function(f){ return (players[f.id] || []).length > 0; });
+  var unans = [], late = [], abs = [], early = [], answered = 0;
+  fams.forEach(function(f){
+    var rp = (resp[pl.id] || {})[f.id];
+    var ps = players[f.id] || [];
+    var hasAtt = ps.some(function(p){ return (att[pl.id] || {})[p.id]; });
+    if (rp || hasAtt) answered++;
+    else if (!night) unans.push(f);
+    ps.forEach(function(p){
+      var s = (att[pl.id] || {})[p.id] || '';
+      var cmt = (rp || {}).comment || '';
+      if (s === '遅刻') late.push({ p: p, f: f, cmt: cmt });
+      else if (s === '不参加') abs.push({ p: p, f: f, cmt: cmt });
+      else if (s === '早退') early.push({ p: p, f: f, cmt: cmt });
+    });
+  });
+  return { night: night, total: fams.length, answered: answered, unans: unans, late: late, abs: abs, early: early };
+}
+function openAttDash_(){
+  var t = todayStr_();
+  var pl = plans.filter(function(x){ return x.date >= t; })[0] || plans[plans.length - 1];
+  if (!pl) { showMsg('予定がまだありません', true); return; }
+  adPlanId = pl.id; adFilter = '';
+  renderAttDash_(); showView_('attdash'); window.scrollTo(0, 0);
+}
+function renderAttDash_(){
+  var box = document.getElementById('attDashBox'); if (!box) return;
+  var pl = planById_(adPlanId);
+  if (!pl) { box.innerHTML = '<p class="note">予定がありません。</p>'; return; }
+  var d = adData_(pl);
+  adUnansIds_ = d.unans.map(function(f){ return f.id; });
+  var pct = d.total ? Math.round(d.answered / d.total * 100) : 0;
+  var html = '<button class="sub" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+    '<div class="dash-card" style="margin-top:10px;">' +
+    '<div class="dash-hd">' + adDateBlock_(pl.date) + '<div class="dash-title">出欠ダッシュボード</div>' +
+    '<div style="margin-left:auto;"><button class="sub" type="button" onclick="adPickerOpen_()">予定を変更</button></div></div>' +
+    '<div class="dash-tiles">' +
+    '<div class="dash-tile c-todo' + (adFilter === 'wait' ? ' sel' : '') + '" onclick="adSetFilter_(\'wait\')"><div class="st">' + d.unans.length + '世帯</div><div class="sl">未回答</div></div>' +
+    '<div class="dash-tile' + (adFilter === 'late' ? ' sel' : '') + '" onclick="adSetFilter_(\'late\')"><div class="st">' + d.late.length + '名</div><div class="sl">遅刻</div></div>' +
+    '<div class="dash-tile' + (adFilter === 'abs' ? ' sel' : '') + '" onclick="adSetFilter_(\'abs\')"><div class="st">' + d.abs.length + '名</div><div class="sl">欠席</div></div>' +
+    '<div class="dash-tile' + (adFilter === 'early' ? ' sel' : '') + '" onclick="adSetFilter_(\'early\')"><div class="st">' + d.early.length + '名</div><div class="sl">早退</div></div>' +
+    '</div>' +
+    '<div class="as-bar"><i style="width:' + pct + '%"></i></div>' +
+    '<div class="note">回答済み ' + d.answered + ' / ' + d.total + '世帯' + (d.night ? '（平日ナイターは未回答＝参加扱いのため、未回答は0世帯としています）' : '（タイルをタップすると下の一覧が絞り込めます。もう一度タップで全表示）') + '</div>' +
+    '</div>';
+  if (adFilter !== 'late' && adFilter !== 'abs' && adFilter !== 'early') {
+    html += '<div class="card"><h2>未回答の世帯 <span class="note">' + d.unans.length + '世帯</span></h2>';
+    if (d.night) html += '<p class="note">平日ナイターは未回答＝参加扱いです。</p>';
+    else if (!d.unans.length) html += '<p class="note">未回答の世帯はありません。</p>';
+    html += d.unans.map(function(f, i){
+      return '<div class="att-row" onclick="adOpenAtt_(' + i + ')"><div class="nm">' + esc(famLabel_(f)) + 'さん' + adGradePillF_(f, pl) + '</div><span class="att-pill wait">未回答</span></div>';
+    }).join('');
+    if (d.unans.length) html += '<p class="note">タップで出欠画面へ</p>';
+    html += '</div>';
+  }
+  if (adFilter !== 'wait') {
+    var exc = [];
+    if (!adFilter || adFilter === 'late') exc = exc.concat(d.late.map(function(e){ return { e: e, k: 'late', label: '遅刻' }; }));
+    if (!adFilter || adFilter === 'abs') exc = exc.concat(d.abs.map(function(e){ return { e: e, k: 'absent', label: '欠席' }; }));
+    if (!adFilter || adFilter === 'early') exc = exc.concat(d.early.map(function(e){ return { e: e, k: 'early', label: '早退' }; }));
+    html += '<div class="card"><h2>遅刻・欠席・早退</h2>';
+    if (!exc.length) html += '<p class="note">この状態の選手はいません</p>';
+    html += exc.map(function(x){
+      return '<div class="att-row"><div class="nm">' + esc(x.e.p.name) + adGradePillP_(x.e.p, pl) + (x.e.cmt ? '<div class="cmt">' + esc(x.e.cmt) + '</div>' : '') + '</div><span class="att-pill ' + x.k + '">' + x.label + '</span></div>';
+    }).join('');
+    html += '</div>';
+  }
+  html += '<div class="card"><button class="sub" type="button" style="width:100%;" onclick="openAttFor_(\'' + pl.id + '\')">出欠画面を開く</button></div>' +
+    '<div id="ad-picker" style="display:none;"><div class="att-pick-dim" onclick="adPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 4px;">予定を選ぶ</h3><p class="note" style="margin:0 0 8px;">出欠を確認する予定を選んでください</p><div id="ad-picker-list"></div></div></div>';
+  box.innerHTML = html;
+}
+function adSetFilter_(k){
+  adFilter = (adFilter === k) ? '' : k;
+  renderAttDash_();
+}
+function adOpenAtt_(i){
+  var fid = adUnansIds_[i]; if (!fid) return;
+  selFam[adPlanId] = fid;
+  delete selResp[adPlanId]; delete selSt[adPlanId];
+  openAttFor_(adPlanId);
+}
+function adPickerOpen_(){
+  var el = document.getElementById('ad-picker-list'); if (!el) return;
+  var sorted = plans.slice().sort(function(a, b){ return a.date < b.date ? 1 : -1; });
+  el.innerHTML = sorted.map(function(pl){
+    var i = plans.indexOf(pl);
+    var gl = (groups[pl.id] || []).map(function(g){
+      return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
+        '<div class="att-pcard-s">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') + (g.meet_place ? ' ｜ 集合: ' + esc(g.meet_place) : '') + '</div>';
+    }).join('');
+    return '<div class="att-pick-row' + (pl.id === adPlanId ? ' sel' : '') + '" onclick="adPick_(' + i + ')">' + dateBlock_(pl.date) +
+      '<div class="att-pick-main"><div style="margin-bottom:2px;">' + statusBadge_(pl.status) + '</div>' + gl + '</div></div>';
+  }).join('') || '<p class="note">予定がありません。</p>';
+  document.getElementById('ad-picker').style.display = 'block';
+}
+function adPickerClose_(){ var p = document.getElementById('ad-picker'); if (p) p.style.display = 'none'; }
+function adPick_(i){
+  var pl = plans[i]; if (!pl) return;
+  adPlanId = pl.id; adFilter = ''; adPickerClose_(); renderAttDash_();
 }
 async function clearConfirm_(pid){ await sb.from('car_confirmations').delete().eq('plan_id', pid); delete confs[pid];}
 var gMode = 'list', gStatus = '抽選待ち';
@@ -5298,6 +5436,7 @@ function renderStaff_(){
     menuCard_('mc-orange', '✉️', 'o', '配信文作成', 'LINE用テキスト', 'openNotice()', profBadge_('配信')) +
     menuCard_('mc-blue', '🚗', 'b', '配車割当', '車と役割・割振り', 'openAssignTop()', profBadge_('配車')) +
     menuCard_('mc-blue', '🧑‍🏫', 'b', 'スタッフ選択', '来るスタッフをグループごとに選ぶ', 'openStaffSel_()', profBadge_('配車')) +
+    menuCard_('mc-blue', '📋', 'b', '出欠ダッシュボード', '未回答・遅刻・欠席・早退をまとめて確認', 'openAttDash_()', '') +
     menuCard_('mc-green', '🧰', 'g', '道具リスト作成', 'リスト作成・チェック管理' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEquip()', profBadge_('道具')) +
     menuCard_('mc-purple', '🤝', 'p', 'サポート割当', '期間と自動割当', 'openSupAssign()', profBadge_('サポート')) +
     menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '予約とキャンセル期日', 'openGround()', profBadge_('グランド')) +
@@ -5944,10 +6083,10 @@ async function saveAtt(pid){
 function showView_(v){
   curViewKey_ = v;
   var msgEl = document.getElementById('msg'); if (msgEl) msgEl.style.display = 'none';
-  ['pub','detail','cars','att','support','staff','assign','staffsel','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist'].forEach(function(k){
+  ['pub','detail','cars','att','support','staff','assign','staffsel','attdash','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist'].forEach(function(k){
     document.getElementById('view-' + k).classList.toggle('active', k === v);
   });
-  var tab = (v === 'detail' || v === 'cars') ? 'pub' : ((v === 'assign' || v === 'staffsel' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist') ? 'staff' : v);
+  var tab = (v === 'detail' || v === 'cars') ? 'pub' : ((v === 'assign' || v === 'staffsel' || v === 'attdash' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist') ? 'staff' : v);
   ['pub','att','support','staff'].forEach(function(k){
     document.getElementById('btab-' + k).classList.toggle('active', k === tab);
   });
