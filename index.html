@@ -949,10 +949,10 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 </div>
 <div id="authDlg" style="display:none;position:fixed;inset:0;background:rgba(20,30,45,.55);z-index:200;align-items:flex-start;justify-content:center;padding:60px 16px 16px;">
   <div class="card" style="max-width:420px;width:100%;margin:0;">
-    <h3 style="margin-top:0;">係ログイン</h3>
+    <h3 style="margin-top:0;" id="authDlgTitle">係ログイン</h3>
     <p class="note" id="authDlgNote">係・スタッフ専用です。保護者はログイン不要です。</p>
-    <div class="field"><span>メールアドレス</span><input type="email" id="authEmail" autocomplete="username" style="font-size:16px;width:100%;box-sizing:border-box;display:block;"></div>
-    <div class="field"><span>パスワード</span><input type="password" id="authPass" autocomplete="current-password" style="font-size:16px;width:100%;box-sizing:border-box;display:block;"></div>
+    <div class="field"><span>メールアドレス</span><input type="email" id="authEmail" name="username" autocomplete="username" style="font-size:16px;width:100%;box-sizing:border-box;display:block;"></div>
+    <div class="field"><span>パスワード</span><input type="password" id="authPass" name="password" autocomplete="current-password" style="font-size:16px;width:100%;box-sizing:border-box;display:block;"></div>
     <p class="msg" id="authDlgMsg" style="color:#b03a3a;"></p>
     <div class="btn-row" style="display:flex;gap:8px;">
       <button type="button" class="primary" style="flex:1;width:auto;" onclick="authLogin_()">ログイン</button>
@@ -4620,7 +4620,12 @@ async function meExport_(){
   }
 }
 function staffById_(id){ for (var i=0;i<staffList.length;i++) if (staffList[i].id === id) return staffList[i]; return null; }
-function openStaffArea(){ requireRole_('staff', function(){ staffModeSet_(); renderStaffArea_(); showView_('staffarea'); window.scrollTo(0,0); }); }
+function staffPassOk_(){
+  passRemember_('page');
+  var g = document.getElementById('passGate');
+  if (g && pgRole_ === 'page' && g.style.display !== 'none') { g.style.display = 'none'; pgCb_ = null; }
+}
+function openStaffArea(){ requireRole_('staff', function(){ staffPassOk_(); staffModeSet_(); renderStaffArea_(); showView_('staffarea'); window.scrollTo(0,0); }); }
 function staffDates_(){
   var out = [], d = new Date(); d.setHours(0,0,0,0);
   for (var i=0;i<21;i++){
@@ -4673,7 +4678,11 @@ function renderStaffArea_(){
       '<div style="font-size:13px;margin-top:4px;"><span style="color:#5a6472;">参加スタッフ：</span>' + pills + '</div></div></div></div>';
   }).join('');
   var eqOpen = eqOpenCount_();
-  box.innerHTML = '<div class="st-sec first">直近の予定</div>' + (top || '<p class="note">直近の予定はありません。</p>') +
+  var myName118 = myDisplayName_() || (myStaffMatch_() ? myStaffMatch_().name : '');
+  var nameCard118 = myName118 ? '<div class="sd-who"><div class="sd-ava">' + esc(myName118.charAt(0)) + '</div>' +
+    '<div><div class="nm">' + esc(myName118) + 'さん</div>' +
+    '<div class="sub2">ログイン中</div></div></div>' : '';
+  box.innerHTML = nameCard118 + '<div class="st-sec first">直近の予定</div>' + (top || '<p class="note">直近の予定はありません。</p>') +
     '<div class="st-div"></div><div class="st-sec">スタッフメニュー</div>' +
     '<div class="menu-grid">' +
     menuCard_('mc-green', '👥', 'g', 'スタッフ予定一覧', '参加するスタッフを見る', 'openStaffList()') +
@@ -4731,7 +4740,7 @@ function renderStaffAvail_(){
   }).join('');
   box.innerHTML = '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="openStaffArea();return false;">‹ スタッフ専用トップ</a></div>' +
     (myStaff
-      ? '<div class="card"><div class="field" style="margin-bottom:0;"><span>あなたの名前</span><div style="font-size:16px;font-weight:700;padding-top:6px;">' + esc(myStaff.name) + '（' + esc(myStaff.role || '') + '）</div></div></div>'
+      ? ''
       : '<div class="card"><label class="field" style="margin-bottom:0;"><span>あなたの名前</span><select onchange="saStaffId=this.value; try{localStorage.setItem(\'repro_staff_id\',this.value);}catch(e){} saEdit={}; renderStaffAvail_();">' +
         coaches.map(function(x){ return '<option value="' + x.id + '"' + (x.id===saStaffId?' selected':'') + '>' + esc(x.name) + '（' + esc(x.role || '') + '）</option>'; }).join('') + '</select></label></div>') +
     monthNav_(savMonth, 'savMonthNav_') +
@@ -4811,12 +4820,34 @@ function eqrPosterName_(){ return myDisplayName_() || 'スタッフ'; }
 function eqReqPlanCardHtml_(pl){
   var gl = (groups[pl.id] || []).map(function(g){
     return '<div class="att-pcard-g">' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
-      '<div class="att-pcard-s">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') + (g.meet_place ? ' ｜ 集合: ' + esc(g.meet_place) : '') + '</div>';
+      '<div class="att-pcard-s">' + esc(g.start_time || '') + (g.meet_place ? ' ' + esc(g.meet_place) : '') + '</div>';
   }).join('');
   var badge = statusBadge_(pl.status);
   return '<div class="att-pcard">' + dateBlock_(pl.date) +
-    '<div class="att-pcard-main">' + (badge ? '<div style="margin-bottom:2px;">' + badge + '</div>' : '') + gl + '</div></div>';
+    '<div class="att-pcard-main">' + (badge ? '<div style="margin-bottom:2px;">' + badge + '</div>' : '') + gl + '</div>' +
+    '<button type="button" class="att-pcard-chg" onclick="eqrPickerOpen_()">変更</button></div>';
 }
+function eqrPickerOpen_(){
+  var box = document.getElementById('eqr-picker'); if (!box) return;
+  var list = document.getElementById('eqr-picker-list'); if (!list) return;
+  var sorted = plans.slice().sort(function(a, b){
+    var pa = isPast_(a) ? 1 : 0, pb = isPast_(b) ? 1 : 0;
+    if (pa !== pb) return pa - pb;
+    return pa ? (a.date < b.date ? 1 : -1) : (a.date < b.date ? -1 : 1);
+  });
+  list.innerHTML = sorted.map(function(p){
+    var cur = p.id === eqrPlanId;
+    var gl = (groups[p.id] || []).map(function(g){
+      return '<div class="att-pcard-g">' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
+        '<div class="att-pcard-s">' + esc(g.start_time || '') + (g.meet_place ? ' ' + esc(g.meet_place) : '') + '</div>';
+    }).join('');
+    return '<div class="att-pick-row' + (cur ? ' sel' : '') + (isPast_(p) ? ' past' : '') + '" onclick="eqrPickerPick_(\'' + p.id + '\')">' + dateBlock_(p.date) +
+      '<div class="att-pick-main"><div style="margin-bottom:2px;">' + statusBadge_(p.status) + '</div>' + gl + '</div>' + (cur ? '<span class="att-pick-check">✓</span>' : '') + '</div>';
+  }).join('') || '<p class="note">予定がありません。</p>';
+  box.style.display = 'block';
+}
+function eqrPickerClose_(){ var b = document.getElementById('eqr-picker'); if (b) b.style.display = 'none'; }
+function eqrPickerPick_(pid){ eqrPickerClose_(); eqrPlanId = pid; renderEqReq_(); }
 function eqrUpcoming_(){
   return plans.filter(function(p){ return p.date >= todayStr_(); });
 }
@@ -4846,6 +4877,7 @@ function renderEqReq_(){
       '<button class="primary" type="button" style="width:100%;margin-top:6px;" onclick="eqrPost_()">リクエストする</button></div>';
   }
   html += '</div></div>';
+  html += '<div id="eqr-picker" style="display:none;"><div class="att-pick-dim" onclick="eqrPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 8px;">予定を選ぶ</h3><div id="eqr-picker-list"></div></div></div>';
   box.innerHTML = html;
 }
 async function eqrPost_(){
@@ -5828,7 +5860,7 @@ function renderStaff_(){
     '<div style="margin-top:8px;"><button class="sub" type="button" onclick="dashCancelClose_()">閉じる</button></div></div>' +
     '<div class="st-div"></div><div class="st-sec">各係メニュー</div>' +
     '<div class="menu-grid" id="staffMenuGrid">' +
-    menuCard_('mc-orange', '🗓️', 'o', '予定入力', '週末・ナイターの予定', 'openPlanList()') +
+    menuCard_('mc-orange', '🗓️', 'o', '予定入力', '週末・ナイターの予定', 'openPlanList()', profBadge_('配信')) +
     menuCard_('mc-orange', '✉️', 'o', '配信文作成', 'LINE用テキスト', 'openNotice()', profBadge_('配信')) +
     menuCard_('mc-blue', '🚗', 'b', '配車割当', '車と役割・割振り', 'openAssignTop()', profBadge_('配車')) +
     menuCard_('mc-blue', '🧑‍🏫', 'b', 'スタッフ選択', '来るスタッフをグループごとに選ぶ', 'openStaffSel_()', profBadge_('配車')) +
@@ -6644,6 +6676,8 @@ var authUser = null;
 var authReady_ = false;
 var myRoles = [];
 var pendingRoleCb_ = null, pendingRoleName_ = '', pendingRoleAlt_ = null;
+var authTitleRole_ = '';
+function roleLabelJa_(r){ return r === 'staff' ? 'スタッフ' : (r === 'admin' ? '管理者' : r); }
 async function initAuth_(){
   try {
     var s = await sb.auth.getSession();
@@ -6666,31 +6700,37 @@ async function loadMyRoles_(){
 function hasRole_(role){ return myRoles.indexOf('admin') >= 0 || myRoles.indexOf(role) >= 0; }
 function gotoLogin_(roleLabel){
   if (authUser) {
-    showMsg('その操作には「' + roleLabel + '」権限が必要です。（今の権限：' + (myRoles.length ? myRoles.join('・') : 'なし') + '）', true);
+    showMsg('その操作には「' + roleLabel + '」権限が必要です。（今の権限：' + (myRoles.length ? myRoles.map(roleLabelJa_).join('・') : 'なし') + '）', true);
   } else {
     authDlgOpen_('この操作には「' + roleLabel + '」の権限でログインが必要です。ログインすると元の操作に戻ります。');
   }
 }
 function authDlgOpen_(note){
   var d = document.getElementById('authDlg'); if (!d) return;
+  var t = document.getElementById('authDlgTitle');
+  if (t) t.textContent = authTitleRole_ === 'staff' ? 'スタッフログイン' : '係ログイン';
   var n = document.getElementById('authDlgNote');
   if (n) n.textContent = note || '係・スタッフ専用です。保護者はログイン不要です。';
   var m = document.getElementById('authDlgMsg'); if (m) m.textContent = '';
+  var em = document.getElementById('authEmail');
+  if (em && !em.value) { try { em.value = localStorage.getItem('repro_last_email') || ''; } catch (e) {} }
   d.style.display = 'flex';
 }
 function authDlgClose_(){
   var d = document.getElementById('authDlg'); if (d) d.style.display = 'none';
-  pendingRoleCb_ = null; pendingRoleAlt_ = null;
+  pendingRoleCb_ = null; pendingRoleAlt_ = null; authTitleRole_ = '';
 }
 function requireRole_(role, cb){
   if (hasRole_(role)) { cb(); return; }
   pendingRoleCb_ = cb; pendingRoleName_ = role; pendingRoleAlt_ = null;
-  gotoLogin_(role);
+  authTitleRole_ = role;
+  gotoLogin_(roleLabelJa_(role));
 }
 function requireAnyRole_(roles, cb){
   for (var i = 0; i < roles.length; i++) { if (hasRole_(roles[i])) { cb(); return; } }
   pendingRoleCb_ = cb; pendingRoleName_ = roles[0]; pendingRoleAlt_ = roles;
-  gotoLogin_(roles.join('・'));
+  authTitleRole_ = roles.indexOf('staff') >= 0 ? 'staff' : roles[0];
+  gotoLogin_(roles.map(roleLabelJa_).join('・'));
 }
 async function refreshSession_(){
   try {
@@ -6709,7 +6749,8 @@ function requireRoleP_(role){
       if (hasRole_(role)) { res(true); return; }
       pendingRoleCb_ = function(){ res(true); };
       pendingRoleName_ = role; pendingRoleAlt_ = null;
-      gotoLogin_(role);
+      authTitleRole_ = role;
+      gotoLogin_(roleLabelJa_(role));
     });
   });
 }
@@ -6719,7 +6760,8 @@ function requireAnyRoleP_(roles){
       for (var i = 0; i < roles.length; i++) { if (hasRole_(roles[i])) { res(true); return; } }
       pendingRoleCb_ = function(){ res(true); };
       pendingRoleName_ = roles[0]; pendingRoleAlt_ = roles;
-      gotoLogin_(roles.join('・'));
+      authTitleRole_ = roles.indexOf('staff') >= 0 ? 'staff' : roles[0];
+      gotoLogin_(roles.map(roleLabelJa_).join('・'));
     });
   });
 }
@@ -6732,6 +6774,7 @@ async function authLogin_(){
   var r = await sb.auth.signInWithPassword({ email: em, password: pw });
   if (r.error) { m.textContent = 'ログインできませんでした。メールアドレスとパスワードを確認してください。'; return; }
   authUser = r.data.user;
+  try { localStorage.setItem('repro_last_email', em); } catch (e) {}
   await loadMyRoles_();
   var d = document.getElementById('authDlg'); if (d) d.style.display = 'none';
   renderStaff_();
