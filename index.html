@@ -718,8 +718,17 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 </style>
 <style>
   .view { display: none; } .view.active { display: block; }
-  .msg { display: block; background: none; padding: 0; margin: 8px 0 0; }
+  .msg { font-size: 14px; padding: 10px; border-radius: 8px; background: #e8f3e8; margin-bottom: 12px; display: none; }
+  .msg.err { background: #fbe9e9; }
   .msg:empty { display: none; }
+  #view-support .msg { display: block; background: none; color: #333; padding: 0; margin: 8px 0 0; font-size: 14px; white-space: pre-wrap; }
+  #pgMsg, #authDlgMsg, #profMsg { display: block; background: none; padding: 0; margin: 8px 0 0; }
+  #pgMsg:empty, #authDlgMsg:empty, #profMsg:empty { display: none; }
+  .att-pick-row.past { opacity: .55; }
+  #view-planedit .st-toggle { background: #eef1f5; border-radius: 999px; padding: 3px; gap: 0; }
+  #view-planedit .st-toggle button { flex: 1; border: none; background: transparent; border-radius: 999px; padding: 9px 0; color: #7a8494; }
+  #view-planedit .st-toggle button.on-z { background: #fdf0bd; color: #8a6d00; box-shadow: 0 2px 6px rgba(217,164,6,.3); }
+  #view-planedit .st-toggle button.on-k { background: #177245; color: #fff; box-shadow: 0 2px 6px rgba(23,114,69,.3); }
   .trial-note { background:#fff7e8; border:1px solid #f0d9a8; color:#7a5a12; border-radius:10px; padding:8px 12px; font-size:12.5px; margin-bottom:12px; }
   .rp-scope label:not(.field):not(.check) { display:block; font-size:13px; color:#555; margin:10px 0 4px; }
   .rp-scope .rp-datenum { display:flex; gap:10px; }
@@ -748,9 +757,6 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .pl-row { display:flex; align-items:center; gap:8px; padding:9px 0; border-bottom:1px solid #e3ebf3; }
   .pl-name { flex:1; font-weight:700; font-size:14.5px; }
   .pl-name .gr { font-size:11.5px; color:#5a6e82; font-weight:600; margin-left:4px; }
-  .pl-chips { display:flex; gap:5px; margin:0; }
-  .pl-chips label { flex:none; }
-  .pl-chips .chip { min-width:52px; height:38px; font-size:13px; padding:0 6px; }
   .fld-label { display:block; font-size:12px; font-weight:700; color:#46617c; margin:12px 0 4px; }
   .clickable { cursor:pointer; }
   .dt-row { display:flex; gap:8px; margin:10px 0; }
@@ -1107,16 +1113,102 @@ function carDispName_(c){
 function carNoticeHtml_(pl){
   if (!confs[pl.id]) return '<p class="note">まだ決まっていません</p>';
   var byCar = {};
-  (assigns[pl.id] || []).forEach(function(a){ (byCar[a.car_id] = byCar[a.car_id] || []).push(a); });
-  var keys = Object.keys(byCar);
-  if (!keys.length) return '<p class="note">割り当てはまだありません</p>';
-  return keys.map(function(cid){
-    var car = cars.filter(function(c){ return c.id === cid; })[0];
-    var names = byCar[cid].map(function(a){ var p = playerById_(a.player_id); return p ? esc(p.name) : ''; }).join('、');
-    var note = car && car.family_id ? riderLabel2_(pl.id, car.family_id).replace(/同乗$/, '') : '';
-    return '<div class="kv"><b>' + esc(carDispName_(car)) + '</b>' + names + '</div>' +
-      (note ? '<div style="font-size:12px;color:#66707c;">同乗者：' + esc(note) + '</div>' : '');
-  }).join('');
+  var assignedIds = {};
+  (assigns[pl.id] || []).forEach(function(a){ if (a.car_id) { (byCar[a.car_id] = byCar[a.car_id] || []).push(a); assignedIds[a.player_id] = 1; } });
+  var sup = asSupportFams_(pl);
+  var gs = groups[pl.id] || [];
+  function riderNames_(cid){
+    return (byCar[cid] || []).map(function(a){ var p = playerById_(a.player_id); return p ? p.name : ''; }).filter(Boolean);
+  }
+  function defKey_(pc){
+    var g = pc.group_num || '';
+    if (g) return g;
+    var rows = byCar[pc.car_id] || [];
+    for (var i = 0; i < rows.length; i++) {
+      var p = playerById_(rows[i].player_id);
+      if (p) { var k = asPlayerGroup_(pl, p); if (k) return k; }
+    }
+    return '';
+  }
+  function carEntry_(pc){
+    var car = null; cars.forEach(function(x){ if (x.id === pc.car_id) car = x; });
+    if (!car) return null;
+    var role = pc.role || '選手配車';
+    if (String(role).split('・')[0] === '役割なし') return null;
+    var riders = riderNames_(pc.car_id);
+    if (car.is_team_car) {
+      var drv = String(pc.driver || '').trim();
+      if (!drv && !riders.length) return null;
+      return { label: 'チーム道具車', role: role, driver: drv, riders: riders, riderNote: '', section: 0, gkey: defKey_(pc) };
+    }
+    if (!riders.length) return null;
+    var fam = car.family_id ? famById_(car.family_id) : null;
+    var r = (resp[pl.id] || {})[car.family_id] || {};
+    var drv2 = '';
+    var cons = famCarConstraint_(car.family_id);
+    if (cons === '父のみ') drv2 = '父';
+    else if (cons === '母のみ') drv2 = '母';
+    else if ((r.driver === '父' && r.father_status === '参加') || (r.driver === '母' && r.mother_status === '参加')) drv2 = r.driver;
+    else if (r.father_status === '参加') drv2 = '父';
+    else if (r.mother_status === '参加') drv2 = '母';
+    var note = car.family_id ? riderLabel2_(pl.id, car.family_id).replace(/同乗$/, '') : '';
+    return { label: carDispName_(car), role: role, driver: fam ? fam.name + drv2 : drv2, riders: riders, riderNote: note, section: (car.family_id && sup[car.family_id]) ? 1 : 2, gkey: defKey_(pc) };
+  }
+  var entries = [];
+  (planCarRows[pl.id] || []).forEach(function(pc){ var e = carEntry_(pc); if (e) entries.push(e); });
+  var gkeys = gs.map(function(g){ return g.num || ''; });
+  var byGroup = {}, loose = [];
+  entries.forEach(function(e){
+    if (gkeys.indexOf(e.gkey) >= 0) (byGroup[e.gkey] = byGroup[e.gkey] || []).push(e);
+    else if (gs.length === 1 && gkeys.length) (byGroup[gkeys[0]] = byGroup[gkeys[0]] || []).push(e);
+    else loose.push(e);
+  });
+  Object.keys(byGroup).forEach(function(k){ byGroup[k].sort(function(a, b){ return a.section - b.section; }); });
+  loose.sort(function(a, b){ return a.section - b.section; });
+  var noCarKeys = {};
+  asGroups_(pl).forEach(function(g){ if (g.noCar) noCarKeys[g.num] = 1; });
+  var unByKey = {}, allUn = [];
+  attending_(pl.id).forEach(function(p){
+    if (assignedIds[p.id]) return;
+    var k = asPlayerGroup_(pl, p);
+    if (noCarKeys[k]) return;
+    (unByKey[k] = unByKey[k] || []).push(p.name);
+    allUn.push(p.name);
+  });
+  var d = new Date(pl.date + 'T00:00:00');
+  var html = '<div style="font-weight:bold;font-size:16px;margin-top:6px;">' + (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WEEKDAYS[d.getDay()] + '）の配車</div>';
+  if (allUn.length) html += '<div style="background:#fdf3e0;border:1px solid #d96a08;color:#7a4a08;border-radius:8px;padding:6px 9px;font-size:12px;margin-top:8px;">⚠ 未割当の選手がいます：' + esc(allUn.join('、')) + '</div>';
+  function carCard_(c){
+    var colors = ['#1f5fa8', '#f07d1a', '#9db8d6'];
+    var col = c.section === -1 ? '#8e6cc8' : (colors[c.section] || colors[2]);
+    var h = '<div style="border:1px solid #d8e2ef;border-left:5px solid ' + col + ';border-radius:8px;padding:9px 10px;margin-top:8px;">';
+    h += '<div><b>' + esc(c.label) + '</b>';
+    if (c.role && c.role !== c.label) h += ' <span style="font-size:11px;' + (c.section === -1 ? 'background:#f1eafd;color:#5b3ea8;' : 'background:#eef2f7;') + 'border-radius:999px;padding:2px 8px;">' + esc(c.role) + '</span>';
+    h += '</div>';
+    if (c.driver) h += '<div style="font-size:13px;margin-top:2px;">運転：' + esc(c.driver) + '</div>';
+    if (c.riders && c.riders.length) h += '<div style="font-size:13px;margin-top:4px;">' + esc(c.riders.join('、')) + '</div>';
+    if (c.riderNote) h += '<div style="font-size:12px;color:#66707c;">同乗者：' + esc(c.riderNote) + '</div>';
+    return h + '</div>';
+  }
+  loose.forEach(function(c){ html += carCard_(c); });
+  gs.forEach(function(g){
+    var key = g.num || '';
+    var carsIn = byGroup[key] || [];
+    var un = unByKey[key] || [];
+    var ps = (planStaff[pl.id] || {})[key] || {};
+    var mem = ps.staff_names || [];
+    var staffCar = null, staffNames = mem.slice();
+    if (ps.car_type === 'staff' && ps.car_name) { staffCar = { label: String(ps.car_name) + '車', role: 'スタッフ車', driver: '', riders: mem.filter(function(nm){ return nm !== String(ps.car_name); }), riderNote: '', section: -1 }; staffNames = []; }
+    else if (ps.car_type === 'other' && ps.car_text) { staffCar = { label: String(ps.car_text), role: 'スタッフ車', driver: '', riders: mem.slice(), riderNote: '', section: -1 }; staffNames = []; }
+    if (!carsIn.length && !un.length && !staffCar && !staffNames.length) return;
+    var label = ((g.num || '') + ' ' + (g.places || []).join(' → ')).trim();
+    html += '<div style="background:#1f5fa8;color:#fff;border-radius:8px;padding:6px 10px;font-weight:bold;margin-top:14px;">' + esc(label) + '</div>';
+    if (staffCar) html += carCard_(staffCar);
+    carsIn.forEach(function(c){ html += carCard_(c); });
+    if (!staffCar && staffNames.length) html += '<div style="font-size:13px;margin-top:8px;">スタッフ：' + esc(staffNames.join('、')) + '</div>';
+  });
+  html += '<p class="note" style="margin-top:10px;">表示は保存されている割当の内容です。変更された場合は、この画面も変わります。</p>';
+  return html;
 }
 function playerById_(id){ for (var fid in players) { var arr = players[fid]; for (var i=0;i<arr.length;i++) if (arr[i].id === id) return arr[i]; } return null; }
 var NO_CAR_PLACES_ = ['美東小グランド', '美東小体育館'];
@@ -1210,7 +1302,7 @@ var past = isPast_(pl);
 var upd = pubHasUpdate_(pl)? pubFmtUpdated_(pl): '';
 var chips = '';
 if (eqLists.some(function(l){ return l.plan_id === pl.id;})) chips += '<span class="pub-chip eq">🧰 道具リスト</span>';
-if (confs[pl.id]) chips += '<span class="pub-chip car">🚗 配車のお知らせ</span>';
+if (confs[pl.id]) chips += '<span class="pub-chip car">🚗 配車</span>';
 var attBtn = (pl.status === '中止' || past)
 ? '<button class="primary" type="button" disabled style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;opacity:.55;">出欠を入力 ›</button>'
 : '<button class="primary" type="button" style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;" onclick="goAtt(\'' + pl.id + '\')">出欠を入力 ›</button>';
@@ -1486,9 +1578,9 @@ function renderAtt_(){
       var ch = STS.map(function(v){
         return '<label><input type="radio" name="st-' + pl.id + '-' + p.id + '" value="' + v + '"' + (cur===v?' checked':'') + (past?' disabled':'') + ' onchange="pickSt(\'' + pl.id + '\',\'' + p.id + '\',\'' + v + '\')"><span class="chip">' + v + '</span></label>';
       }).join('');
-      return '<div class="pl-row"><div class="pl-name">' + esc(p.name) + '<span class="gr">' + (pGrade_(p, pl.date) ? pGrade_(p, pl.date) + '年' : '') + '</span></div><div class="chips pl-chips">' + ch + '</div></div>';
+      return '<div><span class="att-pname">選手：' + esc(p.name) + (pGrade_(p, pl.date) ? '<span style="font-size:11.5px;color:#5a6e82;font-weight:600;margin-left:4px;">' + pGrade_(p, pl.date) + '年</span>' : '') + '</span><div class="chips">' + ch + '</div></div>';
     }).join('');
-    inner += banner + '<span class="note">選手</span>' + rows;
+    inner += banner + rows;
     if (night) {
       inner += '<p class="note">平日ナイターは全員参加が基本です。遅刻・欠席・早退の選手だけ変更して保存してください。</p>' +
         '<div style="margin:8px 0;"><label style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:bold;background:#eef7f1;border:1px solid #b5dfc6;border-radius:12px;padding:10px 12px;"><input type="checkbox" id="nc-' + pl.id + '" style="width:22px;height:22px;"' + (rp.equip ? ' checked' : '') + (past ? ' disabled' : '') + ' onchange="pickNightCar_(\'' + pl.id + '\', this.checked)">🚗 道具車できます</label>' +
@@ -1642,6 +1734,7 @@ function attending_(pid){
   return out;
 }
 var asSel = null, asDirty = false, asMap = {}, asTeamOpen = false, asStaffWork = {};
+var asEditedDefs = null;
 var AS_SECTIONS2_ = ['チーム道具車', 'サポートの車', '選手配車'];
 var TEAM_ROLES2_ = [['チーム道具車', 'チーム道具車'], ['チーム道具車・サポート道具車', 'チーム道具車兼サポート道具車']];
 function famName2_(fid){ var f = families.filter(function(x){ return x.id === fid;})[0]; return f? f.name: '';}
@@ -1686,14 +1779,59 @@ Object.keys(saved).forEach(function(cid){
 var c = cars.filter(function(x){ return x.id === cid;})[0]; if (!c) return;
 defs.push({ carId: cid, car: c, role: saved[cid].role || '', group: saved[cid].group_num || '', driver: saved[cid].driver || '', support:!!(c.family_id && sup[c.family_id])});
 });
+return asExcludeTeamDriverFam_(defs);
+}
+function asExcludeTeamDriverFam_(defs){
 var teamDriver = '';
 defs.forEach(function(d){ if (d.car.is_team_car && d.driver) teamDriver = d.driver;});
-if (teamDriver) {
+if (!teamDriver) return defs;
 var tf = families.filter(function(f){ return f.name === teamDriver;})[0] || families.filter(function(f){ return teamDriver.indexOf(f.name) === 0;})[0] || null;
-if (tf) defs = defs.filter(function(d){ return d.car.is_team_car || d.car.family_id!== tf.id;});
-else defs = defs.filter(function(d){ return d.car.is_team_car || famName2_(d.car.family_id)!== teamDriver;});
+if (tf) return defs.filter(function(d){ return d.car.is_team_car || d.car.family_id!== tf.id;});
+return defs.filter(function(d){ return d.car.is_team_car || famName2_(d.car.family_id)!== teamDriver;});
 }
-return defs;
+function asReadDomDefs_(){
+var pl = planById_(assignId); if (!pl) return [];
+var sup = asSupportFams_(pl);
+var out = [];
+document.querySelectorAll('#as-roles .role-row').forEach(function(row){
+var carId = row.getAttribute('data-car');
+var car = cars.filter(function(x){ return x.id === carId;})[0]; if (!car) return;
+var gsel = row.querySelector('.role-group');
+var dsel = row.querySelector('.role-driver');
+var dmemo = '';
+if (dsel) dmemo = dsel.value === '__other__'? ((row.querySelector('.role-driver-other') || {}).value || '').trim(): dsel.value;
+var r1 = row.querySelector('.role-sel').value;
+var sel2 = row.querySelector('.role-sel2');
+var r2 = sel2? sel2.value: '';
+out.push({ carId: carId, car: car, role: r1 === '役割なし'? '役割なし': ((r2 && r2!== r1)? r1 + '・' + r2: r1), group: gsel? gsel.value: '', driver: dmemo, support:!!(car.family_id && sup[car.family_id])});
+});
+return out;
+}
+function asCaptureDefs_(){
+var pl = planById_(assignId); if (!pl) return;
+var dom = asReadDomDefs_(); if (!dom.length) return;
+var base = asEditedDefs || asDefs_(pl);
+var byId = {};
+dom.forEach(function(d){ byId[d.carId] = d;});
+var merged = base.map(function(d){ return byId[d.carId] || d;});
+dom.forEach(function(d){ if (!base.some(function(b){ return b.carId === d.carId;})) merged.push(d);});
+asEditedDefs = merged;
+}
+function asTeamDriverChanged_(sel){
+var row = sel.closest ? sel.closest('.role-row') : null;
+var oth = row ? row.querySelector('.role-driver-other') : null;
+if (sel.value === '__other__') { if (oth) oth.style.display = ''; asCaptureDefs_(); return; }
+if (oth) oth.style.display = 'none';
+asCaptureDefs_();
+if (asEditedDefs) asEditedDefs = asExcludeTeamDriverFam_(asEditedDefs);
+asTeamOpen = true;
+renderRoles2_();
+}
+function asTeamOtherChanged_(){
+asCaptureDefs_();
+if (asEditedDefs) asEditedDefs = asExcludeTeamDriverFam_(asEditedDefs);
+asTeamOpen = true;
+renderRoles2_();
 }
 function asCarGroupKey_(pl, def){
 if (def.car.is_team_car) return def.group || '';
@@ -1710,7 +1848,7 @@ function asCapOf_(def){ return roleCap_(def.car, String(def.role || '').split('�
 function asPlayersIn_(carId){ return Object.keys(asMap).filter(function(pid){ return asMap[pid] === carId;});}
 function playerById2_(pid){ var out = null; Object.keys(players).forEach(function(f){ (players[f] || []).forEach(function(p){ if (p.id === pid) out = p;});}); return out;}
 function openAssign(pid){
-assignId = pid; asSel = null; asDirty = false; asTeamOpen = false;
+assignId = pid; asSel = null; asDirty = false; asTeamOpen = false; asEditedDefs = null;
 asMap = {};
 (assigns[pid] || []).forEach(function(a){ if (a.car_id) asMap[a.player_id] = a.car_id;});
 asStaffWork = {};
@@ -1835,19 +1973,19 @@ var dopts = '<option value="">（使わない・未定）</option>' + cands.map(
 var gopts = '<option value="">（なし）</option>' + gs.filter(function(g){ return g.num!== '';}).map(function(g){ return '<option value="' + esc(g.num) + '"' + (g.num === (def.group || '')? ' selected': '') + '>' + esc(g.num) + '</option>';}).join('');
 return '<div class="role-row" data-car="' + c.id + '">' +
 '<div class="role-pair">' +
-'<div><div class="cap">役割</div><select class="role-sel">' + roleOpts + '</select></div>' +
-'<div><div class="cap">運転</div><select class="role-driver">' + dopts + '</select></div>' +
+'<div><div class="cap">役割</div><select class="role-sel" onchange="asCaptureDefs_()">' + roleOpts + '</select></div>' +
+'<div><div class="cap">運転</div><select class="role-driver" onchange="asTeamDriverChanged_(this)">' + dopts + '</select></div>' +
 '</div>' +
-'<input type="text" class="role-driver-other" placeholder="運転手の名前（例：田中父）" value="' + esc(dsel === '__other__'? def.driver: '') + '"' + (dsel === '__other__'? '': ' style="display:none"') + '>' +
-(multi? '<div class="cap" style="margin-top:8px">グループ名</div><select class="role-group grp-sel">' + gopts + '</select>': '<input type="hidden" class="role-group" value="">') +
+'<input type="text" class="role-driver-other" onchange="asTeamOtherChanged_()" placeholder="運転手の名前（例：田中父）" value="' + esc(dsel === '__other__'? def.driver: '') + '"' + (dsel === '__other__'? '': ' style="display:none"') + '>' +
+(multi? '<div class="cap" style="margin-top:8px">グループ名</div><select class="role-group grp-sel" onchange="asCaptureDefs_()">' + gopts + '</select>': '<input type="hidden" class="role-group" value="">') +
 '</div>';
 }
 var parts = String(def.role || '選手配車').split('・');
 var r2 = (parts[0] === '役割なし')? '': (parts[1] || '');
 return '<div class="role-row' + (parts[0] === '役割なし'? ' norole': '') + '" data-car="' + c.id + '">' +
 '<div class="role-flex"><div class="rname2">' + esc(carDispName_(c)) + '</div>' +
-'<select class="role-sel">' + roleOpts2_(parts[0], true) + '</select></div>' +
-(r2? '<div class="role2-wrap"><div class="cap">兼務（2つ目の役割）</div><select class="role-sel2"><option value="">なし</option>' + roleOpts2_(r2, false) + '</select></div>': '') +
+'<select class="role-sel" onchange="asCaptureDefs_()">' + roleOpts2_(parts[0], true) + '</select></div>' +
+(r2? '<div class="role2-wrap"><div class="cap">兼務（2つ目の役割）</div><select class="role-sel2" onchange="asCaptureDefs_()"><option value="">なし</option>' + roleOpts2_(r2, false) + '</select></div>': '') +
 '</div>';
 }
 function rowsWithSections2_(defs, pl, gs, multi){
@@ -1857,7 +1995,7 @@ return html;
 }
 function renderRoles2_(){
 var pl = planById_(assignId); var el = document.getElementById('as-roles'); if (!pl ||!el) return;
-var defs = asDefs_(pl);
+var defs = asEditedDefs || asDefs_(pl);
 renderSupWarn2_();
 if (!defs.length) { el.innerHTML = '<p class="note">使う車がまだありません。出欠で「配車可否＝可」の回答が入ると、ここに出ます。</p>'; return;}
 var gs = asGroups_(pl);
@@ -2681,6 +2819,9 @@ function renderRoster_(box){
       var m = { label: famLabel_(f), grades: supGradesOn_(a.family_id, ds), group: a.group_override || a.group_num || '' };
       if (m.group) (byGroup[m.group] = byGroup[m.group] || []).push(m); else plain.push(m);
     });
+    var byGradeDesc_ = function(a, b){ return (b.grades[0] || 0) - (a.grades[0] || 0); };
+    Object.keys(byGroup).forEach(function(k){ byGroup[k].sort(byGradeDesc_); });
+    plain.sort(byGradeDesc_);
     var gkeys = Object.keys(byGroup).sort();
     var cell = gkeys.map(function(k){
       return '<div><span class="gn">' + esc(k) + '</span>' + byGroup[k].map(supPersonHtml2_).join('、') + '</div>';
@@ -3114,8 +3255,8 @@ function renderPlanEdit_(){
     '<p class="note">活動場所は「＋ 活動場所を追加」で増やせます。場所名はマスタの候補からも選べます。</p>' +
     '<label class="field"><span>状態（あとから変えられます）</span></label>' +
     '<div class="st-toggle">' +
-      '<button type="button" class="' + (peStatus==='暫定'?'on':'') + '" onclick="peStatus=\'暫定\'; peSync_(); renderPlanEdit_();">暫定</button>' +
-      '<button type="button" class="' + (peStatus==='確定'?'on':'') + '" onclick="peStatus=\'確定\'; peSync_(); renderPlanEdit_();">確定</button>' +
+      '<button type="button" class="' + (peStatus==='暫定'?'on-z':'') + '" onclick="peStatus=\'暫定\'; peSync_(); renderPlanEdit_();">暫定</button>' +
+      '<button type="button" class="' + (peStatus==='確定'?'on-k':'') + '" onclick="peStatus=\'確定\'; peSync_(); renderPlanEdit_();">確定</button>' +
     '</div>' +
     '<p class="note">新しい予定は「暫定」で保存し、内容が固まったら「確定」に切り替えます。「更新あり」が出るのは、確定したあとに内容が変わったときだけです。</p>' +
     '<div class="att-savebar"><button class="primary" type="button" onclick="savePlan_()">予定を保存する</button></div>' +
@@ -4622,11 +4763,11 @@ function eqStages_(g){
 }
 function eqGroupOf2_(pl){
   var gs = groups[pl.id] || [];
-  for (var i = 0; i < gs.length; i++) if (nGroupKey_(gs[i], i) === eqGkey) return gs[i];
+  for (var i = 0; i < gs.length; i++) if ((gs[i].num || '') === eqGkey) return gs[i];
   return gs[0] || null;
 }
 function eqListFor_(planId, gkey){
-  return eqLists.filter(function(l){ return l.plan_id === planId && l.group_num === gkey; })[0] || null;
+  return eqLists.filter(function(l){ return l.plan_id === planId && l.group_num === (gkey || ''); })[0] || null;
 }
 function eqItemName_(id){
   var m = eqItems.filter(function(x){ return x.id === id; })[0];
@@ -4696,7 +4837,7 @@ function eqActorChange_(){
   if (sel.value === '__free') { free.style.display = ''; eqActor = free.value; }
   else { free.style.display = 'none'; eqActor = sel.value; }
 }
-function openEquip(){ if (!eqPlanId || !planById_(eqPlanId)) { var up = plans.filter(function(p){ return p.date >= todayStr_(); }); eqPlanId = up.length ? up[0].id : (plans.length ? plans[plans.length - 1].id : ''); } var pl = planById_(eqPlanId); if (pl) { var gs = groups[pl.id] || []; eqGkey = gs.length ? nGroupKey_(gs[0], 0) : ''; } eqListId = ''; eqEdit = null; renderEquip_(); showView_('equip'); window.scrollTo(0,0); }
+function openEquip(){ if (!eqPlanId || !planById_(eqPlanId)) { var up = plans.filter(function(p){ return p.date >= todayStr_(); }); eqPlanId = up.length ? up[0].id : (plans.length ? plans[plans.length - 1].id : ''); } var pl = planById_(eqPlanId); if (pl) { var gs = groups[pl.id] || []; eqGkey = gs.length ? (gs[0].num || '') : ''; } eqListId = ''; eqEdit = null; renderEquip_(); showView_('equip'); window.scrollTo(0,0); }
 function openEquipFor_(pid){ eqPlanId = pid; openEquip(); var pl = planById_(pid); var l = pl ? eqListFor_(pid, eqGkey) : null; if (l && l.state !== '下書き') eqOpenList_(l.id); }
 function eqSelectPlan2_(pid){
   if (eqDirty2 && !window.confirm('未保存のチェックがあります。予定を切り替えると破棄されます。よろしいですか？')) { renderEquip_(); return; }
@@ -4704,7 +4845,7 @@ function eqSelectPlan2_(pid){
   eqPlanId = pid; eqListId = ''; eqEdit = null;
   var pl = planById_(pid);
   var gs = pl ? (groups[pl.id] || []) : [];
-  eqGkey = gs.length ? nGroupKey_(gs[0], 0) : '';
+  eqGkey = gs.length ? (gs[0].num || '') : '';
   renderEquip_();
 }
 function eqSelectGroup2_(gkey){
@@ -4715,12 +4856,12 @@ function eqSelectGroup2_(gkey){
 function eqPickerOpen_(){
   var box = document.getElementById('eq-picker'); if (!box) return;
   var list = document.getElementById('eq-picker-list');
-  list.innerHTML = plans.map(function(p){
+  list.innerHTML = plans.slice().sort(function(a, b){ return a.date < b.date ? 1 : -1; }).map(function(p){
     var cur = p.id === eqPlanId;
     var gl = (groups[p.id] || []).map(function(g){
       return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + '</div>';
     }).join('');
-    return '<div class="att-pick-row' + (cur ? ' sel' : '') + '" onclick="eqPickerPick_(\'' + p.id + '\')">' + dateBlock_(p.date) +
+    return '<div class="att-pick-row' + (cur ? ' sel' : '') + (isPast_(p) ? ' past' : '') + '" onclick="eqPickerPick_(\'' + p.id + '\')">' + dateBlock_(p.date) +
       '<div class="att-pick-main"><div style="margin-bottom:2px;">' + statusBadge_(p.status) + '</div>' + gl + '</div>' + (cur ? '<span class="att-pick-check">✓</span>' : '') + '</div>';
   }).join('');
   box.style.display = 'block';
@@ -4733,9 +4874,9 @@ function renderEquip_(){
   if (!pl) { box.innerHTML = '<p class="note">予定がありません。</p>'; return; }
   var gs = groups[pl.id] || [];
   var g = eqGroupOf2_(pl);
-  if (g) eqGkey = nGroupKey_(g, gs.indexOf(g));
+  if (g) eqGkey = g.num || '';
   var gtabs = gs.length > 1 ? '<div class="eq-gtabs">' + gs.map(function(gg, i){
-    var k = nGroupKey_(gg, i);
+    var k = gg.num || '';
     return '<div class="eq-gtab' + (k === eqGkey ? ' cur' : '') + '" onclick="eqSelectGroup2_(\'' + k + '\')">' + esc(gg.num || '') + ' ' + esc((gg.places || []).join('・')) + '</div>';
   }).join('') + '</div>' : '';
   var list = g ? eqListFor_(pl.id, eqGkey) : null;
@@ -5973,7 +6114,7 @@ function nPlanCardHtml_(pl){
 }
 function nPickerOpen_(){
   var ov = document.getElementById('n-picker'); if (!ov) return;
-  document.getElementById('n-picker-list').innerHTML = plans.map(function(x){
+  document.getElementById('n-picker-list').innerHTML = plans.slice().sort(function(a, b){ return a.date < b.date ? 1 : -1; }).map(function(x){
     var gs = groups[x.id] || [];
     return '<div class="att-pick-row' + (x.id === noticePlanId ? ' sel' : '') + '" onclick="nPickerPick_(\'' + x.id + '\')"><div class="att-pick-main">' +
       '<div class="att-pick-d">' + dateLabel_(x.date) + ' ' + statusBadge_(x.status) + '</div>' +
@@ -5983,7 +6124,7 @@ function nPickerOpen_(){
   ov.style.display = 'block';
 }
 function nPickerClose_(){ var ov = document.getElementById('n-picker'); if (ov) ov.style.display = 'none'; }
-function nPickerPick_(pid){ noticePlanId = pid; noticeText = ''; noticeStatus = ''; renderNotice_(); }
+function nPickerPick_(pid){ noticePlanId = pid; noticeText = ''; noticeStatus = ''; nPickerClose_(); renderNotice_(); }
 function supOverrideHtml_(pl){
   var gs = groups[pl.id] || [];
   if (gs.length <= 1) return '';
