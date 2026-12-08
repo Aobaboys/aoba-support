@@ -1882,8 +1882,10 @@ el.innerHTML = html || '<p class="note">使う車がまだありません。</p>
 }
 async function saveRoles2_(){
 var pl = planById_(assignId); if (!pl) return;
+if (!await requireRoleP_('配車')) return;
+if (confs[pl.id]) { showMsg('先に確定を取り消してください', true); var gm = document.getElementById('am1'); if (gm) gm.textContent = '先に確定を取り消してください'; return; }
 var rows = [];
-document.querySelectorAll('#as-roles.role-row').forEach(function(row){
+document.querySelectorAll('#as-roles .role-row').forEach(function(row){
 var gsel = row.querySelector('.role-group');
 var dsel = row.querySelector('.role-driver');
 var dmemo = '';
@@ -1893,14 +1895,19 @@ var sel2 = row.querySelector('.role-sel2');
 var r2 = sel2? sel2.value: '';
 rows.push({ plan_id: pl.id, car_id: row.getAttribute('data-car'), role: r1 === '役割なし'? '役割なし': ((r2 && r2!== r1)? r1 + '・' + r2: r1), group_num: gsel? gsel.value: '', driver: dmemo, updated_at: new Date().toISOString()});
 });
-await sb.from('plan_cars').delete().eq('plan_id', pl.id);
-if (rows.length) { var r = await sb.from('plan_cars').insert(rows); if (r.error) { document.getElementById('am1').textContent = '保存できませんでした: ' + r.error.message; return;}}
+if (!rows.length) { showMsg('保存できませんでした：車の一覧が読み取れていません。画面を開き直してください', true); var em = document.getElementById('am1'); if (em) em.textContent = '保存できませんでした：車の一覧が読み取れていません。画面を開き直してください'; return; }
+var r = await sb.from('plan_cars').upsert(rows, { onConflict: 'plan_id,car_id' });
+if (r.error) { showMsg('保存できませんでした', true); document.getElementById('am1').textContent = '保存できませんでした: ' + r.error.message; return; }
+var keepIds = rows.map(function(x){ return '"' + x.car_id + '"';}).join(',');
+var dr = await sb.from('plan_cars').delete().eq('plan_id', pl.id).not('car_id', 'in', '(' + keepIds + ')');
+if (dr.error) { showMsg('保存できませんでした', true); document.getElementById('am1').textContent = '保存できませんでした: ' + dr.error.message; return; }
 var noRole = {}; rows.forEach(function(x){ if (x.role === '役割なし') noRole[x.car_id] = 1;});
 var cur = assigns[pl.id] || [];
 for (var i = 0; i < cur.length; i++) if (noRole[cur[i].car_id]) { await sb.from('assignments').delete().eq('plan_id', pl.id).eq('player_id', cur[i].player_id); delete asMap[cur[i].player_id];}
 await clearConfirm_(pl.id);
 await load(); openAssign(pl.id);
 var m = document.getElementById('am1'); if (m) m.textContent = '保存しました';
+showMsg('保存しました');
 }
 function chip2_(p){
 return '<button type="button" class="pchip' + (asSel === p.id? ' selected': '') + '" onclick="asPlayerTap_(event,\'' + p.id + '\')">' + esc(p.name) + '</button>';
@@ -2024,6 +2031,7 @@ renderConfirm2_(); renderStaff_();
 async function saveAssign2_(){
 if (!await requireRoleP_('配車')) return;
 var pl = planById_(assignId); if (!pl) return;
+if (confs[pl.id]) { showMsg('先に確定を取り消してください', true); var gm = document.getElementById('am2'); if (gm) gm.textContent = '先に確定を取り消してください'; return; }
 await sb.from('assignments').delete().eq('plan_id', pl.id);
 var rows = Object.keys(asMap).map(function(pid){
 var p = playerById2_(pid);
@@ -2035,12 +2043,14 @@ await clearConfirm_(pl.id);
 asDirty = false;
 await load(); openAssign(pl.id);
 var m = document.getElementById('am2'); if (m) m.textContent = '割り振りを保存しました';
+showMsg('割り振りを保存しました');
 }
 function runAutoAssign2_(){
   requireAnyRole_(['配車', 'admin'], function(){ runAutoAssignGo_(); });
 }
 async function runAutoAssignGo_(){
 var pl = planById_(assignId); if (!pl) return;
+if (confs[pl.id]) { showMsg('先に確定を取り消してください', true); return; }
 if (Object.keys(asMap).length > 0 &&!window.confirm('すでに割り振りがあります。自動で割り直すと、今の割り振り（手直し分も含む）は消えます。よろしいですか？')) return;
 var defs = asDefs_(pl);
 var gs = asGroups_(pl);
@@ -2081,6 +2091,7 @@ asDirty = false;
 renderCards2_();
 var m = document.getElementById('am2');
 if (m) m.textContent = '自動で割り振って保存しました：' + rows.length + '名を割当。' + (unassigned.length? ' 席が足りず未割当：' + unassigned.join('、'): '');
+showMsg('保存しました');
 }
 function renderStaffBody2_(){
 var box = document.getElementById('as-staff-body'); if (!box) return;
@@ -2228,6 +2239,7 @@ async function ssSave_(){
   if (rows.length) { var r = await sb.from('plan_staff').insert(rows); if (r.error) { var em = document.getElementById('ssm'); if (em) em.textContent = '保存できませんでした: ' + r.error.message; return; } }
   await load(); ssLoadWork_(); renderStaffSel_();
   var m = document.getElementById('ssm'); if (m) m.textContent = '保存しました';
+showMsg('保存しました');
 }
 function ssPickerOpen_(){
   var el = document.getElementById('ss-picker-list'); if (!el) return;
@@ -2525,6 +2537,7 @@ async function gSave_(){
   if (gEditId) { var ix = grounds.findIndex(function(g){ return g.id === gEditId; }); if (ix >= 0) grounds[ix] = Object.assign({}, grounds[ix], obj); }
   else if (r.data) grounds.push(r.data);
   gEditId = ''; gFormOpen = false; gSelDate = date; gMonth = date.slice(0, 7);
+  showMsg('保存しました');
   renderGround_();
 }
 async function gDel_(id){
@@ -2920,6 +2933,7 @@ async function saveSup_(){
   supAssign = supAssign.filter(function(a){ return dates.indexOf(a.date) < 0; }).concat(rows);
   renderSupAssign_();
   document.getElementById('sam').textContent = '保存しました';
+  showMsg('保存しました');
 }
 async function autoSup_(){
   var per = supPeriod_(); if (!per) return;
@@ -3277,6 +3291,7 @@ async function savePlan_(){
   peAfterSave = true;
   await load(); renderPlanEdit_();
   document.getElementById('pem').textContent = '保存しました';
+  showMsg('保存しました');
 }
 async function peDelete_(){
   if (!peId) return;
@@ -3336,6 +3351,9 @@ function repCircled_(n){ return REP_CIRCLED_[n - 1] || ('(' + n + ')'); }
 function repYen_(v){ return Number(v || 0).toLocaleString('ja-JP'); }
 function repNum_(v){ var n = Number(v); return (isNaN(n) || n < 0) ? 0 : n; }
 function repStatusOf_(r){ if (!r) return ''; if (r.cancelled) return 'cancelled'; if (r.status === '下書き') return 'draft'; if (r.status === '確定') return 'checked'; return 'submitted'; }
+function repIsDaySupport_(date){ var list = supAssign.filter(function(a){ return a.date === date; }); if (!list.length) return true; var fid = myFamId_(); return list.some(function(a){ return a.family_id === fid; }); }
+function repCanEditDate_(date){ return repIsDaySupport_(date) || hasRole_('会計') || hasRole_('admin'); }
+function repVisible_(r){ if (repStatusOf_(r) === 'draft') return repIsDaySupport_(r.date) || hasRole_('admin'); return true; }
 function repStatusLabel_(r){ var st = repStatusOf_(r); return st === 'cancelled' ? '取り消し済み' : (st === 'draft' ? '下書き' : (st === 'checked' ? '確定（会計チェック済み）' : '提出済み')); }
 function blankRepGroup_(){
   return { places: [''], reporter: '', reporterFree: '', departure: '三角ベース駐車場', departureFree: '', vehicles: [], vias: [], route: [], legs: [], parking: [], tolls: [], notes: '' };
@@ -3513,6 +3531,8 @@ async function repUpsertImport_(r){
   return res;
 }
 function repDetailHtml_(r){
+  var canEdit = repCanEditDate_(r.date); var canAct = canEdit || hasRole_('admin') || hasRole_('会計');
+  if (repStatusOf_(r) === 'draft' && !repIsDaySupport_(r.date) && !hasRole_('admin')) return '<div class="card"><p class="note">下書きはその日のサポートだけが見られます。</p></div>';
   if (!r) return '';
   var gs = repGroupsOf_(r);
   var st = repStatusOf_(r);
@@ -3540,10 +3560,10 @@ function repDetailHtml_(r){
     (r.cancelled ? '<p class="msg" style="color:#b91c1c;font-weight:bold;">取り消し済み' + (r.cancel_reason ? '（理由：' + esc(r.cancel_reason) + '）' : '') + '</p>' : '') +
     '<p class="msg" style="font-weight:bold;">状態：' + esc(repStatusLabel_(r)) + '</p>' +
     '<div class="btn-row">' +
-    (!r.cancelled ? '<button type="button" class="sub" onclick="repEdit_(\'' + r.id + '\')">編集する</button>' : '') +
-    (st === 'draft' ? '<button type="button" class="primary" onclick="repDetailSubmit_(\'' + r.id + '\')">提出する</button>' : '') +
-    (!r.cancelled ? '<button type="button" class="sub danger" onclick="repCancelOpen=true; renderSupport_();">この報告を取り消す</button>' : '') +
-    (r.cancelled ? '<button type="button" class="sub" onclick="repRestore_(\'' + r.id + '\')">取り消しを戻す</button>' : '') +
+    (!r.cancelled && canEdit ? '<button type="button" class="sub" onclick="repEdit_(\'' + r.id + '\')">編集する</button>' : '') +
+    (st === 'draft' && canEdit ? '<button type="button" class="primary" onclick="repDetailSubmit_(\'' + r.id + '\')">提出する</button>' : '') +
+    (!r.cancelled && canAct ? '<button type="button" class="sub danger" onclick="repCancelOpen=true; renderSupport_();">この報告を取り消す</button>' : '') +
+    (r.cancelled && canAct ? '<button type="button" class="sub" onclick="repRestore_(\'' + r.id + '\')">取り消しを戻す</button>' : '') +
     '</div>' +
     (st === 'submitted' ? '<div class="btn-row"><button type="button" class="primary" onclick="repDetailCheck_(\'' + r.id + '\')">会計チェックOK（確定する）</button></div>' : '') +
     (repCancelOpen && !r.cancelled ? '<div style="margin-top:10px;"><label for="rp-cancel-reason">取り消しの理由（必須）</label>' +
@@ -3562,6 +3582,7 @@ function repPatchLocal_(id, patch){
   Object.keys(patch).forEach(function(k){ r[k] = patch[k]; });
 }
 async function repDetailSubmit_(id){
+  var r0 = repById_(id); if (r0 && !repCanEditDate_(r0.date)) { showMsg('その日のサポートだけが提出できます', true); return; }
   var r = await sb.from('reports').update({ status: '提出済み', updated_at: new Date().toISOString() }).eq('id', id);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
   repPatchLocal_(id, { status: '提出済み' });
@@ -3581,6 +3602,7 @@ async function repDetailCancel_(id){
   if (!reason) { alert('理由を書いてください'); return; }
   var r = repById_(id); if (!r) return;
   var st = repStatusOf_(r);
+  if (st === 'draft') { if (!repCanEditDate_(r.date)) { showMsg('その日のサポートだけが操作できます', true); return; } }
   if (st === 'checked') { if (!await requireRoleP_('会計')) return; }
   else if (st === 'submitted') { if (!await requireRoleP_('admin')) return; }
   var res = await sb.from('reports').update({ cancelled: true, cancel_reason: reason, updated_at: new Date().toISOString() }).eq('id', id);
@@ -3593,6 +3615,7 @@ async function repDetailCancel_(id){
 async function repRestore_(id){
   var r = repById_(id); if (!r) return;
   var st = repStatusOf_(r) === 'cancelled' ? (r.status === '下書き' ? 'draft' : (r.status === '確定' ? 'checked' : 'submitted')) : repStatusOf_(r);
+  if (st === 'draft') { if (!repCanEditDate_(r.date)) { showMsg('その日のサポートだけが操作できます', true); return; } }
   if (st === 'checked') { if (!await requireRoleP_('会計')) return; }
   else if (st === 'submitted') { if (!await requireRoleP_('admin')) return; }
   var res = await sb.from('reports').update({ cancelled: false, cancel_reason: null, updated_at: new Date().toISOString() }).eq('id', id);
@@ -3606,9 +3629,10 @@ function renderReportList_(box){
   reports.forEach(function(r){ var s = repStatusOf_(r); if (s === 'submitted' || s === 'checked') doneDates[r.date] = true; });
   var seenD = {};
   var planOpts = '<option value="">白紙から作る</option>' + plans.filter(function(pl){ if (doneDates[pl.date] || seenD[pl.date]) return false; seenD[pl.date] = true; return true; }).slice().sort(function(a, b){ return a.date < b.date ? 1 : -1; }).map(function(pl){ return '<option value="' + pl.date + '">' + dateLabel_(pl.date) + '</option>'; }).join('');
-  var counts = { all: reports.length, draft: 0, submitted: 0, checked: 0, cancelled: 0 };
-  reports.forEach(function(r){ counts[repStatusOf_(r)]++; });
-  var filtered = reports.filter(function(r){
+  var visReports = reports.filter(function(r){ return repVisible_(r); });
+  var counts = { all: visReports.length, draft: 0, submitted: 0, checked: 0, cancelled: 0 };
+  visReports.forEach(function(r){ counts[repStatusOf_(r)]++; });
+  var filtered = visReports.filter(function(r){
     var st = repStatusOf_(r);
     if (repFilter === 'draft' && st !== 'draft') return false;
     if (repFilter === 'submitted' && st !== 'submitted') return false;
@@ -3652,46 +3676,88 @@ function repNew_(){
   var ds = document.getElementById('rp-newplan').value;
   openReportForm(ds);
 }
+function repVehiclesAll_(pl){
+  var out = [];
+  var byCar = {};
+  (assigns[pl.id] || []).forEach(function(a){ if (a.car_id) (byCar[a.car_id] = byCar[a.car_id] || []).push(a); });
+  var seen = {};
+  function addVehicle_(carId, role, pcGrp){
+    if (seen[carId + '|' + role]) return; seen[carId + '|' + role] = 1;
+    if (!role || role.split('・')[0] === '役割なし') return;
+    var c = null; cars.forEach(function(x){ if (x.id === carId) c = x; }); if (!c) return;
+    var fam = c.family_id ? famById_(c.family_id) : null;
+    var surname = fam ? fam.name : (c.is_team_car ? 'チーム' : '');
+    var allRiders = byCar[carId] || [];
+    var pids = allRiders.map(function(a){ return a.player_id; });
+    if (role === '選手配車' && !pids.length) return;
+    var pcRow = null; (planCarRows[pl.id] || []).forEach(function(pc){ if (pc.car_id === carId) pcRow = pc; });
+    if (c.is_team_car && !(pcRow && (pcRow.driver || '').trim())) return;
+    var riders = pids.map(function(pid){ var p2 = playerById2_(pid); if (!p2) return ''; var f2 = p2.family_id ? famById_(p2.family_id) : null; return (f2 && p2.name.indexOf(f2.name) === 0) ? p2.name.slice(f2.name.length) : p2.name; }).filter(Boolean);
+    var rl = riderLabel2_(pl.id, c.family_id);
+    if (rl) riders.push(rl);
+    var veh;
+    if (role === '選手配車') veh = { role: role, name: surname ? surname + '車' : '', note: '変更なし', passengers: riders };
+    else if (role === '本部当番車' || role === '本部スタッフ車') veh = { role: role, name: surname, note: '変更なし', passengers: riders };
+    else veh = { role: role, name: surname, note: '変更なし', passengers: [] };
+    var tg = pcGrp || '';
+    if (!tg) {
+      var ks = {};
+      allRiders.forEach(function(a){ if (a.group_num) ks[a.group_num] = 1; });
+      var kk = Object.keys(ks);
+      if (kk.length === 1) tg = kk[0];
+    }
+    out.push({ gnum: tg, vehicle: veh });
+  }
+  (planCarRows[pl.id] || []).forEach(function(pc){ addVehicle_(pc.car_id, pc.role || '', pc.group_num || ''); });
+  Object.keys(byCar).forEach(function(carId){ addVehicle_(carId, '選手配車', ''); });
+  return out;
+}
 function openReportForm(ds){
-  repDate = ds || todayDs_();
+  var nd = ds || todayDs_();
+  if (!repCanEditDate_(nd)) { showMsg('その日のサポートだけが報告を作れます', true); return; }
+  repDate = nd;
   repEditId = '';
   repGroupIdx = 0;
   repCalcMsg = '';
+  repCarNote_ = '';
   var pl = null;
   plans.forEach(function(x){ if (x.date === repDate) pl = x; });
   repGroups = [blankRepGroup_()];
   if (pl) {
-    var vehAll = [];
-    (planCars[pl.id] || []).forEach(function(pc){
-      var c = null; cars.forEach(function(x){ if (x.id === pc.car_id) c = x; });
-      vehAll.push({ role: pc.role || '選手配車', name: pc.driver || (c ? c.label : ''), note: '変更なし', passengers: [] });
-    });
-    repGroups = (groups[pl.id] || []).map(function(g){
-      var bg = blankRepGroup_();
-      bg.places = (g.places && g.places.length) ? g.places.slice() : [''];
-      var gn = g.num || '';
-      bg.vehicles = vehAll.filter(function(v){ return true; }).map(function(v){ return { role: v.role, name: v.name, note: v.note, passengers: [] }; });
-      if (!vehAll.length) {
-        var seen = {};
-        (assigns[pl.id] || []).forEach(function(a){
-          if (!a.car_id || (gn && a.group_num && a.group_num !== gn)) return;
-          var c = null; cars.forEach(function(x){ if (x.id === a.car_id) c = x; });
-          if (c && !seen[c.id]) { seen[c.id] = 1; var f = c.family_id ? famById_(c.family_id) : null; bg.vehicles.push({ role: '選手配車', name: c.is_team_car ? c.label : (f ? f.name : c.label), note: '変更なし', passengers: [] }); }
-        });
-      }
-      repRebuildLegs_(bg);
-      return bg;
-    });
-    if (!repGroups.length) repGroups = [blankRepGroup_()];
+    var conf = !!confs[pl.id];
+    if (!conf) repCarNote_ = '配車が未確定のため車は入っていません';
+    var gs = groups[pl.id] || [];
+    var vehAll = conf ? repVehiclesAll_(pl) : [];
+    if (gs.length) {
+      repGroups = gs.map(function(g, gi){
+        var bg = blankRepGroup_();
+        bg.places = (g.places && g.places.length) ? g.places.slice() : [''];
+        bg.vehicles = vehAll.filter(function(v){ return v.gnum ? (v.gnum === (g.num || '')) : (gi === 0); }).map(function(v){ return v.vehicle; });
+        repRebuildLegs_(bg);
+        return bg;
+      });
+    } else {
+      var bg0 = blankRepGroup_();
+      bg0.vehicles = vehAll.map(function(v){ return v.vehicle; });
+      repGroups = [bg0];
+    }
+    if (!supAssign.some(function(a){ return a.date === repDate; })) {
+      var mf = famById_(myFamId_());
+      if (mf) repGroups.forEach(function(bg){ if (!bg.reporter) bg.reporter = mf.reporter_name || mf.name; });
+    }
   }
   supView = 'repform'; renderSupport_(); window.scrollTo(0,0);
 }
 function repEdit_(id){
   var r = repById_(id); if (!r) return;
+  if (!repCanEditDate_(r.date)) { showMsg('その日のサポートだけが編集できます', true); return; }
   if (r.cancelled) { alert('取り消し済みの報告は編集できません。先に「取り消しを戻す」で戻してください。'); return; }
   repDate = r.date; repEditId = id; repGroupIdx = 0; repCalcMsg = '';
   var gs = repGroupsOf_(r);
   repGroups = gs.length ? gs : [blankRepGroup_()];
+  var plE = null; plans.forEach(function(x){ if (x.date === repDate) plE = x; });
+  if (plE) { var pgs = groups[plE.id] || []; repGroups.forEach(function(g, i){ var empty = !(g.places || []).some(function(p){ return String(p || '').trim() !== ''; }); if (empty && pgs[i] && pgs[i].places && pgs[i].places.length) g.places = pgs[i].places.slice(); }); }
+  repCarNote_ = '';
   repGroups.forEach(function(g){ if (!g.departure && !g.route.length) g.departure = '三角ベース駐車場'; repRebuildLegs_(g); });
   supView = 'repform'; renderSupport_(); window.scrollTo(0,0);
 }
@@ -3768,11 +3834,11 @@ function renderReportForm_(box){
   }).join('');
   var cand = [];
   supAssign.forEach(function(a){ if (a.date === repDate) { var f = famById_(a.family_id); if (f) { var nm = f.reporter_name || f.name; if (cand.indexOf(nm) < 0) cand.push(nm); } } });
-  if (!cand.length) families.forEach(function(f){ cand.push(f.reporter_name || f.name); });
+  if (!cand.length) { var mf = famById_(myFamId_()); if (mf) cand.push(mf.reporter_name || mf.name); }
   var carCand = [];
   var pl = null; plans.forEach(function(x){ if (x.date === repDate) pl = x; });
   if (pl) {
-    (planCars[pl.id] || []).forEach(function(pc){ var nm = pc.driver || ''; if (nm && carCand.indexOf(nm) < 0) carCand.push(nm); });
+    (planCarRows[pl.id] || []).forEach(function(pc){ var nm = pc.driver || ''; if (nm && carCand.indexOf(nm) < 0) carCand.push(nm); });
     cars.forEach(function(c){ if (c.label && carCand.indexOf(c.label) < 0) carCand.push(c.label); });
   }
   staffList.forEach(function(s){ if (carCand.indexOf(s.name) < 0) carCand.push(s.name); });
@@ -3819,7 +3885,7 @@ function renderReportForm_(box){
     '<h2 style="margin:0;">' + (repEditId ? '報告を編集' : '新規報告') + '</h2>' +
     '<button type="button" class="sub" style="flex:none;" onclick="supView=\'report\'; renderSupport_();">← 一覧に戻る</button></div></div>' +
     '<div class="card"><h3 style="margin-top:0;">基本情報</h3>' +
-    '<div class="rp-datenum"><div class="date-box"><label>活動日</label><input type="date" value="' + repDate + '" onchange="repDate=this.value;"></div></div>' +
+    '<div class="rp-datenum"><div class="date-box"><label>活動日</label><input type="date" value="' + repDate + '" onchange="if(repEditId){repDate=this.value;}else{openReportForm(this.value);}"></div></div>' + (repCarNote_ ? '<p class="msg" style="margin-top:8px;">' + esc(repCarNote_) + '</p>' : '') + '' +
     '<div class="rp-tabs">' + tabs + '</div>' +
     '<div class="btn-row"><button type="button" class="sub" onclick="repAddGroup_()">＋ グループを追加</button>' +
     (repGroups.length > 1 ? '<button type="button" class="sub danger" onclick="repDelGroup_()">このグループを削除</button>' : '') + '</div>' +
@@ -3881,13 +3947,14 @@ function repAddParking_(){ repSync_(); repGroups[repGroupIdx].parking.push({ nam
 function repDelParking_(xi){ repSync_(); repGroups[repGroupIdx].parking.splice(xi, 1); renderSupport_(); }
 function repAddToll_(){ repSync_(); repGroups[repGroupIdx].tolls.push({ direction: '往路', road: '', fromIc: '', toIc: '', unitPrice: '', count: '', cars: [] }); renderSupport_(); }
 function repDelToll_(xi){ repSync_(); repGroups[repGroupIdx].tolls.splice(xi, 1); renderSupport_(); }
-var repEditId = '';
+var repEditId = '', repCarNote_ = '';
 async function saveReport_(){
   repSync_();
   var existing = repEditId ? repById_(repEditId) : reportForDate_(repDate);
   if (existing && !repEditId) { alert('その日の報告は既にあります。一覧から開いて、続きを編集してください。'); repEdit_(existing.id); return; }
   if (existing && existing.cancelled) { alert('取り消し済みの報告は編集できません。'); return; }
   if (existing && existing.status === '確定') { if (!await requireRoleP_('会計')) return; }
+  if (!repCanEditDate_(repDate)) { showMsg('その日のサポートだけが保存できます', true); return; }
   var hasPlace = repGroups.some(function(g){ return (g.places || []).some(function(p){ return String(p || '').trim() !== ''; }); });
   var msg = document.getElementById('repm');
   if (!hasPlace) { if (msg) msg.textContent = '活動場所が入っていません。'; return; }
@@ -3904,6 +3971,7 @@ async function saveReport_(){
   if (existing) { repPatchLocal_(existing.id, obj); }
   else if (res.data) { reports.push(res.data); }
   if (existing && existing.status === '確定') { var rr = repById_(existing.id); if (rr) await repUpsertImport_(rr); }
+  showMsg('保存しました');
   repDetailId = savedId;
   repEditId = '';
   supView = 'report'; renderSupport_();
@@ -4364,6 +4432,7 @@ async function saveStaffAvail_(){
   saEdit = {};
   renderStaffAvail_();
   document.getElementById('savm').textContent = '保存しました';
+  showMsg('保存しました');
 }
 function openStaffList(){
   if (!slMonth) slMonth = curMonth_();
@@ -5357,13 +5426,13 @@ function dashCard_(pl){
   }
   tiles += dashTile_('開く', 'open', '配信文', "openNoticeFor_('" + pl.id + "')");
   var glines = (groups[pl.id] || []).map(function(g){
-    return '<div class="stafftop-g" style="font-size:14px;">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + (g.cats && g.cats.length ? ' ' + esc(g.cats.join('・')) : '') + '</div>';
+    return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>';
   }).join('');
   var dcls = 'dash-date' + ((holidays_[pl.date] || d.getDay() === 0) ? ' sun' : d.getDay() === 6 ? ' sat' : '');
   return '<div class="dash-card"><div class="dash-hd"><div class="' + dcls + '"><div class="m">' + (d.getMonth()+1) + '月</div><div class="d">' + d.getDate() + '</div><div class="w">(' + WEEKDAYS[d.getDay()] + ')</div></div>' +
     '<div>' + glines + '</div></div>' +
     '<div class="dash-tiles">' + tiles + '</div>' +
-    '<p class="note" style="margin:6px 0 0;">順番は目安です。タイルを押すとその画面が開きます。</p>' +
+    
     '<div style="text-align:right;margin-top:2px;"><a href="javascript:void(0)" style="color:#b03a3a;font-size:12px;" onclick="dashCancelOpen_(\'' + pl.id + '\')">中止の連絡をする</a></div>' +
     '<div id="dash-night-' + pl.id + '"></div></div>';
 }
@@ -6221,6 +6290,7 @@ function profSaveUi_(){
   plans.forEach(function(pl){ selFam[pl.id] = profile.familyId; });
   render(); renderSupport_(); renderStaff_();
   var m = document.getElementById('profMsg'); if (m) m.textContent = '保存しました。';
+showMsg('保存しました');
 }
 function renderProfile_(){
   var box = document.getElementById('profBox'); if (!box) return;
