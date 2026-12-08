@@ -725,6 +725,8 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   #pgMsg, #authDlgMsg, #profMsg { display: block; background: none; padding: 0; margin: 8px 0 0; }
   #pgMsg:empty, #authDlgMsg:empty, #profMsg:empty { display: none; }
   .att-pick-row.past { opacity: .55; }
+  .att-pcard { align-items: stretch; }
+  .att-pcard-chg { align-self: center; }
   #view-planedit .st-toggle { background: #eef1f5; border-radius: 999px; padding: 3px; gap: 0; }
   #view-planedit .st-toggle button { flex: 1; border: none; background: transparent; border-radius: 999px; padding: 9px 0; color: #7a8494; }
   #view-planedit .st-toggle button.on-z { background: #fdf0bd; color: #8a6d00; box-shadow: 0 2px 6px rgba(217,164,6,.3); }
@@ -774,7 +776,6 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 </style>
 </head>
 <body>
-<div id="msg" class="msg"></div>
 <header>
   <div class="hd-in">
     <div class="hd-txt">
@@ -786,6 +787,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   </div>
 </header>
 <main>
+<div id="msg" class="msg"></div>
 
   <section id="view-pub" class="view active">
     <div class="card">
@@ -1000,7 +1002,15 @@ function statusBadge_(st){
   return '';
 }
 function catHtml_(cats){
-  return (cats || []).map(function(t){
+  var rank_ = function(t){
+    if (t === '公式戦') return 0;
+    if (t === '球団イベント') return 1;
+    if (EVENTS.indexOf(t) >= 0) return 2;
+    if (t === '練習試合') return 3;
+    if (t === '練習') return 4;
+    return 5;
+  };
+  return (cats || []).slice().sort(function(a, b){ return rank_(a) - rank_(b); }).map(function(t){
     var cls = 'grp-cat';
     if (t === '公式戦') cls += ' game'; else if (t === '練習試合') cls += ' practice-game'; else if (t === '球団イベント' || EVENTS.indexOf(t) >= 0) cls += ' event';
     return '<span class="' + cls + '">' + esc(t) + '</span>';
@@ -1089,10 +1099,14 @@ function respOf_(pid, fid){
   var r = (resp[pid] && resp[pid][fid]) || {};
   return { father: r.father_status || '', mother: r.mother_status || '', car: (r.car_ok === true ? '可' : r.car_ok === false ? '不可' : ''), driver: r.driver || '', equip: r.equip_ok === true };
 }
+function renderPubList_(){
+  var el = document.getElementById('pubList'); if (!el) return;
+  el.innerHTML = pubListHtml_() + histBtn_('過去の予定も読み込む（2ヶ月より前）');
+  renderPubContacts_();
+}
 function render(){
   renderProfile_();
-  document.getElementById('pubList').innerHTML = pubListHtml_() + histBtn_('過去の予定も読み込む（2ヶ月より前）');
-  renderPubContacts_();
+  renderPubList_();
   renderDetail_();
   renderAtt_();
   renderStaff_();
@@ -1152,7 +1166,7 @@ function carNoticeHtml_(pl){
     else if (r.father_status === '参加') drv2 = '父';
     else if (r.mother_status === '参加') drv2 = '母';
     var note = car.family_id ? riderLabel2_(pl.id, car.family_id).replace(/同乗$/, '') : '';
-    return { label: carDispName_(car), role: role, driver: fam ? fam.name + drv2 : drv2, riders: riders, riderNote: note, section: (car.family_id && sup[car.family_id]) ? 1 : 2, gkey: defKey_(pc) };
+    return { label: carDispName_(car), role: role, driver: (fam && drv2) ? fam.name + drv2 : '', riders: riders, riderNote: note, section: (car.family_id && sup[car.family_id]) ? 1 : 2, gkey: defKey_(pc) };
   }
   var entries = [];
   (planCarRows[pl.id] || []).forEach(function(pc){ var e = carEntry_(pc); if (e) entries.push(e); });
@@ -1182,10 +1196,10 @@ function carNoticeHtml_(pl){
     var colors = ['#1f5fa8', '#f07d1a', '#9db8d6'];
     var col = c.section === -1 ? '#8e6cc8' : (colors[c.section] || colors[2]);
     var h = '<div style="border:1px solid #d8e2ef;border-left:5px solid ' + col + ';border-radius:8px;padding:9px 10px;margin-top:8px;">';
-    h += '<div><b>' + esc(c.label) + '</b>';
+    h += '<div><b>' + esc(c.label) + (c.driver ? '（' + esc(c.driver) + '運転）' : '') + '</b>';
     if (c.role && c.role !== c.label) h += ' <span style="font-size:11px;' + (c.section === -1 ? 'background:#f1eafd;color:#5b3ea8;' : 'background:#eef2f7;') + 'border-radius:999px;padding:2px 8px;">' + esc(c.role) + '</span>';
     h += '</div>';
-    if (c.driver) h += '<div style="font-size:13px;margin-top:2px;">運転：' + esc(c.driver) + '</div>';
+    if (String(c.role || '').split('・')[0] === '監督車') h += '<div style="font-size:13px;margin-top:2px;">監督が乗ります</div>';
     if (c.riders && c.riders.length) h += '<div style="font-size:13px;margin-top:4px;">' + esc(c.riders.join('、')) + '</div>';
     if (c.riderNote) h += '<div style="font-size:12px;color:#66707c;">同乗者：' + esc(c.riderNote) + '</div>';
     return h + '</div>';
@@ -1253,6 +1267,21 @@ return '<div class="pub-car"><div class="pub-car-hd">《配車ご協力のお願
 targets.map(function(t){ return '<div class="pub-car-line">' + esc(t) + '</div>';}).join('') +
 '<div class="pub-car-msg">◎配車にご協力可能な方は、上の「出欠を入力」から、<b class="pub-car-dl">【' + esc(dl) + '】</b>までに入力してください。</div></div>';
 }
+function eqPubNoteHtml_(eqL, g){
+  if (eqL.state === '返却完了') {
+    return '<div style="margin-top:6px;"><span class="eq-badge done">返却完了 ✓</span></div>' +
+      '<div style="font-size:12px;margin-top:2px;">' + esc(eqL.done_at ? String(eqL.done_at).slice(5, 16).replace('T', ' ') : '') + ' ' + esc(eqL.done_by || '') + '</div>';
+  }
+  var items = eqItemsOf_(eqL.id);
+  var cks = eqLChecks[eqL.id] || {};
+  var dones = eqDoneMap[eqL.id] || {};
+  var parts = eqStages_(g).map(function(sg){
+    if (dones[sg.key]) return esc(sg.label) + ' ✓';
+    var cnt = Object.keys(cks[sg.key] || {}).filter(function(id){ return id !== '__photo__'; }).length;
+    return esc(sg.label) + ' ' + cnt + '/' + eqStageTotal2_(items, sg.key);
+  });
+  return '<div style="font-size:12px;margin-top:6px;">' + parts.join(' ／ ') + '</div>';
+}
 function pubGroupHtml_(pl, g, nightTitle, nightNoCar){
 var numHtml = g.num? '<span class="pub-gnum">' + ('①②③④⑤'.indexOf(g.num) + 1) + '</span>': '';
 var places = g.places || [];
@@ -1289,7 +1318,7 @@ leftCell = '<div class="pub-act-l"><button class="primary" type="button" disable
 }
 var eqL = eqListFor_(pl.id, g.num);
 var rightCell = eqL
-? '<div class="pub-act-r"><button class="primary" type="button" style="width:100%;" onclick="openEquipFor_(\'' + pl.id + '\')">🧰 道具リスト ›</button><div style="font-size:12px;margin-top:6px;">' + esc(eqL.state) + '</div></div>'
+? '<div class="pub-act-r"><button class="primary" type="button" style="width:100%;" onclick="openEquipFor_(\'' + pl.id + '\')">🧰 道具リスト ›</button>' + eqPubNoteHtml_(eqL, g) + '</div>'
 : '<div class="pub-act-r"><button class="primary" type="button" disabled style="width:100%;opacity:.55;">道具リストは未確定です</button></div>';
 return '<div class="pub-gcard">' + band + '<div class="pub-gbody">' + placeHtml + tiles + schedHtml + supHtml +
 '<div class="pub-actrow">' + leftCell + rightCell + '</div></div></div>';
@@ -1485,7 +1514,15 @@ function pubStatusBadge_(pl){
   return '';
 }
 function catTagHtml_(cats){
-  return (cats || []).map(function(t){
+  var rank_ = function(t){
+    if (t === '公式戦') return 0;
+    if (t === '球団イベント') return 1;
+    if (EVENTS.indexOf(t) >= 0) return 2;
+    if (t === '練習試合') return 3;
+    if (t === '練習') return 4;
+    return 5;
+  };
+  return (cats || []).slice().sort(function(a, b){ return rank_(a) - rank_(b); }).map(function(t){
     var cls = 'cat-tag';
     if (t === '公式戦') cls += ' game';
     else if (t === '練習試合') cls += ' practice-game';
@@ -1655,7 +1692,7 @@ function renderAttTable_(pl){
     if (flt === 'absent' && !e.hasAbsent) return;
     shown++;
     var kiki = String(e.f.kiki || '');
-    if (kiki !== lastKiki) { html += '<div class="kiki-hd-div">' + esc(kiki) + '</div>'; lastKiki = kiki; }
+    if (kiki !== lastKiki) { html += '<div class="kiki-hd-div">' + esc(kiki ? kiki + '期' : '期なし') + '</div>'; lastKiki = kiki; }
     if (!e.answered && !e.defaulted) {
       html += '<div class="mod-row" style="cursor:pointer;" onclick="editFam_(\'' + pl.id + '\',\'' + e.f.id + '\')"><div class="mod-r1"><b>' + esc(famLabel_(e.f)) + '</b><span class="mpill wait" style="margin-left:auto;">未回答</span><span class="menu-chev">›</span></div></div>';
       return;
@@ -2309,7 +2346,7 @@ function renderStaffSel_(){
   if (!pl) { box.innerHTML = '<p class="note">予定がありません。</p>'; return; }
   box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
     '<div class="card" style="margin-top:10px;">' + asPlanCardHtml_(pl) +
-    '<div style="text-align:right;"><button class="sub" type="button" onclick="ssPickerOpen_()">予定を変更</button></div></div>' +
+    '</div>' +
     '<div class="card"><h3 style="margin:0 0 6px;">スタッフ選択</h3>' +
     '<p class="note">その日に来るコーチ・マネージャーをグループごとに選びます。選んだ内容は「配車のお知らせ」の■スタッフに入ります。</p>' +
     '<div id="ss-staff-body"></div>' +
@@ -5232,6 +5269,8 @@ async function eqDeleteList2_(){
   if (!window.confirm('この道具リストを削除しますか？')) return;
   var r = await sb.from('eq_lists').delete().eq('id', eqListId);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
+  eqLists = eqLists.filter(function(l){ return l.id !== eqListId; });
+  delete eqListItems[eqListId]; delete eqLChecks[eqListId]; delete eqDoneMap[eqListId]; delete eqCmts[eqListId];
   eqListId = ''; eqLocal = null;
   await load(); renderEquip_();
   alert('道具リストを削除しました。');
@@ -6343,8 +6382,9 @@ function showView_(v){
   document.body.classList.toggle('staff-hd', staffView);
   if (staffView) hdSet_(v === 'stafflist' ? 'スタッフ予定一覧' : (staffSubTitle_ || 'スタッフ専用'), '青葉ボーイズ ｜ スタッフ用');
   else { var hd = VIEW_HD_R_[v]; if (hd) hdSet_(hd[0], hd[1]); }
+  if (v === 'pub') renderPubList_();
 }
-function tabGo(t){ showView_(t); if (t === 'support') renderSupport_(); if (t === 'att') renderAtt_(); window.scrollTo(0, 0); }
+function tabGo(t){ showView_(t); if (t === 'support') { supView = 'home'; renderSupport_(); } if (t === 'att') renderAtt_(); window.scrollTo(0, 0); }
 function q_(p){
   return Promise.race([p, new Promise(function(res){ setTimeout(function(){ res({ data: null, error: new Error('timeout') }); }, 10000); })]);
 }
