@@ -1650,13 +1650,13 @@ function renderAtt_(){
   curAtt = pl.id;
   var past = isPast_(pl);
   var night = isNightPlan_(pl);
-  var fid = selFam[pl.id] || '';
+  var fid = myFamId_() || '';
+  selFam[pl.id] = fid;
   var fam = families.filter(function(x){ return x.id === fid; })[0];
-  var opts = families.map(function(f){ return '<option value="' + f.id + '"' + (fid===f.id?' selected':'') + '>' + esc(famLabel_(f)) + '</option>'; }).join('');
   var inner = '<div onclick="pickerOpen_()">' + attPlanCardHtml_(pl) + '</div>' +
-    '<div class="card"><label class="field"><span>名前</span><select onchange="pickFam(\'' + pl.id + '\', this.value)"><option value="">（名前を選択）</option>' + opts + '</select></label>';
+    '<div class="card">';
   if (!fid) {
-    inner += '<span class="note">選手</span><p class="note">まず名前を選んでください。選ぶと、その家の選手の出欠が出ます。</p>';
+    inner += '<p class="note">家族が未選択です。予定一覧のプロファイル設定で選んでください。</p>';
   } else {
     var saved = (resp[pl.id] && resp[pl.id][fid]) || {};
     var rp = respOf_(pl.id, fid);
@@ -1734,8 +1734,7 @@ function renderAttTable_(pl){
     (night
       ? '<span class="mod-fchip' + (flt==='exc'?' on':'') + '" onclick="setFilter_(\'exc\')">例外のみ</span></div>'
       : '<span class="mod-fchip' + (flt==='unans'?' on':'') + '" onclick="setFilter_(\'unans\')">未回答のみ</span>' +
-        '<span class="mod-fchip' + (flt==='absent'?' on':'') + '" onclick="setFilter_(\'absent\')">欠席のみ</span></div>') +
-    '<p class="note" style="margin:4px 0 0;">名前を押すと、その人の回答を表示して直せます。</p>';
+        '<span class="mod-fchip' + (flt==='absent'?' on':'') + '" onclick="setFilter_(\'absent\')">欠席のみ</span></div>');
   var lastKiki = null, shown = 0;
   entries.forEach(function(e){
     if (flt === 'unans' && e.answered) return;
@@ -1745,7 +1744,7 @@ function renderAttTable_(pl){
     var kiki = String(e.f.kiki || '');
     if (kiki !== lastKiki) { html += '<div class="kiki-hd-div">' + esc(kiki ? kiki + '期' : '期なし') + '</div>'; lastKiki = kiki; }
     if (!e.answered && !e.defaulted) {
-      html += '<div class="mod-row" style="cursor:pointer;" onclick="editFam_(\'' + pl.id + '\',\'' + e.f.id + '\')"><div class="mod-r1"><b>' + esc(famLabel_(e.f)) + '</b><span class="mpill wait" style="margin-left:auto;">未回答</span><span class="menu-chev">›</span></div></div>';
+      html += '<div class="mod-row"><div class="mod-r1"><b>' + esc(famLabel_(e.f)) + '</b><span class="mpill wait" style="margin-left:auto;">未回答</span></div></div>';
       return;
     }
     var pills = e.ps.map(function(p, i){
@@ -1756,7 +1755,7 @@ function renderAttTable_(pl){
       var nm = p.name.indexOf(e.f.name) === 0 ? p.name.slice(e.f.name.length) : p.name;
       return '<span class="mpill ' + cls + '">' + esc(nm) + ' ' + esc(label) + '</span>';
     }).join(' ');
-    html += '<div class="mod-row" style="cursor:pointer;" onclick="editFam_(\'' + pl.id + '\',\'' + e.f.id + '\')"><div class="mod-r1"><b>' + esc(famLabel_(e.f)) + '</b><span style="margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">' + pills + '</span><span class="menu-chev">›</span></div>';
+    html += '<div class="mod-row"><div class="mod-r1"><b>' + esc(famLabel_(e.f)) + '</b><span style="margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">' + pills + '</span></div>';
     var r2 = '';
     if (night) {
       if (e.r && e.r.equip_ok) r2 += '<span class="mpill done">道具車できます</span>';
@@ -2874,10 +2873,6 @@ function renderSupport_(){
   var repTxt = !bootLoaded ? '読み込み中…' : (unrep > 0 ? '未提出 ' + unrep + '件' : 'なし');
   var repCls = !bootLoaded ? 'wait' : (unrep > 0 ? 'warn' : 'done');
   box.innerHTML =
-    '<div class="sd-who"><div class="sd-ava">' + (fam ? esc(famLabel_(fam).charAt(0)) : '？') + '</div>' +
-    '<div><div class="nm">' + (fam ? esc(famLabel_(fam)) + 'さん' : '名前を選択してください') + '</div>' +
-    '<div class="sub2">この方の情報で表示しています</div></div>' +
-    '<button class="sub sd-change" type="button" onclick="sdPickerOpen_()">変更</button></div>' +
     '<div class="sd-h">あなたのダッシュボード</div>' +
     '<div class="dash-card" style="margin-bottom:16px;"><div class="dash-tiles sd-tiles" style="margin-top:0;">' +
     '<div class="dash-tile" onclick="supGo_(\'roster\')"><div class="st ' + (nextSup ? 'mid' : 'wait') + '">' + dutyTxt + '</div><div class="sl">次のサポート</div></div>' +
@@ -2989,7 +2984,6 @@ function renderApply_(box){
   if (!shown) statusRows = '<p class="note">この絞り込みでは表示する家族がありません。</p>';
   box.innerHTML = '<button class="back-link" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
     '<div class="card" style="margin-top:10px;"><h2 style="margin-top:0;">⚾ サポート予定申告（都合の悪い日）</h2>' +
-    (fam ? '<p class="msg" style="font-weight:bold;">' + esc(famLabel_(fam)) + 'さんの申告を編集中です</p>' : '') +
     '<div class="row2">' +
     '<label class="field"><span>期間</span><select onchange="supPeriodId=this.value; renderSupport_();">' + perOpts + '</select></label>' +
     '<label class="field"><span>名前</span><select onchange="pickSupFam_(this.value)"><option value="">（名前を選択）</option>' + famOpts + '</select></label></div>' +
@@ -6497,9 +6491,9 @@ function pickResp(pid, key, v){
   renderAtt_();
 }
 async function saveAtt(pid){
-  var fid = selFam[pid];
+  var fid = myFamId_();
   var msg = document.getElementById('m-' + pid);
-  if (!fid) { msg.textContent = '名前を選んでください'; return; }
+  if (!fid) { msg.textContent = '家族が未選択です'; return; }
   var plObj = planById_(pid);
   var night = isNightPlan_(plObj);
   var mine = players[fid] || [];
