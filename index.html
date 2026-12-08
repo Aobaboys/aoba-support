@@ -1111,9 +1111,21 @@ function respOf_(pid, fid){
   var r = (resp[pid] && resp[pid][fid]) || {};
   return { father: r.father_status || '', mother: r.mother_status || '', car: (r.car_ok === true ? '可' : r.car_ok === false ? '不可' : ''), driver: r.driver || '', equip: r.equip_ok === true };
 }
+function pubWhoHtml_(){
+  var fam = famById_(myFamId_());
+  var lbl = fam ? famLabel_(fam) : '';
+  return '<div class="sd-who" onclick="pubWhoTap_()" style="cursor:pointer;">' +
+    '<div class="sd-ava">' + (fam ? esc(lbl.charAt(0)) : '？') + '</div>' +
+    '<div><div class="nm">' + (fam ? esc(lbl) + 'さん' : '家族が未選択です') + '</div>' +
+    '<div class="sub2">' + (fam ? 'この端末で選択中の家族' : '出欠やサポートの表示に使います') + '</div></div>' +
+    '<span style="margin-left:auto;font-size:13px;color:#a08b74;flex:none;">変更 ›</span></div>';
+}
+function pubWhoTap_(){
+  var b = document.getElementById('profBox'); if (b && b.scrollIntoView) b.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 function renderPubList_(){
   var el = document.getElementById('pubList'); if (!el) return;
-  el.innerHTML = pubListHtml_() + histBtn_('過去の予定も読み込む（2ヶ月より前）');
+  el.innerHTML = pubWhoHtml_() + pubListHtml_() + histBtn_('過去の予定も読み込む（2ヶ月より前）');
   renderPubContacts_();
 }
 function render(){
