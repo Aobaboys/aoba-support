@@ -726,6 +726,8 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   #pgMsg:empty, #authDlgMsg:empty, #profMsg:empty { display: none; }
   .att-pick-row.past { opacity: .55; }
   .att-pcard { align-items: stretch; }
+  body.staff-mode #tabbar { display: none; }
+  body.staff-mode main { padding-bottom: 20px; }
   .att-pcard-chg { align-self: center; }
   #view-planedit .st-toggle { background: #eef1f5; border-radius: 999px; padding: 3px; gap: 0; }
   #view-planedit .st-toggle button { flex: 1; border: none; background: transparent; border-radius: 999px; padding: 9px 0; color: #7a8494; }
@@ -756,6 +758,12 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .rp-scope .btn-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
   .rp-scope .btn-row button { flex:1; }
   .rp-scope .hint { display:block; margin-top:8px; }
+  .rp-scope input[type="number"] { width:100%; padding:11px; font-size:16px; border:1px solid #bbb; border-radius:8px; background:#fff; color:#222; height:48px; box-sizing:border-box; }
+  .rp-scope .rp-leg-row { display:flex; gap:12px; }
+  .rp-scope .rp-leg-row > .rp-leg-from { flex:1; min-width:0; }
+  .rp-scope .rp-leg-row > .rp-leg-kmf { flex:0 0 118px; }
+  #rp-picker { position:fixed; inset:0; z-index:999; }
+  #rp-picker .att-pick-dim { position:absolute; inset:0; background:rgba(20,28,40,.45); }
   .pl-row { display:flex; align-items:center; gap:8px; padding:9px 0; border-bottom:1px solid #e3ebf3; }
   .pl-name { flex:1; font-weight:700; font-size:14.5px; }
   .pl-name .gr { font-size:11.5px; color:#5a6e82; font-weight:600; margin-left:4px; }
@@ -1149,6 +1157,7 @@ function carNoticeHtml_(pl){
     if (!car) return null;
     var role = pc.role || '選手配車';
     if (String(role).split('・')[0] === '役割なし') return null;
+    if (String(role).split('・')[0] === '本部当番車' || String(role).split('・')[0] === '本部スタッフ車') return null;
     var riders = riderNames_(pc.car_id);
     if (car.is_team_car) {
       var drv = String(pc.driver || '').trim();
@@ -1179,6 +1188,16 @@ function carNoticeHtml_(pl){
   });
   Object.keys(byGroup).forEach(function(k){ byGroup[k].sort(function(a, b){ return a.section - b.section; }); });
   loose.sort(function(a, b){ return a.section - b.section; });
+  var honbuByGroup = {};
+  (planCarRows[pl.id] || []).forEach(function(pc){
+    var r0 = String(pc.role || '').split('・')[0];
+    if (r0 !== '本部当番車' && r0 !== '本部スタッフ車') return;
+    var car = null; cars.forEach(function(x){ if (x.id === pc.car_id) car = x; });
+    if (!car || car.is_team_car) return;
+    var k = defKey_(pc);
+    if (gkeys.indexOf(k) < 0) k = gkeys.length ? gkeys[0] : '';
+    (honbuByGroup[k] = honbuByGroup[k] || []).push({ role: r0, label: carDispName_(car), passengers: String(pc.passengers || '').trim() });
+  });
   var noCarKeys = {};
   asGroups_(pl).forEach(function(g){ if (g.noCar) noCarKeys[g.num] = 1; });
   var unByKey = {}, allUn = [];
@@ -1214,10 +1233,14 @@ function carNoticeHtml_(pl){
     var staffCar = null, staffNames = mem.slice();
     if (ps.car_type === 'staff' && ps.car_name) { staffCar = { label: String(ps.car_name) + '車', role: 'スタッフ車', driver: '', riders: mem.filter(function(nm){ return nm !== String(ps.car_name); }), riderNote: '', section: -1 }; staffNames = []; }
     else if (ps.car_type === 'other' && ps.car_text) { staffCar = { label: String(ps.car_text), role: 'スタッフ車', driver: '', riders: mem.slice(), riderNote: '', section: -1 }; staffNames = []; }
-    if (!carsIn.length && !un.length && !staffCar && !staffNames.length) return;
+    if (!carsIn.length && !un.length && !staffCar && !staffNames.length && !(honbuByGroup[key] || []).length) return;
     var label = ((g.num || '') + ' ' + (g.places || []).join(' → ')).trim();
     html += '<div style="background:#1f5fa8;color:#fff;border-radius:8px;padding:6px 10px;font-weight:bold;margin-top:14px;">' + esc(label) + '</div>';
     if (staffCar) html += carCard_(staffCar);
+    (honbuByGroup[key] || []).forEach(function(hb){
+      html += '<div style="border:1px solid #d8e2ef;border-left:5px solid #8e6cc8;border-radius:8px;padding:9px 10px;margin-top:8px;"><div><b>' + esc(hb.role) + '（' + esc(hb.label) + '）</b></div>' +
+        (hb.passengers ? '<div style="font-size:13px;margin-top:2px;">乗る人：' + esc(hb.passengers) + '</div>' : '') + '</div>';
+    });
     carsIn.forEach(function(c){ html += carCard_(c); });
     if (!staffCar && staffNames.length) html += '<div style="font-size:13px;margin-top:8px;">スタッフ：' + esc(staffNames.join('、')) + '</div>';
   });
@@ -1772,7 +1795,7 @@ function attending_(pid){
 }
 var asSel = null, asDirty = false, asMap = {}, asTeamOpen = false, asStaffWork = {};
 var asEditedDefs = null;
-var AS_SECTIONS2_ = ['チーム道具車', 'サポートの車', '選手配車'];
+var AS_SECTIONS2_ = ['チーム道具車', 'サポートの車', '配車'];
 var TEAM_ROLES2_ = [['チーム道具車', 'チーム道具車'], ['チーム道具車・サポート道具車', 'チーム道具車兼サポート道具車']];
 function famName2_(fid){ var f = families.filter(function(x){ return x.id === fid;})[0]; return f? f.name: '';}
 function asGroups_(pl){
@@ -1809,12 +1832,12 @@ var sup = asSupportFams_(pl);
 var defs = [];
 availCars_(pl.id).forEach(function(c){
 var sv = saved[c.id];
-defs.push({ carId: c.id, car: c, role: sv? (sv.role || ''): (c.is_team_car? 'チーム道具車': '選手配車'), group: sv? (sv.group_num || ''): '', driver: sv? (sv.driver || ''): '', support:!!(c.family_id && sup[c.family_id])});
+defs.push({ carId: c.id, car: c, role: sv? (sv.role || ''): (c.is_team_car? 'チーム道具車': '選手配車'), group: sv? (sv.group_num || ''): '', driver: sv? (sv.driver || ''): '', support:!!(c.family_id && sup[c.family_id]), passengers: sv? (sv.passengers || ''): ''});
 delete saved[c.id];
 });
 Object.keys(saved).forEach(function(cid){
 var c = cars.filter(function(x){ return x.id === cid;})[0]; if (!c) return;
-defs.push({ carId: cid, car: c, role: saved[cid].role || '', group: saved[cid].group_num || '', driver: saved[cid].driver || '', support:!!(c.family_id && sup[c.family_id])});
+defs.push({ carId: cid, car: c, role: saved[cid].role || '', group: saved[cid].group_num || '', driver: saved[cid].driver || '', support:!!(c.family_id && sup[c.family_id]), passengers: saved[cid].passengers || ''});
 });
 return asExcludeTeamDriverFam_(defs);
 }
@@ -1840,7 +1863,7 @@ if (dsel) dmemo = dsel.value === '__other__'? ((row.querySelector('.role-driver-
 var r1 = row.querySelector('.role-sel').value;
 var sel2 = row.querySelector('.role-sel2');
 var r2 = sel2? sel2.value: '';
-out.push({ carId: carId, car: car, role: r1 === '役割なし'? '役割なし': ((r2 && r2!== r1)? r1 + '・' + r2: r1), group: gsel? gsel.value: '', driver: dmemo, support:!!(car.family_id && sup[car.family_id])});
+out.push({ carId: carId, car: car, role: r1 === '役割なし'? '役割なし': ((r2 && r2!== r1)? r1 + '・' + r2: r1), group: gsel? gsel.value: '', driver: dmemo, support:!!(car.family_id && sup[car.family_id]), passengers: ((row.querySelector('.role-pass') || {}).value || '')});
 });
 return out;
 }
@@ -1853,6 +1876,10 @@ dom.forEach(function(d){ byId[d.carId] = d;});
 var merged = base.map(function(d){ return byId[d.carId] || d;});
 dom.forEach(function(d){ if (!base.some(function(b){ return b.carId === d.carId;})) merged.push(d);});
 asEditedDefs = merged;
+}
+function asRoleChanged_(){
+asCaptureDefs_();
+renderRoles2_();
 }
 function asTeamDriverChanged_(sel){
 var row = sel.closest ? sel.closest('.role-row') : null;
@@ -1970,7 +1997,7 @@ var night = isNightPlan_(pl);
 box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
 '<div style="margin-top:10px;">' + asPlanCardHtml_(pl) + '</div>' +
 (night? '<div style="background:#eef4fb;border:1px solid #b9cfea;border-radius:8px;padding:10px 12px;margin-top:10px;font-size:14px;">この予定は平日ナイターのため、配車割当はありません（道具車のみ）。道具車の立候補は出欠で集まります。</div>': '') +
-(night? '': '<div class="card"><h3 style="margin:0 0 6px;">使う車と役割</h3><div id="as-supwarn"></div><div id="as-roles"></div>' +
+(night? '': '<div class="card"><div id="as-supwarn"></div><div id="as-roles"></div>' +
 '<button class="primary" type="button" onclick="saveRoles2_()">車と役割を保存する</button>' +
 '<div class="edit-banner">車と役割を変えたら、必ず先に保存してください。</div>' +
 '<p class="note" id="am1" style="margin:6px 0 0;"></p></div>' +
@@ -2021,8 +2048,9 @@ var parts = String(def.role || '選手配車').split('・');
 var r2 = (parts[0] === '役割なし')? '': (parts[1] || '');
 return '<div class="role-row' + (parts[0] === '役割なし'? ' norole': '') + '" data-car="' + c.id + '">' +
 '<div class="role-flex"><div class="rname2">' + esc(carDispName_(c)) + '</div>' +
-'<select class="role-sel" onchange="asCaptureDefs_()">' + roleOpts2_(parts[0], true) + '</select></div>' +
+'<select class="role-sel" onchange="asRoleChanged_()">' + roleOpts2_(parts[0], true) + '</select></div>' +
 (r2? '<div class="role2-wrap"><div class="cap">兼務（2つ目の役割）</div><select class="role-sel2" onchange="asCaptureDefs_()"><option value="">なし</option>' + roleOpts2_(r2, false) + '</select></div>': '') +
+((parts[0] === '本部当番車' || parts[0] === '本部スタッフ車')? '<div style="margin-top:6px;"><div class="cap">同乗者</div><input type="text" class="role-pass" placeholder="例：成田、塚本" value="' + esc(def.passengers || '') + '"></div>': '') +
 '</div>';
 }
 function rowsWithSections2_(defs, pl, gs, multi){
@@ -2068,7 +2096,8 @@ if (dsel) dmemo = dsel.value === '__other__'? ((row.querySelector('.role-driver-
 var r1 = row.querySelector('.role-sel').value;
 var sel2 = row.querySelector('.role-sel2');
 var r2 = sel2? sel2.value: '';
-rows.push({ plan_id: pl.id, car_id: row.getAttribute('data-car'), role: r1 === '役割なし'? '役割なし': ((r2 && r2!== r1)? r1 + '・' + r2: r1), group_num: gsel? gsel.value: '', driver: dmemo, updated_at: new Date().toISOString()});
+var passEl = row.querySelector('.role-pass');
+rows.push({ plan_id: pl.id, car_id: row.getAttribute('data-car'), role: r1 === '役割なし'? '役割なし': ((r2 && r2!== r1)? r1 + '・' + r2: r1), group_num: gsel? gsel.value: '', driver: dmemo, passengers: passEl? passEl.value.trim(): null, updated_at: new Date().toISOString()});
 });
 if (!rows.length) { showMsg('保存できませんでした：車の一覧が読み取れていません。画面を開き直してください', true); var em = document.getElementById('am1'); if (em) em.textContent = '保存できませんでした：車の一覧が読み取れていません。画面を開き直してください'; return; }
 var r = await sb.from('plan_cars').upsert(rows, { onConflict: 'plan_id,car_id' });
@@ -2236,7 +2265,7 @@ gs.forEach(function(g){
 if (g.noCar) return;
 var members = att.filter(function(p){ return asPlayerGroup_(pl, p) === g.num;});
 if (!members.length) return;
-var cand = defs.filter(function(d){ return!d.car.is_team_car && asCarGroupKey_(pl, d) === g.num && String(d.role || '').split('・')[0]!== '役割なし' && asCapOf_(d) > 0;});
+var cand = defs.filter(function(d){ var r0 = String(d.role || '').split('・')[0]; return!d.car.is_team_car && asCarGroupKey_(pl, d) === g.num && r0!== '役割なし' && r0!== '本部当番車' && r0!== '本部スタッフ車' && asCapOf_(d) > 0;});
 for (var i = cand.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var tmp = cand[i]; cand[i] = cand[j]; cand[j] = tmp;}
 cand.sort(function(a, b){ return asCapOf_(b) - asCapOf_(a);});
 var chosen = [], capSum = 0;
@@ -2621,7 +2650,7 @@ function renderGround_(){
     '<div class="mod-chips" style="margin:0;">' +
     '<span class="mod-fchip' + (gMode === 'list' ? ' on' : '') + '" onclick="gMode=\'list\'; renderGround_();">一覧</span>' +
     '<span class="mod-fchip' + (gMode === 'cal' ? ' on' : '') + '" onclick="gMode=\'cal\'; renderGround_();">月</span></div>' +
-    '<button class="primary" type="button" style="margin-left:auto;width:auto;padding:8px 14px;" onclick="gOpenForm_(\'\')">＋ 予約を追加</button></div>' +
+    (staffModeOn_() ? '' : '<button class="primary" type="button" style="margin-left:auto;width:auto;padding:8px 14px;" onclick="gOpenForm_(\'\')">＋ 予約を追加</button>') + '</div>' +
     (gMode === 'list'
       ? '<div style="margin-top:8px;">' + listHtml + '</div>'
       : '<div style="display:flex;align-items:center;gap:8px;margin-top:10px;">' +
@@ -2679,11 +2708,12 @@ function renderGroundForm_(box){
     '<label class="field"><span>期日の時刻（任意）</span><input type="time" id="gf-deadtime" value="' + esc(r.cancel_time || '') + '"></label></div>' +
     '<label class="field"><span>使用料（円）</span><input type="number" id="gf-fee" placeholder="2500" value="' + (r.fee != null ? r.fee : '') + '"></label>' +
     '<label class="field"><span>メモ（面・区分・備考）</span><textarea id="gf-memo" rows="4">' + esc(r.memo || '') + '</textarea></label>' +
-    '<button class="primary" type="button" onclick="gSave_()">' + (gEditId ? '更新する' : '保存する') + '</button>' +
+    (staffModeOn_() ? '' : '<button class="primary" type="button" onclick="gSave_()">' + (gEditId ? '更新する' : '保存する') + '</button>') +
     '<p class="note" id="gm" style="margin:6px 0 0;"></p>' +
-    (gEditId ? '<div style="margin-top:14px;"><button class="danger" type="button" style="width:100%;" onclick="gDel_(\'' + gEditId + '\')">この予約を削除</button></div>' : '') +
-    '<p class="note" style="margin-top:10px;">保存・削除はグランドの権限でログインしているときにできます。</p></div>';
+    (gEditId && !staffModeOn_() ? '<div style="margin-top:14px;"><button class="danger" type="button" style="width:100%;" onclick="gDel_(\'' + gEditId + '\')">この予約を削除</button></div>' : '') +
+    '<p class="note" style="margin-top:10px;">' + (staffModeOn_() ? 'スタッフモードでは見るだけです。' : '保存・削除はグランドの権限でログインしているときにできます。') + '</p></div>';
   gSetStatus_(gStatus);
+  if (staffModeOn_()) { box.querySelectorAll('input, select, textarea').forEach(function(el){ el.disabled = true; }); box.querySelectorAll('.stchip').forEach(function(el){ el.removeAttribute('onclick'); }); }
 }
 async function gSave_(){
   if (!await requireRoleP_('グランド')) return;
@@ -3534,7 +3564,7 @@ function repCanEditDate_(date){ return repIsDaySupport_(date) || hasRole_('会�
 function repVisible_(r){ if (repStatusOf_(r) === 'draft') return repIsDaySupport_(r.date) || hasRole_('admin'); return true; }
 function repStatusLabel_(r){ var st = repStatusOf_(r); return st === 'cancelled' ? '取り消し済み' : (st === 'draft' ? '下書き' : (st === 'checked' ? '確定（会計チェック済み）' : '提出済み')); }
 function blankRepGroup_(){
-  return { places: [''], reporter: '', reporterFree: '', departure: '三角ベース駐車場', departureFree: '', vehicles: [], vias: [], route: [], legs: [], parking: [], tolls: [], notes: '' };
+  return { places: [''], reporter: '', reporterFree: '', departure: '三角ベース駐車場', departureFree: '', vehicles: [], vias: [], route: [], legs: [], parking: [], tolls: [], notes: '', changeNote: '', changeOn: false };
 }
 function repGroupsOf_(r){
   var gs = (r && r.payload && r.payload.groups) || [];
@@ -3546,12 +3576,13 @@ function repGroupsOf_(r){
       legs: (g.legs || []).map(function(l){ return { from: l.from, to: l.to, distanceKm: (l.distanceKm != null ? l.distanceKm : l.km) }; }),
       parking: (g.parking || g.parkings || []).map(function(p){ return { name: (p.name != null ? p.name : (p.place || '')), unitPrice: (p.unitPrice != null ? p.unitPrice : (p.fee || '')), count: (p.count != null ? p.count : ''), cars: p.cars || [] }; }),
       tolls: (g.tolls || []).map(function(t){ return { direction: t.direction || '往路', road: (t.road != null ? t.road : (t.name || '')), fromIc: t.fromIc || '', toIc: t.toIc || '', unitPrice: (t.unitPrice != null ? t.unitPrice : (t.fee || '')), count: (t.count != null ? t.count : ''), cars: t.cars || [] }; }),
-      notes: g.notes || ''
+      notes: g.notes || '', changeNote: g.changeNote || '', changeOn: !!g.changeOn || !!g.changeNote
     };
   });
 }
 function repGroupTotals_(g){
   var d = 0; (g.legs || []).forEach(function(l){ d += repNum_(l.distanceKm); });
+  (g.vehicles || []).forEach(function(v){ (v.ownLegs || []).forEach(function(l){ d += repNum_(l.distanceKm); }); });
   var p = 0; (g.parking || []).forEach(function(x){ p += repNum_(x.unitPrice) * repNum_(x.count); });
   var t = 0; (g.tolls || []).forEach(function(x){ t += repNum_(x.unitPrice) * repNum_(x.count); });
   return { distance: Math.round(d * 10) / 10, parking: p, toll: t, fee: p + t };
@@ -3648,8 +3679,10 @@ function repBuildGroupText_(g){
     lines.push('・' + r + '…' + byRole[r].map(function(v){ return v.name || ''; }).join('、'));
     byRole[r].forEach(function(v){
       if ((r === '本部当番車' || r === '本部スタッフ車') && v.passengers && v.passengers.length) lines.push('　同乗者：' + v.passengers.join('、'));
+      if ((r === '本部当番車' || r === '本部スタッフ車') && v.ownLegs) v.ownLegs.forEach(function(l){ if (repNum_(l.distanceKm) > 0) lines.push('　' + (l.from || '') + '→' + (l.to || '') + '（' + repNum_(l.distanceKm) + 'km）'); });
     });
   });
+  if (g.changeNote) lines.push('変更あり：' + g.changeNote);
   lines.push('');
   lines.push('『距離』');
   (g.legs || []).forEach(function(l){ lines.push('・' + l.from + '→' + l.to + ' ' + repNum_(l.distanceKm) + 'km'); });
@@ -3854,6 +3887,35 @@ function repNew_(){
   var ds = document.getElementById('rp-newplan').value;
   openReportForm(ds);
 }
+function repDateCandidates_(){
+  var seen = {}, out = [];
+  plans.forEach(function(pl){
+    var ds = pl.date;
+    if (!ds || seen[ds]) return;
+    seen[ds] = 1;
+    var w = new Date(ds + 'T00:00:00').getDay();
+    if (w !== 0 && w !== 6 && !holidays_[ds]) return;
+    if (reportSubmitted_(ds)) return;
+    out.push(ds);
+  });
+  return out.sort(function(a, b){ return a < b ? 1 : -1; });
+}
+function repPickerOpen_(){
+  var box = document.getElementById('rp-picker'); if (!box) return;
+  var list = document.getElementById('rp-picker-list'); if (!list) return;
+  list.innerHTML = repDateCandidates_().map(function(ds){
+    var pl = null; plans.forEach(function(x){ if (x.date === ds) pl = x; });
+    var gl = pl ? (groups[pl.id] || []).map(function(g){
+      return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + '</div>';
+    }).join('') : '';
+    var sel = ds === repDate;
+    return '<div class="att-pick-row' + (sel ? ' sel' : '') + '" onclick="repPickerPick_(\'' + ds + '\')">' + dateBlock_(ds) +
+      '<div class="att-pick-main"><div style="margin-bottom:2px;">' + (pl ? statusBadge_(pl.status) : '') + '</div>' + gl + '</div>' + (sel ? '<span class="att-pick-check">✓</span>' : '') + '</div>';
+  }).join('') || '<p class="note">対象の予定がありません。</p>';
+  box.style.display = 'block';
+}
+function repPickerClose_(){ var b = document.getElementById('rp-picker'); if (b) b.style.display = 'none'; }
+function repPickerPick_(ds){ repPickerClose_(); openReportForm(ds); }
 function repVehiclesAll_(pl){
   var out = [];
   var byCar = {};
@@ -3876,6 +3938,7 @@ function repVehiclesAll_(pl){
     var veh;
     if (role === '選手配車') veh = { role: role, name: surname ? surname + '車' : '', note: '変更なし', passengers: riders };
     else if (role === '本部当番車' || role === '本部スタッフ車') veh = { role: role, name: surname, note: '変更なし', passengers: riders };
+    else if (c.is_team_car) veh = { role: role, name: 'チーム道具車', note: '変更なし', passengers: [] };
     else veh = { role: role, name: surname, note: '変更なし', passengers: [] };
     var tg = pcGrp || '';
     if (!tg) {
@@ -3949,18 +4012,39 @@ function repSync_(){
   var repF = q('#rp-reporter-free'); if (repF) g.reporterFree = repF.value;
   var dep = q('#rp-departure'); if (dep) g.departure = dep.value;
   var depF = q('#rp-departure-free'); if (depF) g.departureFree = depF.value;
-  if (qa('.rp-veh').length || q('.rp-veh')) {
-    g.vehicles = [];
-    qa('.rp-veh').forEach(function(row){
-      var passEl = row.querySelector('.rp-v-pass');
+  if (q('#rp-veh-anchor')) {
+    var chgEl = q('.rp-change');
+    var chgOn = !!(chgEl && chgEl.checked);
+    var nextVeh = (g.vehicles || []).filter(function(v){ return !v.added && !repIsHonbu_(v); });
+    qa('.rp-honbu').forEach(function(row){
+      var passEl = row.querySelector('.rp-hb-pass');
       var passText = passEl ? passEl.value : '';
-      g.vehicles.push({
-        role: row.querySelector('.rp-v-role').value,
-        name: row.querySelector('.rp-v-name').value.trim(),
-        note: row.querySelector('.rp-v-note').checked ? '変更あり' : '変更なし',
-        passengers: passText.split(/[、,，]/).map(function(s){ return s.trim(); }).filter(function(s){ return s !== ''; })
+      var fromEl = row.querySelector('.rp-hb-from'), toEl = row.querySelector('.rp-hb-to'), kmEl = row.querySelector('.rp-hb-km');
+      var from = fromEl ? fromEl.value.trim() : '', to = toEl ? toEl.value.trim() : '', km = kmEl ? kmEl.value : '';
+      var hbLegs = (from || to || (km !== '' && km != null)) ? [{ from: from, to: to, distanceKm: km }] : [];
+      nextVeh.push({
+        role: row.querySelector('.rp-hb-role').value,
+        name: row.querySelector('.rp-hb-name').value,
+        note: '変更なし',
+        passengers: passText.split(/[、,，]/).map(function(s){ return s.trim(); }).filter(function(s){ return s !== ''; }),
+        ownLegs: hbLegs
       });
     });
+    if (chgOn) {
+      qa('.rp-added').forEach(function(row){
+        nextVeh.push({
+          role: row.querySelector('.rp-added-role').value,
+          name: row.querySelector('.rp-added-name').value.trim(),
+          note: '変更あり',
+          passengers: [],
+          added: true
+        });
+      });
+    }
+    g.vehicles = nextVeh;
+    g.changeOn = chgOn;
+    var cnEl = q('.rp-changenote');
+    g.changeNote = chgOn ? (cnEl ? cnEl.value : (g.changeNote || '')) : '';
   }
   if (qa('.rp-via').length) { g.vias = []; qa('.rp-via').forEach(function(i){ if (i.value.trim()) g.vias.push(i.value); }); }
   if (qa('.rp-leg-km').length || g.legs.length) {
@@ -3990,9 +4074,24 @@ function repSetGroup_(i){ repSync_(); repGroupIdx = i; renderSupport_(); }
 function repAddGroup_(){ repSync_(); repGroups.push(blankRepGroup_()); repGroupIdx = repGroups.length - 1; renderSupport_(); }
 function repDelGroup_(){ repSync_(); if (repGroups.length <= 1) return; repGroups.splice(repGroupIdx, 1); repGroupIdx = 0; renderSupport_(); }
 var REP_VEHICLE_ROLES_ = ['選手配車','サポート道具車','野球道具車','サポート配車','チーム道具車','本部当番車','本部スタッフ車','スタッフ車','監督車'];
+var REP_ROLE_ORDER_ = ['チーム道具車','野球道具車','サポート道具車','本部当番車','本部スタッフ車','サポート配車','選手配車','スタッフ車','監督車'];
+function repIsHonbu_(v){
+  if (!v) return false;
+  var r0 = String(v.role || '').split('・')[0];
+  return r0 === '本部当番車' || r0 === '本部スタッフ車';
+}
+function repDispName_(v){
+  if (!v) return '';
+  var r0 = String(v.role || '').split('・')[0];
+  if (r0 === 'チーム道具車') return 'チーム道具車';
+  var n = String(v.name || '').trim();
+  if (!n) return '';
+  if (n === 'チーム') return 'チーム道具車';
+  return /車$/.test(n) ? n : n + '車';
+}
 function repVehicleNames_(g){
   var names = [];
-  (g.vehicles || []).forEach(function(v){ (v.name || '').split('、').forEach(function(part){ var n = part.trim(); if (n && names.indexOf(n) < 0) names.push(n); }); });
+  (g.vehicles || []).forEach(function(v){ var n = repDispName_(v); if (n && names.indexOf(n) < 0) names.push(n); });
   return names;
 }
 function repTargetCarsHtml_(g, selected, cls){
@@ -4023,19 +4122,51 @@ function renderReportForm_(box){
   var placeInputs = g.places.map(function(pv){
     return '<label class="field" style="margin-bottom:6px;"><input type="text" class="rp-place" list="placeList" value="' + esc(pv) + '"></label>';
   }).join('');
-  var vehicles = g.vehicles.map(function(v, vi){
-    var isHonbu = (v.role === '本部当番車' || v.role === '本部スタッフ車');
-    return '<div class="rp-veh" style="border:1px solid #e2e8f0;border-radius:8px;padding:10px;margin-bottom:10px;">' +
-      '<label class="field"><span>役割</span><select class="rp-v-role" onchange="repSync_(); renderSupport_();"><option value="">（選んでください）</option>' +
-      REP_VEHICLE_ROLES_.map(function(r){ return '<option' + (v.role===r?' selected':'') + '>' + r + '</option>'; }).join('') + '</select></label>' +
-      '<label class="field"><span>車の名前</span><input type="text" class="rp-v-name" list="repCarList" value="' + esc(v.name || '') + '" onchange="repSync_(); renderSupport_();"></label>' +
-      '<label class="check"><input type="checkbox" class="rp-v-note"' + (v.note === '変更あり' ? ' checked' : '') + '> 変更あり（車の備考）</label>' +
-      (isHonbu ? '<label class="field" style="margin-top:8px;"><span>同乗者</span><input type="text" class="rp-v-pass" placeholder="例：成田、塚本、中野" value="' + esc((v.passengers || []).join('、')) + '"></label>' : '<input type="hidden" class="rp-v-pass" value="">') +
-      '<div class="btn-row"><button type="button" class="sub danger" onclick="repDelVehicle_(' + vi + ')">この車を削除</button></div></div>';
+  var baseVeh = g.vehicles.filter(function(v){ return !v.added && !repIsHonbu_(v); });
+  var vehByRole = {}, vehRoleSeen = [];
+  baseVeh.forEach(function(v){
+    var r = v.role || '';
+    if (!vehByRole[r]) { vehByRole[r] = []; vehRoleSeen.push(r); }
+    vehByRole[r].push(v);
+  });
+  vehRoleSeen.sort(function(a, b){
+    function vrank(r){ var i = REP_ROLE_ORDER_.indexOf(String(r).split('・')[0]); return i < 0 ? 99 : i; }
+    return vrank(a) - vrank(b);
+  });
+  var vehList = vehRoleSeen.map(function(r, ri){
+    var isTeam = String(r).split('・')[0] === 'チーム道具車';
+    return '<div style="font-weight:bold;' + (ri === 0 ? 'margin-bottom:2px;' : 'margin:8px 0 2px;') + '">' + esc(r) + '</div>' +
+      (isTeam ? '' : '<div>' + vehByRole[r].map(function(v){ return esc(repDispName_(v)); }).join('、') + '</div>');
   }).join('');
+  var honbuFrames = g.vehicles.map(function(v){
+    if (!repIsHonbu_(v) || v.added) return '';
+    var leg = (v.ownLegs && v.ownLegs[0]) || { from: '', to: '', distanceKm: '' };
+    return '<div class="rp-honbu" style="border:1px solid #e2e8f0;border-radius:8px;padding:10px;margin-bottom:10px;">' +
+      '<div style="font-weight:bold;">' + esc(v.role) + '：' + esc(repDispName_(v)) + '</div>' +
+      '<input type="hidden" class="rp-hb-role" value="' + esc(v.role || '') + '">' +
+      '<input type="hidden" class="rp-hb-name" value="' + esc(v.name || '') + '">' +
+      '<label class="field" style="margin-top:8px;"><span>同乗者</span><input type="text" class="rp-hb-pass" placeholder="例：成田、塚本、中野" value="' + esc((v.passengers || []).join('、')) + '"></label>' +
+      '<div class="rp-leg-row"><label class="field rp-leg-from"><span>出発地</span><input type="text" class="rp-hb-from" value="' + esc(leg.from || '') + '"></label>' +
+      '<label class="field rp-leg-from"><span>到着地</span><input type="text" class="rp-hb-to" value="' + esc(leg.to || '') + '"></label>' +
+      '<label class="field rp-leg-kmf"><span>距離（km）</span><input type="number" step="0.1" min="0" class="rp-hb-km" value="' + esc(leg.distanceKm != null ? leg.distanceKm : '') + '" oninput="repSync_(); repRefreshTotals_();"></label></div></div>';
+  }).join('');
+  var addedRows = g.vehicles.map(function(v, vi){
+    if (!v.added) return '';
+    return '<div class="rp-added" style="border:1px solid #e2e8f0;border-radius:8px;padding:10px;margin-bottom:10px;">' +
+      '<label class="field"><span>役割</span><select class="rp-added-role"><option value="">（選んでください）</option>' +
+      REP_VEHICLE_ROLES_.filter(function(r){ return r !== '本部当番車' && r !== '本部スタッフ車'; }).map(function(r){ return '<option' + (v.role===r?' selected':'') + '>' + r + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>車の名前</span><input type="text" class="rp-added-name" list="repCarList" value="' + esc(v.name || '') + '"></label>' +
+      '<div class="btn-row"><button type="button" class="sub danger" onclick="repDelVehicle_(' + vi + ')">この車を取り消す</button></div></div>';
+  }).join('');
+  var vehicles = '<div id="rp-veh-anchor"></div>' +
+    (vehList || (!honbuFrames && !addedRows ? '<p class="note">車は入っていません</p>' : '')) +
+    honbuFrames +
+    '<label class="check" style="margin-top:10px;"><input type="checkbox" class="rp-change"' + (g.changeOn ? ' checked' : '') + ' onchange="repSync_(); renderSupport_();"> 変更あり</label>' +
+    (g.changeOn ? '<label class="field" style="margin-top:8px;"><span>変更内容</span><input type="text" class="rp-changenote" value="' + esc(g.changeNote || '') + '" oninput="repSync_();"></label>' + addedRows +
+    '<div class="btn-row"><button type="button" class="sub" onclick="repAddVehicle_()">＋ 車を追加</button></div>' : '');
   var legs = g.legs.map(function(l){
-    return '<div class="row2"><div class="field"><span>区間</span><div style="padding:10px 0;">' + esc(l.from) + ' → ' + esc(l.to) + '</div></div>' +
-      '<label class="field"><span>距離（km）</span><input type="number" step="0.1" min="0" class="rp-leg-km" value="' + esc(l.distanceKm) + '" oninput="repSync_(); repRefreshTotals_();"></label></div>';
+    return '<div class="rp-leg-row"><div class="field rp-leg-from"><span>区間</span><div style="padding:10px 0;">' + esc(l.from) + ' → ' + esc(l.to) + '</div></div>' +
+      '<label class="field rp-leg-kmf"><span>距離（km）</span><input type="number" step="0.1" min="0" class="rp-leg-km" value="' + esc(l.distanceKm) + '" oninput="repSync_(); repRefreshTotals_();"></label></div>';
   }).join('');
   var vias = (g.vias || []).map(function(v){
     return '<label class="field" style="margin-bottom:6px;"><span>経由地</span><input type="text" class="rp-via" value="' + esc(v) + '"></label>';
@@ -4063,7 +4194,9 @@ function renderReportForm_(box){
     '<h2 style="margin:0;">' + (repEditId ? '報告を編集' : '新規報告') + '</h2>' +
     '<button type="button" class="sub" style="flex:none;" onclick="supView=\'report\'; renderSupport_();">← 一覧に戻る</button></div></div>' +
     '<div class="card"><h3 style="margin-top:0;">基本情報</h3>' +
-    '<div class="rp-datenum"><div class="date-box"><label>活動日</label><input type="date" value="' + repDate + '" onchange="if(repEditId){repDate=this.value;}else{openReportForm(this.value);}"></div></div>' + (repCarNote_ ? '<p class="msg" style="margin-top:8px;">' + esc(repCarNote_) + '</p>' : '') + '' +
+    (repEditId
+      ? '<div class="rp-datenum"><div class="date-box"><label>活動日</label><input type="date" value="' + repDate + '" onchange="repDate=this.value;"></div></div>'
+      : '<div class="rp-datenum"><div class="date-box"><label>活動日</label><div style="display:flex;gap:8px;align-items:center;"><span style="font-weight:bold;font-size:15px;">' + dateLabel_(repDate) + '</span><button type="button" class="sub" style="flex:none;height:40px;padding:0 14px;" onclick="repPickerOpen_()">変更</button></div></div></div>') + (repCarNote_ ? '<p class="msg" style="margin-top:8px;">' + esc(repCarNote_) + '</p>' : '') + '' +
     '<div class="rp-tabs">' + tabs + '</div>' +
     '<div class="btn-row"><button type="button" class="sub" onclick="repAddGroup_()">＋ グループを追加</button>' +
     (repGroups.length > 1 ? '<button type="button" class="sub danger" onclick="repDelGroup_()">このグループを削除</button>' : '') + '</div>' +
@@ -4081,8 +4214,7 @@ function renderReportForm_(box){
     '<option value="__other__"' + (g.departure==='__other__'?' selected':'') + '>その他（下の欄に入力）</option></select>' +
     (g.departure === '__other__' ? '<input type="text" id="rp-departure-free" style="margin-top:8px;" value="' + esc(g.departureFree || '') + '">' : '<input type="hidden" id="rp-departure-free" value="' + esc(g.departureFree || '') + '">') +
     '</div>' +
-    '<div class="card"><h3 style="margin-top:0;">配車</h3>' + vehicles +
-    '<div class="btn-row"><button type="button" class="sub" onclick="repAddVehicle_()">＋ 車を追加</button></div></div>' +
+    '<div class="card"><h3 style="margin-top:0;">配車</h3>' + vehicles + '</div>' +
     '<div class="card"><h3 style="margin-top:0;">距離</h3>' +
     '<p><a href="' + (repPoints_(g).length >= 2 ? 'https://www.google.com/maps/dir/' + repPoints_(g).map(encodeURIComponent).join('/') : 'https://www.google.com/maps') + '" target="_blank" rel="noopener">Googleマップでルートと距離を確認する</a></p>' +
     '<div class="btn-row"><button type="button" class="sub" id="rp-calc-btn" onclick="repCalcDist_()">距離を自動計算する</button></div>' +
@@ -4108,6 +4240,7 @@ function renderReportForm_(box){
     '<div class="att-savebar"><button type="button" class="primary" onclick="saveReport_()">' + (repEditId ? '保存する' : '下書きとして保存') + '</button>' +
     '<p class="att-save-hint">提出は、保存後に開く詳細画面からできます</p></div>' +
     '<p class="note" id="repm" style="margin:6px 0 0;"></p></div>' +
+    '<div id="rp-picker" style="display:none;"><div class="att-pick-dim" onclick="repPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 4px;">日付を選ぶ</h3><p class="note" style="margin:0 0 8px;">土日祝の予定だけ出ています</p><div id="rp-picker-list"></div></div></div>' +
     '<datalist id="placeList">' + places.map(function(x){ return '<option value="' + esc(x.name) + '">'; }).join('') + '<option value="三角ベース駐車場"></datalist>' +
     '<datalist id="repCarList">' + carCand.map(function(n){ return '<option value="' + esc(n) + '">'; }).join('') + '</datalist></div>';
 }
@@ -4118,7 +4251,7 @@ function repRefreshTotals_(){
   set('rp-day-km', day.distance); set('rp-day-cost', repYen_(day.fee));
 }
 function repAddPlace_(){ repSync_(); repGroups[repGroupIdx].places.push(''); renderSupport_(); }
-function repAddVehicle_(){ repSync_(); repGroups[repGroupIdx].vehicles.push({ role: '', name: '', note: '変更なし', passengers: [] }); renderSupport_(); }
+function repAddVehicle_(){ repSync_(); var g = repGroups[repGroupIdx]; g.changeOn = true; g.vehicles.push({ role: '', name: '', note: '変更あり', passengers: [], added: true }); renderSupport_(); }
 function repDelVehicle_(vi){ repSync_(); repGroups[repGroupIdx].vehicles.splice(vi, 1); renderSupport_(); }
 function repAddVia_(){ repSync_(); repGroups[repGroupIdx].vias.push(''); renderSupport_(); }
 function repAddParking_(){ repSync_(); repGroups[repGroupIdx].parking.push({ name: '', unitPrice: '', count: '', cars: [] }); renderSupport_(); }
@@ -4461,7 +4594,7 @@ async function meExport_(){
   }
 }
 function staffById_(id){ for (var i=0;i<staffList.length;i++) if (staffList[i].id === id) return staffList[i]; return null; }
-function openStaffArea(){ requireRole_('staff', function(){ renderStaffArea_(); showView_('staffarea'); window.scrollTo(0,0); }); }
+function openStaffArea(){ requireRole_('staff', function(){ staffModeSet_(); renderStaffArea_(); showView_('staffarea'); window.scrollTo(0,0); }); }
 function staffDates_(){
   var out = [], d = new Date(); d.setHours(0,0,0,0);
   for (var i=0;i<21;i++){
@@ -4559,12 +4692,13 @@ function renderStaffAvail_(){
   var hasSaved = dates.some(function(ds){ return !!(((staffAvail[saStaffId] || {})[ds] || {}).status); });
   var form = dates.map(function(ds, i){
     var cur = saCur_(ds);
-    return '<div class="sav-row">' + dateBlock_(ds) + '<div class="sav-main">' +
+    var past = ds < todayStr_();
+    return '<div class="sav-row"' + (past ? ' style="opacity:.55;"' : '') + '>' + dateBlock_(ds) + '<div class="sav-main">' +
       '<div class="chips sav-chips">' +
-      '<span class="chip' + (cur === '参加' ? ' on' : '') + '" onclick="saSet_(\'' + ds + '\',\'参加\')">参加</span>' +
-      '<span class="chip' + (cur === '不参加' ? ' on ng' : '') + '" onclick="saSet_(\'' + ds + '\',\'不参加\')">不参加</span>' +
+      '<span class="chip' + (cur === '参加' ? ' on' : '') + '"' + (past ? '' : ' onclick="saSet_(\'' + ds + '\',\'参加\')"') + '>参加</span>' +
+      '<span class="chip' + (cur === '不参加' ? ' on ng' : '') + '"' + (past ? '' : ' onclick="saSet_(\'' + ds + '\',\'不参加\')"') + '>不参加</span>' +
       '</div>' +
-      '<input type="text" class="sav-memo" placeholder="メモ（任意）" value="' + esc(saMemo_(ds)) + '" oninput="saEdit[\'' + ds + '_memo\']=this.value">' +
+      '<input type="text" class="sav-memo" placeholder="メモ（任意）" value="' + esc(saMemo_(ds)) + '" oninput="saEdit[\'' + ds + '_memo\']=this.value"' + (past ? ' disabled' : '') + '>' +
       '</div></div>';
   }).join('');
   box.innerHTML = '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="openStaffArea();return false;">‹ スタッフ専用トップ</a></div>' +
@@ -4585,7 +4719,7 @@ function saSet_(ds, st){
   renderStaffAvail_();
 }
 function savAll_(st){
-  monthDates_(savMonth).forEach(function(ds){ saEdit[ds] = st; if (!st) saEdit[ds + '_memo'] = ''; });
+  monthDates_(savMonth).forEach(function(ds){ if (ds < todayStr_()) return; saEdit[ds] = st; if (!st) saEdit[ds + '_memo'] = ''; });
   renderStaffAvail_();
 }
 async function saveStaffAvail_(){
@@ -4929,6 +5063,7 @@ function renderEquip_(){
           '<span style="margin-left:auto;">' + eqBadgeHtml_(rp.id) + '</span></div>' +
           '<div class="note">' + (isOpen ? '閉じる' : '開いて返信する') + '</div></div>';
         if (!isOpen) return head;
+        if (staffModeOn_()) return head + '<div style="padding:4px 2px 8px;">' + eqMsgsHtml_(rp.id) + '</div>';
         return head + '<div style="padding:4px 2px 8px;">' + eqMsgsHtml_(rp.id) +
           '<textarea id="eqrep-' + rp.id + '" rows="2" placeholder="道具係からの返信" style="width:100%;margin-top:6px;"></textarea>' +
           '<div style="display:flex;gap:8px;margin-top:6px;"><button class="sub" type="button" style="flex:1;" onclick="eqReplySend_(\'' + rp.id + '\', false)">返信を送る</button>' +
@@ -4957,7 +5092,7 @@ function eqReqCardHtml_(pl){
   var html = '<div class="card"><div class="eqreq" style="border:none;padding:0;margin:0;"><div class="eqreq-hd">道具係へのリクエスト' + eqBadgeHtml_(pl.id) + '</div>' +
     eqMsgsHtml_(pl.id);
   if (st === 'withdrawn') html += '<p class="note" style="margin:8px 0 0;">このリクエストは取り下げられています。</p>';
-  else if (st !== 'empty') html += '<div style="margin-top:8px;"><button class="sub" type="button" onclick="eqToggleDone_(\'' + pl.id + '\')">' + (st === 'done' ? '未対応に戻す（道具係）' : '対応済みにする（道具係）') + '</button></div>';
+  else if (st !== 'empty' && !staffModeOn_()) html += '<div style="margin-top:8px;"><button class="sub" type="button" onclick="eqToggleDone_(\'' + pl.id + '\')">' + (st === 'done' ? '未対応に戻す（道具係）' : '対応済みにする（道具係）') + '</button></div>';
   html += '<p class="note" style="margin:8px 0 0;">リクエストの投稿はスタッフ専用ページの「道具リクエスト」からできます。</p></div></div>';
   return html;
 }
@@ -4967,7 +5102,7 @@ function eqMainHtml_(pl, g, list){
   if (!list) {
     var memos = (groups[pl.id] || []).filter(function(x){ return x.equip_memo; }).map(function(x){ return '<p class="note" style="margin:2px 0;">' + esc(x.num || '') + ' 道具車メモ: ' + esc(x.equip_memo) + '</p>'; }).join('');
     return '<p class="note">このグループの道具リストは未確定です。</p>' + memos +
-      '<button class="primary" type="button" style="width:100%;" onclick="eqOpenEditor_(\'new\')">道具リストを作る</button>';
+      (staffModeOn_() ? '' : '<button class="primary" type="button" style="width:100%;" onclick="eqOpenEditor_(\'new\')">道具リストを作る</button>');
   }
   if (!eqListId || eqListId !== list.id) {
     return '<p class="note">このグループの道具リスト（' + list.state + '）があります。</p>' +
@@ -4999,7 +5134,7 @@ function eqListHtml_(pl, g, list){
   if (list.state === '返却完了') {
     html += '<div class="eq-note" style="margin-top:10px;background:#e5f2e5;">返却完了（' + esc(list.done_at ? String(list.done_at).slice(5, 16).replace('T', ' ') : '') + '　' + esc(list.done_by || '') + '）。編集はできません。直す必要がある場合は道具係に連絡してください。</div>';
   }
-  var locked = list.state === '返却完了';
+  var locked = list.state === '返却完了' || staffModeOn_();
   if (!locked) html += eqActorRowHtml_(pl);
   var stages = eqStages_(g);
   var doneMap = eqDoneMap[list.id] || {};
@@ -5047,6 +5182,7 @@ function eqStageReady2_(items, key){
   return total > 0 && count >= total;
 }
 function eqMgmtHtml2_(list){
+  if (staffModeOn_()) return '';
   if (!eqListId || eqListId !== list.id) return '';
   if (!hasRole_('道具')) return '';
   var btns = '';
@@ -6368,6 +6504,9 @@ function hdSet_(t, sub){
   var hdS = document.getElementById('hdSub'); if (hdS) hdS.textContent = sub;
 }
 var staffSubTitle_ = '';
+function staffModeOn_(){ try { return sessionStorage.getItem('repro_staff_mode') === '1'; } catch (e) { return false; } }
+function staffModeSet_(){ try { sessionStorage.setItem('repro_staff_mode', '1'); } catch (e) {} staffChromeSync_(); }
+function staffChromeSync_(){ document.body.classList.toggle('staff-mode', staffModeOn_()); }
 function showView_(v){
   curViewKey_ = v;
   var msgEl = document.getElementById('msg'); if (msgEl) msgEl.style.display = 'none';
@@ -6378,6 +6517,7 @@ function showView_(v){
   ['pub','att','support','staff'].forEach(function(k){
     document.getElementById('btab-' + k).classList.toggle('active', k === tab);
   });
+  staffChromeSync_();
   var staffView = (v === 'staffarea' || v === 'stafflist');
   document.body.classList.toggle('staff-hd', staffView);
   if (staffView) hdSet_(v === 'stafflist' ? 'スタッフ予定一覧' : (staffSubTitle_ || 'スタッフ専用'), '青葉ボーイズ ｜ スタッフ用');
