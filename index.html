@@ -825,7 +825,8 @@ body.parent.pub-on main section#view-pub { display: block !important; }
       <h3 style="margin-top:0;">遅刻・欠席・早退の連絡</h3>
       <div id="pubContacts"></div>
     </div>
-    <div class="card" id="profBox"></div>
+    <div class="card" id="profBox" style="display:none;"></div>
+    <div id="profLink" style="text-align:center;padding:4px 0 12px;"></div>
   </section>
 
   <section id="view-cars" class="view">
@@ -1179,7 +1180,7 @@ function famBarSync_(){
   } else {
     bar.innerHTML = '<span class="fb-ava">？</span><span class="fb-nm">家族が未選択です</span>';
     bar.classList.add('clickable');
-    bar.onclick = function(){ showView_('pub'); setTimeout(function(){ var b = document.getElementById('profBox'); if (b && b.scrollIntoView) b.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); };
+    bar.onclick = function(){ showView_('pub'); setTimeout(function(){ profOpenForm_(); }, 60); };
   }
   bar.style.display = 'flex';
 }
@@ -6809,6 +6810,7 @@ function profSaveUi_(){
 function profApplySave_(){
   profile.familyId = document.getElementById('profFam').value;
   saveProfile_();
+  profFormOpen_ = false; // 【132】保存したらフォームを閉じてリンクだけに戻す
   plans.forEach(function(pl){ selFam[pl.id] = profile.familyId; });
   render(); renderSupport_(); renderStaff_();
   var m = document.getElementById('profMsg'); if (m) m.textContent = '保存しました。';
@@ -6822,18 +6824,31 @@ function profClearFamily_(){
   saveProfile_();
   try { localStorage.removeItem('repro_family_id'); } catch (e) {}
   plans.forEach(function(pl){ selFam[pl.id] = ''; });
+  profFormOpen_ = false; // 【132】解除したらフォームを閉じてリンク表示に戻す
   famBarSync_();
   render(); renderSupport_();
   showMsg('家族の選択を解除しました');
 }
+// 【132】プロファイル設定カードは廃止。普段は予定画面の一番下に小さいリンクだけを出し、
+// リンクを押した時だけ変更フォームを開く（保存・解除したらフォームは消えてリンク表示に戻る）。
+var profFormOpen_ = false;
+function profOpenForm_(){
+  profFormOpen_ = true;
+  renderProfile_();
+  var b = document.getElementById('profBox'); if (b && b.scrollIntoView) b.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 function renderProfile_(){
   var box = document.getElementById('profBox'); if (!box) return;
+  var link = document.getElementById('profLink');
+  if (link) link.innerHTML = '<a href="javascript:void(0)" onclick="profOpenForm_()" style="font-size:12px;color:#66707c;">' + (profile.familyId ? '家族を変更する' : '家族を選ぶ') + '</a>';
+  if (!profFormOpen_) { box.style.display = 'none'; box.innerHTML = ''; return; }
   var famOpts = '<option value="">（未設定）</option>' + families.map(function(f){ return '<option value="' + f.id + '"' + (profile.familyId === f.id ? ' selected' : '') + '>' + esc(f.name) + 'さん</option>'; }).join('');
-  box.innerHTML = '<h3 style="margin-top:0;">プロファイル設定</h3>' +
-    '<p class="note">自分の名前（家族）をこの端末に覚えさせます。出欠やダッシュボードが自分の家の表示になります。係の権限はログイン中のアカウントで決まります（項目68で端末側の係チェックは廃止）。</p>' +
+  box.style.display = '';
+  box.innerHTML = '<h3 style="margin-top:0;">' + (profile.familyId ? '家族を変更する' : '家族を選ぶ') + '</h3>' +
     '<label class="field"><span>自分の名前（家族）</span><select id="profFam">' + famOpts + '</select></label>' +
-    '<div class="btn-row"><button type="button" class="primary" onclick="profSaveUi_()">保存する</button></div>' +
+    '<div class="btn-row"><button type="button" class="primary" onclick="profSaveUi_()">変更する</button></div>' +
     (profile.familyId ? '<div style="text-align:center;margin-top:6px;"><a href="javascript:void(0)" onclick="profClearFamily_()" style="font-size:12px;color:#66707c;">家族の選択を解除</a></div>' : '') +
+    '<p class="note" style="margin-top:8px;">※ 変更には、その家族の家族PINが必要です。</p>' +
     '<p class="msg" id="profMsg"></p>';
 }
 function profBadge_(roleName){
@@ -7240,14 +7255,27 @@ function acctFamOpts_(sel){
 function renderAcctAdmin_(){
   var box = document.getElementById('acctAdminBox'); if (!box) return;
   var pend = acctReqs_.filter(function(q){ return q.status === 'pending'; });
-  var pendHtml = pend.length ? pend.map(function(q){
-    var p = acctProfOf_(q.user_id);
-    return '<div class="card" style="margin-bottom:8px;"><div class="mod-r1"><b>' + esc(p ? p.display_name : '（名前未登録）') + '</b>さん' +
-      '<span class="mpill warn" style="margin-left:auto;">' + esc(roleLabelJa_(q.role)) + '</span></div>' +
-      '<div class="note">' + esc(String(q.created_at || '').slice(0, 10)) + ' に申請</div>' +
-      '<label class="field"><span>家族（承認と同時に登録できます）</span><select id="acf-' + q.id + '">' + acctFamOpts_(p ? (p.family_id || '') : '') + '</select></label>' +
-      '<div class="btn-row"><button type="button" class="primary" onclick="acctApprove_(\'' + q.id + '\')">承認する</button>' +
-      '<button type="button" class="sub" onclick="acctReject_(\'' + q.id + '\')">却下する</button></div></div>';
+  // 【128】【129】【130】申請はユーザ単位で1カードにまとめる（名前は1回だけ、家族セレクトもカードに1つ）。
+  // 係名は本文側に大きく明示し、承認/却下は係ごとの行に同じ行で並べる。承認は係ごと個別のまま。
+  var pendUids = [], pendByUser = {};
+  pend.forEach(function(q){
+    if (!pendByUser[q.user_id]) { pendByUser[q.user_id] = []; pendUids.push(q.user_id); }
+    pendByUser[q.user_id].push(q);
+  });
+  var pendHtml = pendUids.length ? pendUids.map(function(uid){
+    var qs = pendByUser[uid];
+    var p = acctProfOf_(uid);
+    var rows = qs.map(function(q){
+      var ttl = esc(roleLabelJa_(q.role)) + ((q.role === 'staff' || q.role === 'admin') ? 'の申請' : '係の申請');
+      return '<div style="display:flex;align-items:center;gap:8px;padding:9px 0;border-top:1px solid #e5e8ee;">' +
+        '<div style="flex:1;min-width:0;"><div style="font-size:17px;font-weight:700;">' + ttl + '</div>' +
+        '<div class="note">' + esc(String(q.created_at || '').slice(0, 10)) + ' に申請</div></div>' +
+        '<button type="button" class="primary" style="flex:none;" onclick="acctApprove_(\'' + q.id + '\')">承認する</button>' +
+        '<button type="button" class="sub" style="flex:none;" onclick="acctReject_(\'' + q.id + '\')">却下する</button></div>';
+    }).join('');
+    return '<div class="card" style="margin-bottom:8px;"><div class="mod-r1"><b>' + esc(p ? p.display_name : '（名前未登録）') + '</b>さん</div>' +
+      '<label class="field"><span>家族（承認と同時に登録できます）</span><select id="acf-' + uid + '">' + acctFamOpts_(p ? (p.family_id || '') : '') + '</select></label>' +
+      rows + '</div>';
   }).join('') : '<p class="note">新しい申請はありません。</p>';
   var done = acctReqs_.filter(function(q){ return q.status !== 'pending'; }).slice(-10).reverse();
   var doneHtml = done.length ? '<h3 style="margin:14px 0 6px;">処理済み（最近のもの）</h3>' + done.map(function(q){
@@ -7274,7 +7302,7 @@ function renderAcctAdmin_(){
 async function acctApprove_(reqId){
   var q = null; acctReqs_.forEach(function(x){ if (x.id === reqId) q = x; });
   if (!q) return;
-  var sel = document.getElementById('acf-' + reqId);
+  var sel = document.getElementById('acf-' + q.user_id); // 【130】家族セレクトはユーザ単位で1つ（そのカードの全承認で共通。空なら family_id は書かない）
   var fam = sel ? sel.value : '';
   var r1 = await sb.from('app_roles').upsert({ user_id: q.user_id, role: q.role }, { onConflict: 'user_id,role' });
   if (r1.error) { showMsg('承認できませんでした: ' + r1.error.message, true); return; }
