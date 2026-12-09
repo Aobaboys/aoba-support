@@ -725,7 +725,8 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 <style>
   .view { display: none; } .view.active { display: block; }
   .kakari-ro-banner { background: #fdf0bd; border: 1px solid #f0d9a8; color: #7a5a12; border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 700; margin-bottom: 10px; }
-  section.kakari-ro button, section.kakari-ro input, section.kakari-ro select, section.kakari-ro textarea { pointer-events: none; opacity: .55; }
+  section.kakari-ro input, section.kakari-ro select, section.kakari-ro textarea { pointer-events: none; opacity: .55; }
+  section.kakari-ro button { opacity: .55; }
   section.kakari-ro .ro-ok, section.kakari-ro .ro-ok button, section.kakari-ro .ro-ok input, section.kakari-ro .ro-ok select, section.kakari-ro .ro-ok textarea, section.kakari-ro .back-link { pointer-events: auto; opacity: 1; }
   .auth-bar { display: flex; align-items: center; gap: 8px; font-size: 14px; background: #fff; border: 1px solid #e3e8ef; border-radius: 10px; padding: 8px 14px; margin-bottom: 10px; }
   #authDlg .auth-band { background: linear-gradient(120deg, #472a75 0%, #5e35a0 60%, #7b4fc0 100%); color: #fff; font-size: 14px; font-weight: 800; letter-spacing: .1em; margin: -16px -14px 12px; padding: 10px 14px; border-radius: 16px 16px 0 0; }
@@ -752,7 +753,6 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   #famBar .fb-ava { flex: none; width: 19px; height: 19px; border-radius: 50%; background: rgba(255,255,255,.28); color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
   #famBar .fb-nm { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #famBar.clickable { cursor: pointer; }
-  body.staff-mode #famBar { display: none; }
   #famPick { position: fixed; inset: 0; z-index: 999; display: none; }
   #famPick .fp-close { position: absolute; top: 4px; right: 8px; background: none; border: none; font-size: 22px; line-height: 1; color: #66707c; cursor: pointer; padding: 8px; z-index: 2; }
   #famPick .fp-later { width: 100%; padding: 12px; font-size: 15px; }
@@ -837,8 +837,8 @@ body.parent.pub-on main section#view-pub { display: block !important; }
       <div id="pubList"><p class="note">読み込み中…</p></div>
     </div>
     <div class="card" id="pubContactCard" style="display:none;">
-      <h3 style="margin-top:0;">遅刻・欠席・早退の連絡</h3>
-      <div id="pubContacts"></div>
+      <h3 style="margin:0;cursor:pointer;" onclick="pubContactToggle_()">遅刻・欠席・早退の連絡<span id="pubContactChev" style="float:right;color:#1f5fa8;">▾</span></h3>
+      <div id="pubContacts" style="display:none;margin-top:8px;"></div>
     </div>
     <div class="card" id="profBox" style="display:none;"></div>
     <div id="profLink" style="text-align:center;padding:4px 0 12px;"></div>
@@ -1125,7 +1125,7 @@ function pubListHtml_(){
     var ds = pl.date;
     if (ds >= today && ds <= nearEnd) near.push(pl);
     else if (ds > nearEnd) later.push(pl);
-    else if (ds >= pastStart) past.push(pl);
+    else if (historyLoaded || ds >= pastStart) past.push(pl);
   });
   past.sort(function(a, b){ return a.date < b.date ? 1 : -1; });
   if (!near.length && !later.length && !past.length) return '<p class="note">予定はまだありません。</p>';
@@ -1133,7 +1133,7 @@ function pubListHtml_(){
   if (near.length) html += '<div class="pub-sec-hd">直近の予定</div>' + near.map(pubCardHtml_).join('');
   if (later.length) html += '<div class="pub-sec-hd">今後の予定</div>' + later.map(pubCardHtml_).join('');
   if (past.length) {
-    html += '<div class="pub-past-hd" onclick="togglePast_()">終わった予定（過去2ヶ月分）' + (pubPastOpen ? ' ▾' : ' ›') + '</div>';
+    html += '<div class="pub-past-hd" onclick="togglePast_()">終わった予定' + (historyLoaded ? '' : '（過去2ヶ月分）') + (pubPastOpen ? ' ▾' : ' ›') + '</div>';
     if (pubPastOpen) html += past.map(pubCardHtml_).join('');
   }
   return html;
@@ -1188,9 +1188,28 @@ function respOf_(pid, fid){
   var r = (resp[pid] && resp[pid][fid]) || {};
   return { father: r.father_status || '', mother: r.mother_status || '', car: (r.car_ok === true ? '可' : r.car_ok === false ? '不可' : ''), driver: r.driver || '', equip: r.equip_ok === true };
 }
+// 【161】スタッフモード中のヘッダー表示名：監督・コーチは名前＋役職（例：梶原監督）、それ以外は名前＋さん
+function staffBarLabel_(){
+  var ms = myStaffMatch_();
+  if (ms && (ms.role === '監督' || ms.role === 'コーチ')) {
+    return String(ms.name || '').replace(/(監督|コーチ)$/, '') + ms.role;
+  }
+  var dn = myDisplayName_();
+  if (dn) return dn + 'さん';
+  if (ms && ms.name) return String(ms.name).replace(/(監督|コーチ)$/, '') + 'さん';
+  return '';
+}
 function famBarSync_(){
   var bar = document.getElementById('famBar'); if (!bar) return;
-  if (staffModeOn_() || curViewKey_ === 'staffarea' || curViewKey_ === 'stafflist') { bar.style.display = 'none'; return; }
+  if (staffModeOn_() || curViewKey_ === 'staffarea' || curViewKey_ === 'stafflist') {
+    // 【161】スタッフ側では家族名の代わりにログインユーザ名を同じ位置・同じ部品で出す
+    var slbl = staffBarLabel_();
+    if (!slbl) { bar.style.display = 'none'; return; }
+    bar.innerHTML = '<span class="fb-ava">' + esc(slbl.charAt(0)) + '</span><span class="fb-nm">' + esc(slbl) + '</span>';
+    bar.classList.remove('clickable'); bar.onclick = null;
+    bar.style.display = 'flex';
+    return;
+  }
   var fam = famById_(myFamId_());
   if (fam) {
     var lbl = famLabel_(fam);
@@ -1520,6 +1539,15 @@ function closePlaceInfo_(){ var m = document.getElementById('placeModal'); if (m
 function toggleCars_(){ var pl = planById_(detailId); (groups[pl.id] || []).forEach(function(g){ var el = document.getElementById('cars-' + g.id); if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none'; }); }
 function notYet_(){ alert('再現プロジェクト版では、まだ作っていません'); }
 function goAtt(pid){ curAtt = pid; tabGo('att'); }
+// 【155】連絡先カードはアコーディオン（普段は見出し1行、タップで開閉）
+var pubContactOpen = false;
+function pubContactToggle_(){
+  pubContactOpen = !pubContactOpen;
+  var el = document.getElementById('pubContacts');
+  var ch = document.getElementById('pubContactChev');
+  if (el) el.style.display = pubContactOpen ? 'block' : 'none';
+  if (ch) ch.textContent = pubContactOpen ? '▴' : '▾';
+}
 function renderPubContacts_(){
   var card = document.getElementById('pubContactCard');
   var el = document.getElementById('pubContacts');
@@ -2016,7 +2044,7 @@ function asCapOf_(def){ return roleCap_(def.car, String(def.role || '').split('�
 function asPlayersIn_(carId){ return Object.keys(asMap).filter(function(pid){ return asMap[pid] === carId;});}
 function playerById2_(pid){ var out = null; Object.keys(players).forEach(function(f){ (players[f] || []).forEach(function(p){ if (p.id === pid) out = p;});}); return out;}
 function openAssign(pid){
-if (!enterKakari_(function(){ openAssign(pid); })) return;
+if (!enterKakariRole_('assign', function(){ openAssign(pid); })) return;
 assignId = pid; asSel = null; asDirty = false; asTeamOpen = false; asEditedDefs = null;
 asMap = {};
 (assigns[pid] || []).forEach(function(a){ if (a.car_id) asMap[a.player_id] = a.car_id;});
@@ -2468,7 +2496,7 @@ function ssLoadWork_(){
   });
 }
 function openStaffSel_(){
-  if (!enterKakari_(function(){ openStaffSel_(); })) return;
+  if (!enterKakariRole_('staffsel', function(){ openStaffSel_(); })) return;
   var t = todayStr_();
   var pl = plans.filter(function(x){ return x.date >= t; })[0] || plans[plans.length - 1];
   if (!pl) { showMsg('予定がまだありません', true); return; }
@@ -2606,7 +2634,7 @@ function adData_(pl){
   return { night: night, total: fams.length, answered: answered, unans: unans, late: late, abs: abs, early: early };
 }
 function openAttDash_(){
-  if (!enterKakari_(function(){ openAttDash_(); })) return;
+  // 【154②】出欠ダッシュボードは誰でも参照OK（ログイン不要で開ける）
   var t = todayStr_();
   var pl = plans.filter(function(x){ return x.date >= t; })[0] || plans[plans.length - 1];
   if (!pl) { showMsg('予定がまだありません', true); return; }
@@ -2691,9 +2719,9 @@ function adPick_(i){
 async function clearConfirm_(pid){ await sb.from('car_confirmations').delete().eq('plan_id', pid); delete confs[pid];}
 var gMode = 'list', gStatus = '抽選待ち';
 function openGround(){
-  if (!enterKakari_(function(){ openGround(); })) return;
+  // 【154②】グランド予約は誰でも参照OK（ログイン不要で開ける）。編集はグランド係だけ（画面側で出し分ける）
   if (!gMonth) { var d = new Date(); gMonth = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0'); gSelDate = gMonth + '-' + String(d.getDate()).padStart(2,'0'); }
-  gFormOpen = false;
+  gFormOpen = false; gDetailId = '';
   renderGround_(); showView_('ground'); window.scrollTo(0,0);
 }
 var gFormOpen = false;
@@ -2709,7 +2737,7 @@ function gRowHtml_(r){
   if (r.memo) sub.push(esc(r.memo));
   if (r.fee) sub.push('使用料 ¥' + Number(r.fee).toLocaleString('ja-JP'));
   var dim = (r.status === '落選' || r.status === 'キャンセル済') ? ' style="opacity:.55;"' : '';
-  return '<div class="att-pick-row" onclick="gOpenForm_(\'' + r.id + '\')"' + dim + '>' +
+  return '<div class="att-pick-row ro-ok" onclick="gOpenForm_(\'' + r.id + '\')"' + dim + '>' +
     dateBlock_(r.date) +
     '<div class="att-pick-main"><div class="att-pick-t">' + esc(r.place) + '</div><div class="att-pick-s">' + sub.join('／') + updSuffix_(r) + '</div></div>' +
     gPill_(r.status) + '</div>';
@@ -2721,6 +2749,7 @@ function renderGround_(){
   var box = document.getElementById('groundBox'); if (!box) return;
   if (curViewKey_ === 'ground') { if (gFormOpen) hdSet_('予約の入力', 'グランド係用'); else hdSet_('グランド予約', '予約とキャンセル期日'); }
   if (gFormOpen) { renderGroundForm_(box); return; }
+  if (gDetailId) { renderGroundDetail_(box); return; }
   var today = todayDs_();
   var t0 = new Date(today + 'T00:00:00').getTime();
   var sorted = grounds.slice().sort(function(a,b){ return a.date < b.date ? -1 : 1; });
@@ -2761,13 +2790,12 @@ function renderGround_(){
   var dayRows = (byDate[gSelDate] || []).map(gRowHtml_).join('');
   var listHtml = sorted.length ? sorted.map(gRowHtml_).join('') : '<p class="note" style="padding:8px 0;">まだ予約がありません。</p>';
   box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
-    '<p class="note" style="margin:8px 0 0;">追加・編集はグランドの権限でログインしているときにできます。予定とは連携しません。</p>' +
     alertHtml +
     '<div class="card" style="margin-top:10px;"><div style="display:flex;gap:8px;align-items:center;">' +
     '<div class="mod-chips ro-ok" style="margin:0;">' +
     '<span class="mod-fchip' + (gMode === 'list' ? ' on' : '') + '" onclick="gMode=\'list\'; renderGround_();">一覧</span>' +
     '<span class="mod-fchip' + (gMode === 'cal' ? ' on' : '') + '" onclick="gMode=\'cal\'; renderGround_();">月</span></div>' +
-    (staffModeOn_() ? '' : '<button class="primary" type="button" style="margin-left:auto;width:auto;padding:8px 14px;" onclick="gOpenForm_(\'\')">＋ 予約を追加</button>') + '</div>' +
+    (gCanEdit_() ? '<button class="primary" type="button" style="margin-left:auto;width:auto;padding:8px 14px;" onclick="gOpenForm_(\'\')">＋ 予約を追加</button>' : '') + '</div>' +
     (gMode === 'list'
       ? '<div style="margin-top:8px;">' + listHtml + '</div>'
       : '<div class="cal-nav ro-ok" style="margin-top:10px;">' +
@@ -2787,12 +2815,50 @@ function gMove_(d){
   renderGround_();
 }
 function gPick_(ds){ gSelDate = ds; renderGround_(); }
+// 【154②/166】グランドの編集可否：スタッフモード中は常時不可、通常時はグランド係（管理者含む）だけ可
+function gCanEdit_(){ return !staffModeOn_() && hasRole_('グランド'); }
+var gDetailId = '';
 function gOpenForm_(id){
+  // 【166】編集権限がない人が既存の予約を開いたら、編集フォームではなく閲覧専用の詳細カードを出す
+  if (id && !gCanEdit_()) { gDetailId = id; gFormOpen = false; renderGround_(); window.scrollTo(0,0); return; }
+  if (!id && !gCanEdit_()) return;
+  gDetailId = '';
   gEditId = id || '';
   var r = grounds.filter(function(g){ return g.id === gEditId; })[0];
   gStatus = r ? r.status : '抽選待ち';
   gFormOpen = true;
   renderGround_(); window.scrollTo(0,0);
+}
+// 【166】閲覧専用の予約詳細（モック mock_ground_detail.png 承認済み）：情報だけを1カードに集約する
+function renderGroundDetail_(box){
+  var r = grounds.filter(function(g){ return g.id === gDetailId; })[0];
+  if (!r) { gDetailId = ''; renderGround_(); return; }
+  var wd = WEEKDAYS[new Date(r.date + 'T00:00:00').getDay()];
+  var md = r.date.slice(5).split('-');
+  var dateLine = Number(md[0]) + '月' + Number(md[1]) + '日（' + wd + '）' + (r.start_time ? ' ' + esc(r.start_time) + '–' + esc(r.end_time || '') : '');
+  var rows = '';
+  var rowSt = 'display:flex;gap:14px;padding:10px 0;border-top:1px solid #e6ebf2;font-size:14px;';
+  var kSt = 'flex:none;width:5.5em;color:#7a8699;font-weight:700;';
+  if (r.cancel_deadline) {
+    var dm = r.cancel_deadline.slice(5).split('-');
+    var dwd = WEEKDAYS[new Date(r.cancel_deadline + 'T00:00:00').getDay()];
+    var days = Math.round((new Date(r.cancel_deadline + 'T00:00:00').getTime() - new Date(todayDs_() + 'T00:00:00').getTime()) / 86400000);
+    var dlbl = Number(dm[0]) + '月' + Number(dm[1]) + '日（' + dwd + '）' + (r.cancel_time ? ' ' + esc(r.cancel_time) : '') + 'まで' + (days >= 0 ? '（あと' + days + '日）' : '');
+    rows += '<div style="' + rowSt + '"><div style="' + kSt + '">キャンセル期日</div><div style="flex:1;color:#b03a3a;font-weight:800;">' + dlbl + '</div></div>';
+  }
+  if (r.fee) rows += '<div style="' + rowSt + '"><div style="' + kSt + '">使用料</div><div style="flex:1;">¥' + Number(r.fee).toLocaleString('ja-JP') + '</div></div>';
+  if (r.memo) rows += '<div style="' + rowSt + '"><div style="' + kSt + '">メモ</div><div style="flex:1;">' + esc(r.memo) + '</div></div>';
+  if (r.updated_by) {
+    var uw = '';
+    if (r.updated_at) { var ud = new Date(r.updated_at); uw = '（' + (ud.getMonth() + 1) + '/' + ud.getDate() + ' ' + String(ud.getHours()).padStart(2, '0') + ':' + String(ud.getMinutes()).padStart(2, '0') + '）'; }
+    rows += '<div style="' + rowSt + '"><div style="' + kSt + '">最終更新</div><div style="flex:1;">' + esc(userName_(r.updated_by)) + 'さん' + uw + '</div></div>';
+  }
+  box.innerHTML = '<button class="back-link" type="button" onclick="gDetailId=\'\'; renderGround_();">‹ 予約一覧</button>' +
+    '<div class="card" style="margin-top:10px;padding:18px;">' +
+    '<div style="display:flex;align-items:flex-start;gap:8px;"><div style="flex:1;font-size:20px;font-weight:800;color:#16324f;">' + esc(r.place) + '</div>' + gPill_(r.status) + '</div>' +
+    '<div style="font-size:15px;color:#33475e;margin-top:2px;">' + dateLine + '</div>' +
+    (rows ? '<div style="margin-top:12px;">' + rows + '</div>' : '') +
+    '</div>';
 }
 function gSetStatus_(st){
   gStatus = st;
@@ -3131,7 +3197,7 @@ function poolFor_(ds){
   });
   return { all: all, single: single };
 }
-function openSupAssign(){ if (!enterKakari_(function(){ openSupAssign(); })) return; renderSupAssign_(); showView_('supassign'); window.scrollTo(0,0); }
+function openSupAssign(){ if (!enterKakariRole_('supassign', function(){ openSupAssign(); })) return; renderSupAssign_(); showView_('supassign'); window.scrollTo(0,0); }
 function saCurrent_(ds){
   if (saSel[ds] !== undefined) return saSel[ds];
   var order = {}; families.forEach(function(f, i){ order[f.id] = i; });
@@ -3325,7 +3391,7 @@ function blankGroup_(n){
   return { num: String(n + 1), places: [''], cats: [], event: '', members: '全員', meet: '三角ベース駐車場', time: '', kind: '出発', endtime: '', end: '', schedule: '', free: '', carmemo: '' };
 }
 function openPlanEdit(pid){
-  if (!enterKakari_(function(){ openPlanEdit(pid); })) return;
+  if (!enterKakariRole_('planedit', function(){ openPlanEdit(pid); })) return;
   var pl = pid ? planById_(pid) : null;
   peId = pl ? pl.id : '';
   peStatus = pl && pl.status !== '中止' ? pl.status : '暫定';
@@ -4431,7 +4497,7 @@ var meAll = {};
 var noticeTexts = [], planTpls = [];
 var meDelOpen = false;
 function meSrc_(tab){ return meAll[ME_TABLE2[tab]] || []; }
-function openMasters(){ if (!enterKakari_(function(){ openMasters(); })) return; meEditId = null; renderMasters_(); showView_('masters'); window.scrollTo(0,0); }
+function openMasters(){ if (!enterKakariRole_('masters', function(){ openMasters(); })) return; meEditId = null; renderMasters_(); showView_('masters'); window.scrollTo(0,0); }
 function pGrade_(p, ds){
   var f = famById_(p.family_id);
   var k = p.kiki != null ? p.kiki : (f ? f.kiki : null);
@@ -4785,11 +4851,8 @@ function renderStaffArea_(){
       '<div style="font-size:13px;margin-top:4px;"><span style="color:#5a6472;">参加スタッフ：</span>' + pills + '</div></div></div></div>';
   }).join('');
   var eqOpen = eqOpenCount_();
-  var myName118 = myDisplayName_() || (myStaffMatch_() ? myStaffMatch_().name : '');
-  var nameCard118 = myName118 ? '<div class="sd-who"><div class="sd-ava">' + esc(myName118.charAt(0)) + '</div>' +
-    '<div><div class="nm">' + esc(myName118) + 'さん</div>' +
-    '<div class="sub2">ログイン中</div></div></div>' : '';
-  box.innerHTML = nameCard118 + '<div class="st-sec first">直近の予定</div>' + (top || '<p class="note">直近の予定はありません。</p>') +
+  // 【161】大きな名前カードは廃止（ユーザ名はヘッダーのエンブレム下に出る）
+  box.innerHTML = '<div class="st-sec first">直近の予定</div>' + (top || '<p class="note">直近の予定はありません。</p>') +
     '<div class="st-div"></div><div class="st-sec">スタッフメニュー</div>' +
     '<div class="menu-grid">' +
     menuCard_('mc-green', '👥', 'g', 'スタッフ予定一覧', '参加するスタッフを見る', 'openStaffList()') +
@@ -4797,20 +4860,16 @@ function renderStaffArea_(){
     '</div>' +
     '<div class="st-div"></div><div class="st-sec">メニュー</div>' +
     '<div class="menu-grid">' +
-    menuCard_('mc-blue', '📅', 'b', 'チーム予定', '一覧・詳細（保護者と同じ）', 'tabGo(\'pub\')') +
+    menuCard_('mc-blue', '📅', 'b', 'チーム予定', '一覧・詳細（保護者と同じ）', 'exitStaffToPub_()') +
     menuCard_('mc-green', '🏟️', 'g', 'グランド予約状況閲覧', '予約とキャンセル期日', 'openGround()') +
     menuCard_('mc-orange', '🧰', 'o', '道具リスト確認', 'リストの確認（閲覧のみ）', 'openEquip()') +
     menuCard_('mc-purple', '📩', 'p', '道具リクエスト', '道具係へ頼みたいことを書く' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEqReq()') +
     '</div>' +
-    '<p class="note" style="margin-top:12px;">スタッフ専用ページです。</p>';
+    '<div class="note" style="text-align:center;margin-top:12px;">Aoba Base ' + APP_VER_ + '</div>';
 }
 function openStaffAvail(){
   if (!savMonth) savMonth = curMonth_();
-  if (!saStaffId) { var savedId = ''; try { savedId = localStorage.getItem('repro_staff_id') || ''; } catch (e) {}
-    var coaches0 = staffList.filter(function(x){ return x.role === '監督' || x.role === 'コーチ'; });
-    if (savedId && coaches0.some(function(x){ return x.id === savedId; })) saStaffId = savedId;
-    else if (coaches0.length) saStaffId = coaches0[0].id;
-  }
+  // 【163】名前選択は廃止。対象はログインユーザ本人（renderStaffAvail_ が myStaffMatch_ で固定する）
   renderStaffAvail_(); showView_('staffarea'); window.scrollTo(0,0);
 }
 function savMonthNav_(delta){ savMonth = shiftMonth_(savMonth, delta); renderStaffAvail_(); }
@@ -4827,10 +4886,14 @@ function saMemo_(ds){
 function renderStaffAvail_(){
   staffSubTitle_ = 'スタッフ予定入力';
   var box = document.getElementById('staffAreaBox'); if (!box) return;
-  var coaches = staffList.filter(function(x){ return x.role === '監督' || x.role === 'コーチ'; });
+  // 【163】入力対象はログインユーザ本人だけ（名前選択は撤去）。スタッフ名簿と紐づかないアカウントは入力できない
   var myStaff = myStaffMatch_();
-  if (myStaff) saStaffId = myStaff.id;
-  else if (!saStaffId && coaches.length) saStaffId = coaches[0].id;
+  var backHtml = '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="openStaffArea();return false;">‹ スタッフ専用トップ</a></div>';
+  if (!myStaff) {
+    box.innerHTML = backHtml + '<div class="card"><p class="note" style="margin:0;">このアカウントはスタッフ名簿と紐づいていません。スタッフ予定の入力はできません。管理者に連絡してください。</p></div>';
+    return;
+  }
+  saStaffId = myStaff.id;
   var dates = monthDates_(savMonth);
   var answered = dates.filter(function(ds){ return !!saCur_(ds); }).length;
   var hasSaved = dates.some(function(ds){ return !!(((staffAvail[saStaffId] || {})[ds] || {}).status); });
@@ -4845,13 +4908,9 @@ function renderStaffAvail_(){
       '<input type="text" class="sav-memo" placeholder="メモ（任意）" value="' + esc(saMemo_(ds)) + '" oninput="saEdit[\'' + ds + '_memo\']=this.value"' + (past ? ' disabled' : '') + '>' +
       '</div></div>';
   }).join('');
-  box.innerHTML = '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="openStaffArea();return false;">‹ スタッフ専用トップ</a></div>' +
-    (myStaff
-      ? ''
-      : '<div class="card"><label class="field" style="margin-bottom:0;"><span>あなたの名前</span><select onchange="saStaffId=this.value; try{localStorage.setItem(\'repro_staff_id\',this.value);}catch(e){} saEdit={}; renderStaffAvail_();">' +
-        coaches.map(function(x){ return '<option value="' + x.id + '"' + (x.id===saStaffId?' selected':'') + '>' + esc(x.name) + '（' + esc(x.role || '') + '）</option>'; }).join('') + '</select></label></div>') +
+  box.innerHTML = backHtml +
     monthNav_(savMonth, 'savMonthNav_') +
-    '<p class="note" style="margin:0 0 8px;">対象は火・木・土日祝だけです。入力済み ' + answered + ' / ' + dates.length + '日</p>' +
+    '<p class="note" style="margin:0 0 8px;">入力済み ' + answered + ' / ' + dates.length + '日</p>' +
     '<div style="display:flex;gap:8px;margin-bottom:10px;">' +
     '<button class="sav-mini" type="button" style="flex:1;" onclick="savAll_(\'参加\')">全部参加にする</button>' +
     '<button class="sav-mini" type="button" style="flex:1;" onclick="savAll_(\'\')">未入力に戻す</button></div>' +
@@ -5185,7 +5244,7 @@ function renderEquip_(){
   if (g) status = list ? '<div style="margin-top:6px;">道具リスト：' + eqBadge2_(list.state) + '</div>' + eqMgmtHtml2_(list) : '<div style="margin-top:6px;" class="note">道具リスト：まだ作られていません</div>';
   var open = eqOpenThreads_();
   var inbox = '';
-  if (open.length) {
+  if (open.length && hasRole_('道具')) { // 【159】リクエスト受信箱は道具係（と管理者）だけに表示する
     inbox = '<div class="card"><h3 style="margin:0 0 6px;">📥 道具リクエスト受信箱（未対応 ' + open.length + '件）</h3>' +
       open.map(function(rp){
         var isOpen = !!eqInboxOpen[rp.id];
@@ -5218,12 +5277,14 @@ function eqPlanCardHtml_(pl){
     '<button type="button" class="att-pcard-chg ro-ok" onclick="eqPickerOpen_()">変更</button></div>';
 }
 function eqReqCardHtml_(pl){
+  // 【159】コーチからのリクエストは道具係（と管理者）だけに表示する。他の人にはセクション自体を出さない
+  if (!hasRole_('道具')) return '';
   var st = eqThreadState_(pl.id);
   var html = '<div class="card"><div class="eqreq" style="border:none;padding:0;margin:0;"><div class="eqreq-hd">道具係へのリクエスト' + eqBadgeHtml_(pl.id) + '</div>' +
     eqMsgsHtml_(pl.id);
   if (st === 'withdrawn') html += '<p class="note" style="margin:8px 0 0;">このリクエストは取り下げられています。</p>';
   else if (st !== 'empty' && !staffModeOn_()) html += '<div style="margin-top:8px;"><button class="sub" type="button" onclick="eqToggleDone_(\'' + pl.id + '\')">' + (st === 'done' ? '未対応に戻す（道具係）' : '対応済みにする（道具係）') + '</button></div>';
-  html += '<p class="note" style="margin:8px 0 0;">リクエストの投稿はスタッフ専用ページの「道具リクエスト」からできます。</p></div></div>';
+  html += '</div></div>'; // 【160】「リクエストの投稿は…」の一文は削除
   return html;
 }
 function eqMainHtml_(pl, g, list){
@@ -5945,7 +6006,7 @@ function copyDcText_(){
 }
 function openAttFor_(pid){ curAtt = pid; tabGo('att'); }
 function openEquipFor_(pid){ eqPlanId = pid; openEquip(); }
-function openNoticeFor_(pid){ if (!enterKakari_(function(){ openNoticeFor_(pid); })) return; noticePlanId = pid; renderNotice_(); showView_('notice'); window.scrollTo(0,0); }
+function openNoticeFor_(pid){ if (!enterKakariRole_('notice', function(){ openNoticeFor_(pid); })) return; noticePlanId = pid; renderNotice_(); showView_('notice'); window.scrollTo(0,0); }
 function menuCard_(cls, icon, icCls, title, sub, onclick, badge, cardCls){
   return '<div class="menu-card ' + cls + (cardCls || '') + '" onclick="' + onclick + '"><div class="sup-ic ' + icCls + '">' + icon + '</div>' +
     '<div class="menu-card-title">' + title + (badge || '') + '</div><div class="menu-card-sub">' + sub + '</div></div>';
@@ -5977,13 +6038,13 @@ function renderStaff_(){
     menuCard_('mc-purple', '🤝', 'p', 'サポート割当', '期間と自動割当', 'openSupAssign()', profBadge_('サポート') + roChip_('supassign'), roGreyCls_('supassign')) +
     menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '予約とキャンセル期日', 'openGround()', profBadge_('グランド') + roChip_('ground'), roGreyCls_('ground')) +
     (hasRole_('admin') ? menuCard_('mc-orange', '📮', 'o', 'ご意見箱', '届いた声を見る （未対応 ' + fbOpenN + '件）', 'fbToggle_()') : '') +
-    ((authUser && !isAnonUser_()) ? menuCard_('mc-purple', '📝', 'p', '係希望', 'やりたい係を伝える', 'openRoleReq()') : '') +
+    ((authUser && !isAnonUser_()) ? menuCard_('mc-purple', '📝', 'p', '係登録申請', 'やりたい係を伝える', 'openRoleReq()') : '') +
     '</div>' +
     '<div class="st-div"></div><div class="st-sec">管理者メニュー</div>' +
     '<div class="menu-grid">' +
-    menuCard_('mc-orange', '📚', 'b', 'マスタ管理', '確認・編集と書き出し', 'openMasters()') +
+    menuCard_('mc-orange', '📚', 'b', 'マスタ管理', '確認・編集と書き出し', 'openMasters()', '', roGreyCls_('masters')) +
     (hasRole_('admin') ? menuCard_('mc-orange', '🔑', 'o', 'アカウント管理', '申請の承認・権限と家族の登録', 'openAcctAdmin()') : '') +
-    menuCard_('mc-green', '👤', 'g', 'スタッフ専用トップ', 'スタッフ予定の入力・確認', 'openStaffArea()') +
+    menuCard_('mc-green', '👤', 'g', 'スタッフ専用トップ', 'スタッフ予定の入力・確認', 'openStaffArea()', '', roGreyCls_('stafftop')) +
     '</div>' +
     '<div id="fbPanel" class="fb-panel" style="display:' + (fbOpen ? 'block' : 'none') + ';">' + (fbOpen ? fbListHtml_() : '') + '</div>' +
     '<div class="note" style="text-align:center;margin-top:16px;">Aoba Base ' + APP_VER_ + '</div>' +
@@ -6017,7 +6078,7 @@ async function fbDone2_(id){
   if (curViewKey_ === 'feedback') renderFeedback_();
 }
 function openAssignPick(){
-  if (!enterKakari_(function(){ openAssignPick(); })) return;
+  if (!enterKakariRole_('assign', function(){ openAssignPick(); })) return;
   var box = document.getElementById('assignBox');
   var rows = plans.map(function(pl){
     return '<div class="mod-row" style="cursor:pointer;" onclick="openAssign(\'' + pl.id + '\')"><div class="mod-r1"><b>' + dateLabel_(pl.date) + '</b><span style="margin-left:auto;">' + statusBadge_(pl.status) + '</span><span class="menu-chev">›</span></div></div>';
@@ -6026,7 +6087,7 @@ function openAssignPick(){
     '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">配車割当</h3>' + rows + '</div>';
   showView_('assign'); window.scrollTo(0,0);
 }
-function openNotice(){ if (!enterKakari_(function(){ openNotice(); })) return; if (!noticePlanId && plans.length) { var t = todayStr_(); var nx = plans.filter(function(x){ return x.date >= t; })[0]; noticePlanId = (nx || plans[plans.length - 1]).id; } renderNotice_(); showView_('notice'); window.scrollTo(0,0); }
+function openNotice(){ if (!enterKakariRole_('notice', function(){ openNotice(); })) return; if (!noticePlanId && plans.length) { var t = todayStr_(); var nx = plans.filter(function(x){ return x.date >= t; })[0]; noticePlanId = (nx || plans[plans.length - 1]).id; } renderNotice_(); showView_('notice'); window.scrollTo(0,0); }
 var NO_CAR_PLACES2 = ['美東小グランド', '美東小体育館'];
 function nMd_(ds){ var m = String(ds || '').match(/(\d{4})-(\d{1,2})-(\d{1,2})/); return m? { month: Number(m[2]), day: Number(m[3])}: null;}
 function nCircled_(n){ var map = { '1': '①', '2': '②', '3': '③', '4': '④', '5': '⑤', '6': '⑥', '7': '⑦', '8': '⑧', '9': '⑨'}; return map[String(n || '')] || String(n || '');}
@@ -6644,7 +6705,7 @@ var VIEW_HD_R_ = {
   feedback: ['ご意見箱', '届いた声を見る'],
   equip: ['道具リスト', '作成とチェック'],
   notice: ['配信文作成', 'LINE用テキスト'],
-  rolereq: ['係希望', 'やりたい係を伝える'],
+  rolereq: ['係登録申請', 'やりたい係を伝える'],
   acctadmin: ['アカウント管理', '申請の承認・権限と家族の登録']
 };
 function hdSet_(t, sub){
@@ -6662,11 +6723,17 @@ function staffEntryWanted_(){
 var STAFF_ICON_ = 'data:image/png;base64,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';
 function staffIconApply_(){ var l = document.getElementById('atiLink'); if (l) l.href = STAFF_ICON_; }
 function staffModeSet_(){ try { sessionStorage.setItem('repro_staff_mode', '1'); } catch (e) {} staffChromeSync_(); }
+// 【167】スタッフモードの明示解除。セッション終了に頼ると、プロセスが生きている間の開き直しでスタッフ画面に戻ってしまう
+function staffModeOff_(){ try { sessionStorage.removeItem('repro_staff_mode'); } catch (e) {} staffChromeSync_(); }
+// 【167】スタッフ専用から保護者側へ戻る導線：モードを解除してから予定一覧へ
+function exitStaffToPub_(){ staffModeOff_(); tabGo('pub'); }
 function staffChromeSync_(){ var on = staffModeOn_(); document.body.classList.toggle('staff-mode', on); var bar = document.getElementById('staffBackBar'); if (bar) { var away = on && curViewKey_ !== 'staffarea' && curViewKey_ !== 'stafflist'; bar.style.display = away ? 'block' : 'none'; document.body.classList.toggle('staff-away', away); } famBarSync_(); }
 function goStaffTop_(){ renderStaffArea_(); showView_('staffarea'); window.scrollTo(0, 0); }
 function logoTap_(){ if (staffModeOn_()) { goStaffTop_(); return; } tabGo('pub'); }
 function showView_(v){
   curViewKey_ = v;
+  // 【167】係メニュー（view-staff）へ戻る操作は「スタッフ専用を出る」操作でもあるので、スタッフモードを解除する
+  if (v === 'staff' && staffModeOn_()) staffModeOff_();
   var msgEl = document.getElementById('msg'); if (msgEl) msgEl.style.display = 'none';
   ['pub','detail','cars','att','support','staff','assign','staffsel','attdash','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist','rolereq','acctadmin'].forEach(function(k){
     document.getElementById('view-' + k).classList.toggle('active', k === v);
@@ -6684,7 +6751,11 @@ function showView_(v){
   if (v === 'pub') renderPubList_();
   kakariReadonlySync_();
 }
-function tabGo(t){ showView_(t); if (t === 'support') { supView = 'home'; renderSupport_(); } if (t === 'att') renderAtt_(); window.scrollTo(0, 0); }
+function tabGo(t){
+  // 【167】保護者側タブへの遷移ではスタッフモードを解除する（スタッフ専用トップへは logoTap_/goStaffTop_ が担う）
+  if (staffModeOn_() && ['pub', 'att', 'support', 'staff'].indexOf(t) >= 0) staffModeOff_();
+  showView_(t); if (t === 'support') { supView = 'home'; renderSupport_(); } if (t === 'att') renderAtt_(); window.scrollTo(0, 0);
+}
 function q_(p){
   return Promise.race([p, new Promise(function(res){ setTimeout(function(){ res({ data: null, error: new Error('timeout') }); }, 10000); })]);
 }
@@ -6885,22 +6956,30 @@ function renderProfile_(){
 }
 function profBadge_(roleName){
   // 項目68：端末プロファイルの係チェックは廃止し、ログイン中アカウントの実ロール（app_roles）で判定する。未ログインでは出さない。
+  // 【156】チップは実際に持っている係（app_roles の実ロール）だけに付ける。管理者は全係を代行できるが担当ではないので、
+  // hasRole_ の admin 全ロール扱いでは判定しない（admin ロールしか持たない管理者には付けない）。
   if (!authUser || isAnonUser_()) return '';
-  return hasRole_(roleName) ? ' <span class="mpill ok">あなたの係</span>' : '';
+  return myRoles.indexOf(roleName) >= 0 ? ' <span class="mpill ok">あなたの係</span>' : '';
 }
-function roNoPerm_(viewKey){
-  // 項目153（145の仕様訂正）：その画面の係ロール（KAKARI_ROLES_）が無い＝権限なし、を返す。admin は全権限ありとして扱う。未ログイン（匿名）も権限なしに含む。
-  if (hasRole_('admin')) return false;
-  var roles = KAKARI_ROLES_[viewKey]; if (!roles) return false;
-  return !roles.some(function(r){ return hasRole_(r); });
+// 【154】係メニューカードの3状態：
+//   own    ＝ 自分の係・管理者 → 通常表示
+//   ref    ＝ 権限なしでも参照のみで開ける（道具リスト／グランド予約／出欠ダッシュボード）→ 「参照のみ」チップのみ（グレーにしない）
+//   locked ＝ その係でログインしないと開けない → グレーのみ（チップなし）。タップしても開かない
+var KAKARI_OPEN2_ = { equip: 1, ground: 1, attdash: 1 };
+function cardState_(viewKey){
+  if (hasRole_('admin')) return 'own';
+  var roles = KAKARI_ROLES_[viewKey];
+  if (roles && roles.some(function(r){ return hasRole_(r); })) return 'own';
+  if (KAKARI_OPEN2_[viewKey]) return 'ref';
+  return 'locked';
 }
 function roChip_(viewKey){
-  // 項目153：権限のないカードに「参照のみ」チップを出す（匿名含む）。カード自体は有効のまま。admin・ロールありには出さない。
-  return roNoPerm_(viewKey) ? ' <span class="mpill ro">参照のみ</span>' : '';
+  // 【154②】参照のみで開けるカードにだけチップを出す（グレーとは併用しない）
+  return cardState_(viewKey) === 'ref' ? ' <span class="mpill ro">参照のみ</span>' : '';
 }
 function roGreyCls_(viewKey){
-  // 項目153：権限のないカードをグレーアウトするクラス（menuCard_ の cardCls に渡す）。
-  return roNoPerm_(viewKey) ? ' ro-grey' : '';
+  // 【154③】その係でログインしないと開けないカードだけをグレーアウトする（チップとは併用しない）
+  return cardState_(viewKey) === 'locked' ? ' ro-grey' : '';
 }
 // ===== 項目123：アカウント↔家族の連携（app_profiles.family_id、案A＝管理者が登録） =====
 // 実アカウントでログインしたら、そのアカウントに登録された家族を端末の家族として自動で取り込む。
@@ -6987,12 +7066,14 @@ function famPickChoose_(fid){
 function famPickClose_(){ var pk = document.getElementById('famPick'); if (pk) pk.style.display = 'none'; }
 function famPickLater_(){ famPickClose_(); }
 // 項目55/68：参照のみ（.kakari-ro）の係ビューでは、閲覧操作（.ro-ok／戻るリンク）以外のクリックを止める（div の onclick 編集操作も含む）
+// 【154②】そのクリックが編集操作（ボタン等）らしい場合は、黙って止めずにログイン要求／権限なしメッセージを出す
 document.addEventListener('click', function(e){
   var t = e.target;
   if (!t || typeof t.closest !== 'function') return;
-  if (!t.closest('section.kakari-ro')) return;
+  var sec = t.closest('section.kakari-ro'); if (!sec) return;
   if (t.closest('.ro-ok') || t.closest('.back-link')) return;
   e.preventDefault(); e.stopPropagation();
+  if (t.closest('button, a, [onclick]')) kakariEditNudge_(sec.id.replace('view-', ''));
 }, true);
 document.getElementById('pgOk').addEventListener('click', pgSubmit_);
 document.getElementById('pgInput').addEventListener('keydown', function(e){ if (e.key === 'Enter') pgSubmit_(); });
@@ -7253,7 +7334,7 @@ function renderRoleReq_(){
   var mine = myReqs_.length ? myReqs_.map(function(q){
     return '<div class="mod-row"><div class="mod-r1"><b>' + esc(roleLabelJa_(q.role)) + '</b><span style="margin-left:auto;">' + reqStatusPill_(q.status) + '</span></div><div class="note">' + esc(String(q.created_at || '').slice(0, 10)) + ' に申請</div></div>';
   }).join('') : '<p class="note">まだ申請はありません。</p>';
-  box.innerHTML = '<div class="card"><h2>係希望</h2>' +
+  box.innerHTML = '<div class="card"><h2>係登録申請</h2>' +
     '<p class="note">' + esc(myDisplayName_() || 'あなた') + 'さんのアカウントでログイン中です。担当したい係にチェックして申請してください。管理者が承認すると、その係の操作ができるようになります（承認までは参照のみ）。すでに係を持っている人も、追加の係を申請できます。</p>' +
     checks +
     '<div class="btn-row"><button type="button" class="primary" onclick="roleReqSubmit_()">申請する</button></div>' +
@@ -7289,7 +7370,7 @@ async function loadAcctAdmin_(){
   }
 }
 function openAcctAdmin(){
-  if (!enterKakari_(function(){ openAcctAdmin(); })) return;
+  if (!enterKakariRole_('acctadmin', function(){ openAcctAdmin(); })) return;
   if (!hasRole_('admin')) { showMsg('アカウント管理は管理者だけが開けます。', true); return; }
   loadAcctAdmin_().then(function(){ renderAcctAdmin_(); showView_('acctadmin'); window.scrollTo(0, 0); });
 }
@@ -7395,7 +7476,8 @@ var KAKARI_ROLES_ = {
   ground: ['グランド'],
   equip: ['道具'],
   masters: ['admin'], feedback: ['admin'],
-  acctadmin: ['admin']
+  acctadmin: ['admin'],
+  stafftop: ['staff']
 };
 var pendingEntryCb_ = null;
 // 実アカウントでログイン済みなら true（呼び出し側はそのまま進む）。未ログインなら、ログイン成功後に入場処理 fn を実行するよう予約して false を返す。
@@ -7412,13 +7494,51 @@ function enterKakari_(fn){
 function kakariRoleLabel_(roles){
   return roles.map(function(r){ return r === 'admin' ? '管理者' : r + '係'; }).join('・');
 }
+// 【154③】その係でログインしないと開けない画面の入口ゲート。
+// 権限があれば true。未ログインならログイン後に権限チェック付きで開くよう予約し、
+// ログイン済みだが係でない場合はメッセージを出して開かない。いずれも開かない時は false を返す。
+function enterKakariRole_(viewKey, fn){
+  var roles = KAKARI_ROLES_[viewKey] || [];
+  if (roles.some(function(r){ return hasRole_(r); })) return true;
+  refreshSession_().then(function(){
+    if (roles.some(function(r){ return hasRole_(r); })) { fn(); return; }
+    if (authUser && !isAnonUser_()) {
+      showMsg('この画面は' + kakariRoleLabel_(roles) + 'だけが開けます。（今の権限：' + (myRoles.length ? myRoles.map(roleLabelJa_).join('・') : 'なし') + '）', true);
+      return;
+    }
+    pendingRoleCb_ = fn; pendingRoleName_ = roles[0]; pendingRoleAlt_ = roles.slice();
+    authTitleRole_ = roles[0];
+    authDlgOpen_('この画面を開くには' + kakariRoleLabel_(roles) + 'の権限でログインが必要です。ログインするとそのまま開きます。');
+  });
+  return false;
+}
+// 【154②】参照のみで開ける画面（道具リスト／グランド予約）で、編集操作をしようとした時の案内。
+// 未ログインならログインを求め、ログイン済みだが係でない場合はその旨を知らせる。
+function kakariEditNudge_(viewKey){
+  var roles = KAKARI_ROLES_[viewKey] || [];
+  if (!roles.length) return;
+  var label = kakariRoleLabel_(roles);
+  if (authUser && !isAnonUser_()) {
+    showMsg('編集には' + label + 'の権限が必要です。（今の権限：' + (myRoles.length ? myRoles.map(roleLabelJa_).join('・') : 'なし') + '）', true);
+  } else {
+    authTitleRole_ = '';
+    authDlgOpen_('編集には' + label + 'の権限でログインが必要です。');
+  }
+}
 function kakariReadonlySync_(){
   Object.keys(KAKARI_ROLES_).forEach(function(k){
     var sec = document.getElementById('view-' + k); if (!sec) return;
     var roles = KAKARI_ROLES_[k];
+    // 【154】参照のみ（.kakari-ro）にするのは②の画面だけ。③の画面は入口で開けないので、ここでは常に解除する。
+    if (!KAKARI_OPEN2_[k]) {
+      sec.classList.remove('kakari-ro');
+      var bn0 = sec.querySelector('.kakari-ro-banner'); if (bn0) bn0.style.display = 'none';
+      return;
+    }
     var ok = roles.some(function(r){ return hasRole_(r); });
     var ro = !ok && !staffModeOn_();
     sec.classList.toggle('kakari-ro', ro);
+    sec.querySelectorAll('input, select, textarea').forEach(function(el){ el.disabled = ro; });
     var bn = sec.querySelector('.kakari-ro-banner');
     if (ro) {
       if (!bn) { bn = document.createElement('div'); bn.className = 'kakari-ro-banner'; sec.insertBefore(bn, sec.firstChild); }
@@ -7608,11 +7728,12 @@ async function loadHistory_(){
   var pd = await fetchPlanData_(oldPlans.map(function(p){ return p.id; }));
   applyData_(pd);
   historyLoaded = true;
+  pubPastOpen = true; // 【157】読み込んだら中間リンクを挟まず、そのまま過去の予定を表示する
   try { var mf = myFamId_(); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
   render(); renderSupport_(); renderGround_();
 }
 function histBtn_(label){
-  return historyLoaded ? '' : '<div style="margin-top:10px;"><button type="button" class="sub hist-btn" onclick="loadHistory_()">' + label + '</button></div>';
+  return historyLoaded ? '' : '<div style="margin-top:10px;"><button type="button" class="sub hist-btn ro-ok" onclick="loadHistory_()">' + label + '</button></div>';
 }
 bootSessionP_ = bootSession_();
 bootSessionP_.then(function(){ load(); });
