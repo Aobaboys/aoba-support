@@ -868,6 +868,14 @@ body.parent.pub-on main section#view-pub { display: block !important; }
     <div id="mastersBox"></div>
   </section>
 
+<section id="view-rolereq" class="view">
+    <div id="roleReqBox"></div>
+  </section>
+
+<section id="view-acctadmin" class="view">
+    <div id="acctAdminBox"></div>
+  </section>
+
   <section id="view-planedit" class="view">
     <div id="planEditBox"></div>
   </section>
@@ -964,12 +972,20 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   <div class="card" style="max-width:420px;width:100%;margin:0;">
     <h3 style="margin-top:0;" id="authDlgTitle">係ログイン</h3>
     <p class="note" id="authDlgNote">係・スタッフ専用です。保護者はログイン不要です。</p>
+    <div class="field" id="authNameField" style="display:none;"><span>表示名（名前）</span><input type="text" id="authName" name="name" autocomplete="name" style="font-size:16px;width:100%;box-sizing:border-box;display:block;"></div>
     <div class="field"><span>メールアドレス</span><input type="email" id="authEmail" name="username" autocomplete="username" style="font-size:16px;width:100%;box-sizing:border-box;display:block;"></div>
     <div class="field"><span>パスワード</span><input type="password" id="authPass" name="password" autocomplete="current-password" style="font-size:16px;width:100%;box-sizing:border-box;display:block;"></div>
     <p class="msg" id="authDlgMsg" style="color:#b03a3a;"></p>
-    <div class="btn-row" style="display:flex;gap:8px;">
+    <div class="btn-row" id="authLoginRow" style="display:flex;gap:8px;">
       <button type="button" class="primary" style="flex:1;width:auto;" onclick="authLogin_()">ログイン</button>
       <button type="button" class="sub" style="flex:1;width:auto;" onclick="authDlgClose_()">キャンセル</button>
+    </div>
+    <div class="btn-row" id="authSignUpRow" style="display:none;gap:8px;">
+      <button type="button" class="primary" style="flex:1;width:auto;" onclick="authSignUp_()">アカウントを作成</button>
+      <button type="button" class="sub" style="flex:1;width:auto;" onclick="authDlgClose_()">キャンセル</button>
+    </div>
+    <div style="text-align:center;margin-top:10px;">
+      <a href="javascript:void(0)" id="authModeLink" onclick="authDlgToggleMode_();return false;" style="font-size:13px;color:#1f5fa8;">アカウントを作成する</a>
     </div>
   </div>
 </div>
@@ -1015,6 +1031,7 @@ var selAssign = {}; // playerId -> carId（編集中）
 var assignId = '';
 var grounds = [], places = [];
 var profiles = {};
+var profileRows = []; // app_profiles の行そのもの（user_id / display_name / family_id）。項目123の家族紐づけと管理画面で使う
 var supPeriods = [], supNg = {}, supAns = {}, supAssign = [], supBreaks = [];
 var bootLoaded = false;
 var supPeriodId = '', supView = 'home', supNgSel = {}, saSel = {};
@@ -5927,6 +5944,8 @@ function renderStaff_(){
     menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '予約とキャンセル期日', 'openGround()', profBadge_('グランド')) +
     menuCard_('mc-orange', '📚', 'b', 'マスタ管理', '確認・編集と書き出し', 'openMasters()') +
     menuCard_('mc-orange', '📮', 'o', 'ご意見箱', '届いた声を見る （未対応 ' + fbOpenN + '件）', 'fbToggle_()') +
+    ((authUser && !isAnonUser_()) ? menuCard_('mc-purple', '📝', 'p', '係の申請', '担当したい係を申請する', 'openRoleReq()') : '') +
+    (hasRole_('admin') ? menuCard_('mc-orange', '🔑', 'o', 'アカウント管理', '申請の承認・権限と家族の登録', 'openAcctAdmin()') : '') +
     '</div>' +
     '<div id="fbPanel" class="fb-panel" style="display:' + (fbOpen ? 'block' : 'none') + ';">' + (fbOpen ? fbListHtml_() : '') + '</div>' +
     '<div class="note" style="text-align:center;margin-top:16px;">再現プロジェクト版（Supabase）</div>' +
@@ -6588,7 +6607,9 @@ var VIEW_HD_R_ = {
   masters: ['マスタ管理', '確認・編集と書き出し'],
   feedback: ['ご意見箱', '届いた声を見る'],
   equip: ['道具リスト', '作成とチェック'],
-  notice: ['配信文作成', 'LINE用テキスト']
+  notice: ['配信文作成', 'LINE用テキスト'],
+  rolereq: ['係の申請', '担当したい係を申請する'],
+  acctadmin: ['アカウント管理', '申請の承認・権限と家族の登録']
 };
 function hdSet_(t, sub){
   var hdT = document.getElementById('hdTitle'); if (hdT) hdT.textContent = t;
@@ -6609,10 +6630,10 @@ function goStaffTop_(){ renderStaffArea_(); showView_('staffarea'); window.scrol
 function showView_(v){
   curViewKey_ = v;
   var msgEl = document.getElementById('msg'); if (msgEl) msgEl.style.display = 'none';
-  ['pub','detail','cars','att','support','staff','assign','staffsel','attdash','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist'].forEach(function(k){
+  ['pub','detail','cars','att','support','staff','assign','staffsel','attdash','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist','rolereq','acctadmin'].forEach(function(k){
     document.getElementById('view-' + k).classList.toggle('active', k === v);
   });
-  var tab = (v === 'detail' || v === 'cars') ? 'pub' : ((v === 'assign' || v === 'staffsel' || v === 'attdash' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist') ? 'staff' : v);
+  var tab = (v === 'detail' || v === 'cars') ? 'pub' : ((v === 'assign' || v === 'staffsel' || v === 'attdash' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist' || v === 'rolereq' || v === 'acctadmin') ? 'staff' : v);
   ['pub','att','support','staff'].forEach(function(k){
     document.getElementById('btab-' + k).classList.toggle('active', k === tab);
   });
@@ -6794,6 +6815,30 @@ function profBadge_(roleName){
   if (!authUser || isAnonUser_()) return '';
   return hasRole_(roleName) ? ' <span class="mpill ok">あなたの係</span>' : '';
 }
+// ===== 項目123：アカウント↔家族の連携（app_profiles.family_id、案A＝管理者が登録） =====
+// 実アカウントでログインしたら、そのアカウントに登録された家族を端末の家族として自動で取り込む。
+// 本人認証済みのアカウントなので家族PINの照合は不要（PINは「端末だけの家族選択」を守る仕組み）。
+// 取り込みはログインごとに1回だけ（毎回の描画では行わない）。famAdoptDone_ がその印。
+var famAdoptDone_ = false;
+function myProfileRow_(){
+  if (!authUser) return null;
+  for (var i = 0; i < profileRows.length; i++) { if (profileRows[i].user_id === authUser.id) return profileRows[i]; }
+  return null;
+}
+function adoptProfileFamily_(){
+  if (famAdoptDone_) return;
+  if (!authUser || isAnonUser_()) return;
+  var row = myProfileRow_();
+  if (!row) return; // プロフィール未読込なら、次回 load() で再試行する
+  famAdoptDone_ = true;
+  var fid = row.family_id || '';
+  if (!fid || fid === myFamId_()) return;
+  profile.familyId = fid;
+  saveProfile_();
+  plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = fid; });
+  famBarSync_();
+  try { render(); renderSupport_(); } catch (e) {}
+}
 // 家族PIN（Stage 5・項目60と一体）：家族の選択/変更は check_family_pin RPC で照合してから適用する
 var pinFamId_ = '', pinOkCb_ = null, pinCancelCb_ = null;
 function famPinGate_(fid, onOk, onCancel){
@@ -6905,6 +6950,7 @@ function authDlgOpen_(note){
   if (t) t.textContent = authTitleRole_ === 'staff' ? 'スタッフログイン' : '係ログイン';
   var n = document.getElementById('authDlgNote');
   if (n) n.textContent = note || '係・スタッフ専用です。保護者はログイン不要です。';
+  authDlgSetMode_('login'); // 開くたびにログインモードへ戻す
   var m = document.getElementById('authDlgMsg'); if (m) m.textContent = '';
   var em = document.getElementById('authEmail');
   if (em && !em.value) { try { em.value = localStorage.getItem('repro_last_email') || ''; } catch (e) {} }
@@ -6913,6 +6959,72 @@ function authDlgOpen_(note){
 function authDlgClose_(){
   var d = document.getElementById('authDlg'); if (d) d.style.display = 'none';
   pendingRoleCb_ = null; pendingRoleAlt_ = null; pendingEntryCb_ = null; authTitleRole_ = '';
+}
+// ===== Stage 5 (6)：セルフ登録（アカウント作成） =====
+// 前提：Supabase Auth の「Confirm email」が OFF のこと。ON だと signUp でセッションが
+// 発行されず、その場で係の申請が出せない（その場合は壊さず案内表示だけ出して終わる）。
+var authDlgMode_ = 'login';
+function authDlgSetMode_(mode){
+  authDlgMode_ = mode;
+  var signup = (mode === 'signup');
+  var nf = document.getElementById('authNameField'); if (nf) nf.style.display = signup ? '' : 'none';
+  var lr = document.getElementById('authLoginRow'); if (lr) lr.style.display = signup ? 'none' : 'flex';
+  var sr = document.getElementById('authSignUpRow'); if (sr) sr.style.display = signup ? 'flex' : 'none';
+  var lk = document.getElementById('authModeLink'); if (lk) lk.textContent = signup ? 'ログインはこちら' : 'アカウントを作成する';
+  var pw = document.getElementById('authPass'); if (pw) pw.setAttribute('autocomplete', signup ? 'new-password' : 'current-password');
+  var t = document.getElementById('authDlgTitle');
+  if (signup) {
+    if (t) t.textContent = 'アカウントを作成';
+    var n = document.getElementById('authDlgNote');
+    if (n) n.textContent = '係・スタッフ用の自分のアカウントを作ります。作っただけでは係の操作はできません。続けて「係の申請」を出して、管理者の承認をお待ちください。';
+  } else if (t) {
+    t.textContent = authTitleRole_ === 'staff' ? 'スタッフログイン' : '係ログイン';
+  }
+  var m = document.getElementById('authDlgMsg'); if (m) { m.textContent = ''; m.style.color = ''; }
+}
+function authDlgToggleMode_(){ authDlgSetMode_(authDlgMode_ === 'signup' ? 'login' : 'signup'); }
+async function authSignUp_(){
+  var nameEl = document.getElementById('authName');
+  var name = nameEl ? (nameEl.value || '').trim() : '';
+  var em = (document.getElementById('authEmail').value || '').trim();
+  var pw = document.getElementById('authPass').value;
+  var m = document.getElementById('authDlgMsg');
+  if (!name) { m.textContent = '表示名（名前）を入力してください。'; return; }
+  if (!em || em.indexOf('@') < 0) { m.textContent = 'ログインIDはメールアドレスの形で入力してください。'; return; }
+  if (!pw || pw.length < 6) { m.textContent = 'パスワードは6文字以上で入力してください。'; return; }
+  m.textContent = '登録中…';
+  var r = await sb.auth.signUp({ email: em, password: pw });
+  if (r.error) {
+    if (/already registered/i.test(r.error.message || '')) m.textContent = 'このIDは既に登録されています。ログインしてください。';
+    else m.textContent = '登録できませんでした。入力内容を確認してください。';
+    return;
+  }
+  var user = (r.data && r.data.user) ? r.data.user : null;
+  var sess = (r.data && r.data.session) ? r.data.session : null;
+  if (!user) { m.textContent = '登録できませんでした。入力内容を確認してください。'; return; }
+  authUser = user;
+  try { localStorage.setItem('repro_last_email', em); } catch (e) {}
+  // 表示名を自分のプロフィール行として登録する（family_id は管理者が承認時に登録する＝項目123 案A）
+  try { await sb.from('app_profiles').upsert({ user_id: user.id, display_name: name }, { onConflict: 'user_id' }); } catch (e) {}
+  profiles[user.id] = name;
+  var foundRow = false;
+  profileRows.forEach(function(p){ if (p.user_id === user.id) { p.display_name = name; foundRow = true; } });
+  if (!foundRow) profileRows.push({ user_id: user.id, display_name: name, family_id: null });
+  if (!sess) {
+    // Confirm email が ON の環境ではセッションが無い。壊さず、案内だけ出して終わる。
+    m.style.color = '#2e7d46';
+    m.textContent = '登録を受け付けました。管理者の承認をお待ちください。';
+    return;
+  }
+  await loadMyRoles_();
+  var d = document.getElementById('authDlg'); if (d) d.style.display = 'none';
+  famAdoptDone_ = false;
+  await load();
+  renderStaff_();
+  showMsg('アカウントを作成しました。続けて係の申請を出してください。');
+  pendingRoleCb_ = null; pendingRoleAlt_ = null;
+  if (pendingEntryCb_) { var ef = pendingEntryCb_; pendingEntryCb_ = null; ef(); }
+  else openRoleReq();
 }
 function requireRole_(role, cb){
   if (hasRole_(role)) { cb(); return; }
@@ -6972,6 +7084,7 @@ async function authLogin_(){
   await loadMyRoles_();
   var d = document.getElementById('authDlg'); if (d) d.style.display = 'none';
   // Stage 5: 起動時の load は印なしで空振りしていることがあるため、係ログイン後に読み直す
+  famAdoptDone_ = false; // 項目123：このログインで家族の取り込みをやり直す
   await load();
   renderStaff_();
   if (pendingRoleCb_) {
@@ -6986,7 +7099,7 @@ async function authLogin_(){
 }
 async function authLogout_(){
   try { await sb.auth.signOut(); } catch (e) {}
-  authUser = null; myRoles = [];
+  authUser = null; myRoles = []; famAdoptDone_ = false;
   kakariReadonlySync_();
   // Stage 5: ログアウト後は保護者側が使えるよう匿名セッションを張り直す。
   // 新しい匿名ユーザにはパス通過の印が無いので、印が無ければ入口ゲートを出し直す（recheckPassGate_）。
@@ -7007,6 +7120,160 @@ function authCardHtml_(){
   return '<div class="auth-bar"><span>係ログイン：未ログイン</span>' +
     '<button type="button" class="sub" style="margin-left:auto;" onclick="authDlgOpen_()">ログイン</button></div>';
 }
+// ===== Stage 5 (6)：係の申請（本人）とアカウント管理（管理者） =====
+// 申請できる係（admin は申請対象にしない。管理者はアカウント一覧側で付け外しする）
+var REQ_ROLES_ = ['配信', '配車', '道具', 'グランド', '会計', 'サポート', 'staff'];
+var ALL_ROLES_ = ['配信', '配車', '道具', 'グランド', '会計', 'サポート', 'staff', 'admin'];
+var myReqs_ = [];
+async function loadMyReqs_(){
+  myReqs_ = [];
+  if (!authUser) return;
+  var r = await sb.from('role_requests').select('*').eq('user_id', authUser.id).order('created_at', { ascending: false });
+  if (!r.error && r.data) myReqs_ = r.data;
+}
+function openRoleReq(){
+  if (!authUser || isAnonUser_()) { authTitleRole_ = ''; authDlgOpen_('係の申請にはアカウントが必要です。ログインするか、「アカウントを作成する」から登録してください。'); return; }
+  loadMyReqs_().then(function(){ renderRoleReq_(); showView_('rolereq'); window.scrollTo(0, 0); });
+}
+function reqStatusPill_(st){
+  if (st === 'approved') return '<span class="mpill ok">承認済み</span>';
+  if (st === 'rejected') return '<span class="mpill pmoff">却下</span>';
+  return '<span class="mpill warn">申請中</span>';
+}
+function renderRoleReq_(){
+  var box = document.getElementById('roleReqBox'); if (!box) return;
+  var pendingRoles = {};
+  myReqs_.forEach(function(q){ if (q.status === 'pending') pendingRoles[q.role] = true; });
+  var checks = REQ_ROLES_.map(function(role){
+    var dis = '', tag = '';
+    if (hasRole_(role)) { dis = ' disabled'; tag = '（承認済み）'; }
+    else if (pendingRoles[role]) { dis = ' disabled'; tag = '（申請中）'; }
+    return '<label class="check" style="display:block;margin:6px 0;"><input type="checkbox" class="rr-chk" value="' + esc(role) + '"' + dis + '> ' + esc(roleLabelJa_(role)) + tag + '</label>';
+  }).join('');
+  var mine = myReqs_.length ? myReqs_.map(function(q){
+    return '<div class="mod-row"><div class="mod-r1"><b>' + esc(roleLabelJa_(q.role)) + '</b><span style="margin-left:auto;">' + reqStatusPill_(q.status) + '</span></div><div class="note">' + esc(String(q.created_at || '').slice(0, 10)) + ' に申請</div></div>';
+  }).join('') : '<p class="note">まだ申請はありません。</p>';
+  box.innerHTML = '<div class="card"><h2>係の申請</h2>' +
+    '<p class="note">' + esc(myDisplayName_() || 'あなた') + 'さんのアカウントでログイン中です。担当したい係にチェックして申請してください。管理者が承認すると、その係の操作ができるようになります（承認までは参照のみ）。すでに係を持っている人も、追加の係を申請できます。</p>' +
+    checks +
+    '<div class="btn-row"><button type="button" class="primary" onclick="roleReqSubmit_()">申請する</button></div>' +
+    '<p class="msg" id="rrMsg"></p>' +
+    '<h3 style="margin:14px 0 6px;">あなたの申請</h3>' + mine +
+    '</div>';
+}
+async function roleReqSubmit_(){
+  var m = document.getElementById('rrMsg');
+  var vals = [];
+  document.querySelectorAll('.rr-chk').forEach(function(c){ if (c.checked) vals.push(c.value); });
+  if (!vals.length) { if (m) m.textContent = '申請する係にチェックしてください。'; return; }
+  var rows = vals.map(function(role){ return { user_id: authUser.id, role: role }; });
+  var r = await sb.from('role_requests').insert(rows);
+  if (r.error) { if (m) m.textContent = '申請できませんでした: ' + r.error.message; return; }
+  await loadMyReqs_(); renderRoleReq_();
+  showMsg('申請しました。管理者の承認をお待ちください。');
+}
+// --- アカウント管理（管理者だけ。タイル自体も管理者にしか出さない） ---
+// アカウント自体の削除はここではできない（Supabase の管理画面で行う）。
+var acctReqs_ = [], acctRoles_ = [];
+async function loadAcctAdmin_(){
+  var rs = await Promise.all([
+    sb.from('role_requests').select('*').order('created_at', { ascending: true }),
+    sb.from('app_roles').select('*'),
+    sb.from('app_profiles').select('*')
+  ]);
+  acctReqs_ = (!rs[0].error && rs[0].data) ? rs[0].data : [];
+  acctRoles_ = (!rs[1].error && rs[1].data) ? rs[1].data : [];
+  if (!rs[2].error && rs[2].data) {
+    profileRows = rs[2].data; profiles = {};
+    profileRows.forEach(function(p){ profiles[p.user_id] = p.display_name; });
+  }
+}
+function openAcctAdmin(){
+  if (!enterKakari_(function(){ openAcctAdmin(); })) return;
+  if (!hasRole_('admin')) { showMsg('アカウント管理は管理者だけが開けます。', true); return; }
+  loadAcctAdmin_().then(function(){ renderAcctAdmin_(); showView_('acctadmin'); window.scrollTo(0, 0); });
+}
+function acctRolesOf_(uid){ return acctRoles_.filter(function(r){ return r.user_id === uid; }).map(function(r){ return r.role; }); }
+function acctProfOf_(uid){ for (var i = 0; i < profileRows.length; i++) { if (profileRows[i].user_id === uid) return profileRows[i]; } return null; }
+function acctFamOpts_(sel){
+  return '<option value="">（未登録）</option>' + families.map(function(f){ return '<option value="' + f.id + '"' + (sel === f.id ? ' selected' : '') + '>' + esc(famLabel_(f)) + 'さん</option>'; }).join('');
+}
+function renderAcctAdmin_(){
+  var box = document.getElementById('acctAdminBox'); if (!box) return;
+  var pend = acctReqs_.filter(function(q){ return q.status === 'pending'; });
+  var pendHtml = pend.length ? pend.map(function(q){
+    var p = acctProfOf_(q.user_id);
+    return '<div class="card" style="margin-bottom:8px;"><div class="mod-r1"><b>' + esc(p ? p.display_name : '（名前未登録）') + '</b>さん' +
+      '<span class="mpill warn" style="margin-left:auto;">' + esc(roleLabelJa_(q.role)) + '</span></div>' +
+      '<div class="note">' + esc(String(q.created_at || '').slice(0, 10)) + ' に申請</div>' +
+      '<label class="field"><span>家族（承認と同時に登録できます）</span><select id="acf-' + q.id + '">' + acctFamOpts_(p ? (p.family_id || '') : '') + '</select></label>' +
+      '<div class="btn-row"><button type="button" class="primary" onclick="acctApprove_(\'' + q.id + '\')">承認する</button>' +
+      '<button type="button" class="sub" onclick="acctReject_(\'' + q.id + '\')">却下する</button></div></div>';
+  }).join('') : '<p class="note">新しい申請はありません。</p>';
+  var done = acctReqs_.filter(function(q){ return q.status !== 'pending'; }).slice(-10).reverse();
+  var doneHtml = done.length ? '<h3 style="margin:14px 0 6px;">処理済み（最近のもの）</h3>' + done.map(function(q){
+    var p = acctProfOf_(q.user_id);
+    return '<div class="mod-row"><div class="mod-r1"><span>' + esc(p ? p.display_name : '（名前未登録）') + 'さん ・ ' + esc(roleLabelJa_(q.role)) + '</span><span style="margin-left:auto;">' + reqStatusPill_(q.status) + '</span></div></div>';
+  }).join('') : '';
+  var accts = profileRows.slice().sort(function(a, b){ return String(a.display_name).localeCompare(String(b.display_name), 'ja'); });
+  var acctHtml = accts.length ? accts.map(function(p){
+    var roles = acctRolesOf_(p.user_id);
+    var chips = roles.length ? roles.map(function(r){ return '<span class="mpill ok">' + esc(roleLabelJa_(r)) + '</span>'; }).join(' ') : '<span class="note">係なし</span>';
+    var fam = p.family_id ? famById_(p.family_id) : null;
+    var checks = ALL_ROLES_.map(function(role){
+      return '<label class="check" style="margin-right:10px;"><input type="checkbox" class="acr-' + p.user_id + '" value="' + esc(role) + '"' + (roles.indexOf(role) >= 0 ? ' checked' : '') + '> ' + esc(roleLabelJa_(role)) + '</label>';
+    }).join('');
+    return '<div class="card" style="margin-bottom:8px;"><div class="mod-r1"><b>' + esc(p.display_name) + '</b>さん</div>' +
+      '<div style="margin:4px 0;">' + chips + (fam ? ' <span class="note">家族：' + esc(famLabel_(fam)) + 'さん</span>' : ' <span class="note">家族：未登録</span>') + '</div>' +
+      '<div>' + checks + '</div>' +
+      '<label class="field"><span>家族</span><select id="aaf-' + p.user_id + '">' + acctFamOpts_(p.family_id || '') + '</select></label>' +
+      '<div class="btn-row"><button type="button" class="sub" onclick="acctSave_(\'' + p.user_id + '\')">この人の設定を保存</button></div></div>';
+  }).join('') : '<p class="note">アカウントがまだありません。</p>';
+  box.innerHTML = '<div class="card"><h2>申請の承認</h2>' + pendHtml + doneHtml + '</div>' +
+    '<div class="card"><h2>アカウント一覧</h2><p class="note">係の変更と家族の登録ができます。アカウント自体の削除は Supabase の管理画面で行います。</p>' + acctHtml + '</div>';
+}
+async function acctApprove_(reqId){
+  var q = null; acctReqs_.forEach(function(x){ if (x.id === reqId) q = x; });
+  if (!q) return;
+  var sel = document.getElementById('acf-' + reqId);
+  var fam = sel ? sel.value : '';
+  var r1 = await sb.from('app_roles').upsert({ user_id: q.user_id, role: q.role }, { onConflict: 'user_id,role' });
+  if (r1.error) { showMsg('承認できませんでした: ' + r1.error.message, true); return; }
+  var r2 = await sb.from('role_requests').update({ status: 'approved', handled_at: new Date().toISOString(), handled_by: authUser.id }).eq('id', reqId);
+  if (r2.error) { showMsg('承認できませんでした: ' + r2.error.message, true); return; }
+  if (fam) {
+    var r3 = await sb.from('app_profiles').update({ family_id: fam }).eq('user_id', q.user_id);
+    if (r3.error) showMsg('係は承認しましたが、家族の登録に失敗しました: ' + r3.error.message, true);
+  }
+  if (q.user_id === authUser.id) await loadMyRoles_();
+  await loadAcctAdmin_(); renderAcctAdmin_(); renderStaff_();
+  showMsg('承認しました。');
+}
+async function acctReject_(reqId){
+  var r = await sb.from('role_requests').update({ status: 'rejected', handled_at: new Date().toISOString(), handled_by: authUser.id }).eq('id', reqId);
+  if (r.error) { showMsg('却下できませんでした: ' + r.error.message, true); return; }
+  await loadAcctAdmin_(); renderAcctAdmin_();
+  showMsg('却下しました。');
+}
+async function acctSave_(uid){
+  var sel = [];
+  document.querySelectorAll('.acr-' + uid).forEach(function(c){ if (c.checked) sel.push(c.value); });
+  if (uid === authUser.id && sel.indexOf('admin') < 0) { showMsg('自分の管理者権限は外せません。', true); return; }
+  var rd = await sb.from('app_roles').delete().eq('user_id', uid);
+  if (rd.error) { showMsg('保存できませんでした: ' + rd.error.message, true); return; }
+  if (sel.length) {
+    var rows = sel.map(function(role){ return { user_id: uid, role: role }; });
+    var ri = await sb.from('app_roles').insert(rows);
+    if (ri.error) { showMsg('保存できませんでした: ' + ri.error.message, true); return; }
+  }
+  var fsel = document.getElementById('aaf-' + uid);
+  var fam = fsel ? (fsel.value || null) : null;
+  var rp = await sb.from('app_profiles').update({ family_id: fam }).eq('user_id', uid);
+  if (rp.error) { showMsg('保存できませんでした: ' + rp.error.message, true); return; }
+  if (uid === authUser.id) { await loadMyRoles_(); famAdoptDone_ = false; }
+  await loadAcctAdmin_(); renderAcctAdmin_(); renderStaff_();
+  showMsg('保存しました。');
+}
 // ===== 項目55/68：係ページの権限モデル（入場時ログイン・担当外は参照のみ） =====
 var KAKARI_ROLES_ = {
   planedit: ['配信'], notice: ['配信'],
@@ -7014,7 +7281,8 @@ var KAKARI_ROLES_ = {
   supassign: ['サポート', '配信'],
   ground: ['グランド'],
   equip: ['道具'],
-  masters: ['admin'], feedback: ['admin']
+  masters: ['admin'], feedback: ['admin'],
+  acctadmin: ['admin']
 };
 var pendingEntryCb_ = null;
 // 実アカウントでログイン済みなら true（呼び出し側はそのまま進む）。未ログインなら、ログイン成功後に入場処理 fn を実行するよう予約して false を返す。
@@ -7181,7 +7449,7 @@ async function load(){
   ridersM = live_(rs[15].data);
   noticeTexts = live_(rs[18].data);
   planTpls = live_(rs[19].data);
-  profiles = {}; (rs[17].data || []).forEach(function(p){ profiles[p.user_id] = p.display_name; });
+  profiles = {}; profileRows = rs[17].data || []; profileRows.forEach(function(p){ profiles[p.user_id] = p.display_name; });
   applyData_({ grounds: rs[5].data || [], reports: rs[8].data || [], staffAvail: rs[10].data || [], supAssign: rs[16].data || [] });
   var riRes = await sb.from('report_imports').select('*');
   repImports = riRes.data || [];
@@ -7195,6 +7463,7 @@ async function load(){
   }
   var pd = await fetchPlanData_(plans.map(function(p){ return p.id; }));
   applyData_(pd);
+  adoptProfileFamily_(); // 項目123：ログイン中アカウントの家族登録を端末へ取り込む（ログインごとに1回だけ）
   clearTimeout(timer); loadTried_ = 0;
   if (!curAtt && plans.length) { var today = new Date(); today.setHours(0,0,0,0); var up = plans.filter(function(p){ return new Date(p.date + 'T00:00:00') >= today; }); curAtt = (up[0] || plans[plans.length-1]).id; }
   try { var mf = myFamId_(); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
