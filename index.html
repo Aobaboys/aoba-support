@@ -743,9 +743,11 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .hd-in { position: relative; }
   .hd-logo { height: 40px; width: auto; display: block; cursor: pointer; }
   .hd-mark { margin-right: 10px; }
-  html { background: #14273f; }
+  html { background: #edf1f7; }
   header { padding-top: calc(15px + env(safe-area-inset-top)); }
   #tabbar { padding-bottom: env(safe-area-inset-bottom); }
+  #fbFab { bottom: calc(78px + env(safe-area-inset-bottom)); }
+  .menu-card.ro-grey { opacity: .55; filter: grayscale(.75); }
   #famBar { position: absolute; right: 0; top: 41px; display: flex; align-items: center; gap: 5px; font-size: 12px; color: #fff; box-sizing: border-box; }
   #famBar .fb-ava { flex: none; width: 19px; height: 19px; border-radius: 50%; background: rgba(255,255,255,.28); color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
   #famBar .fb-nm { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -5944,8 +5946,8 @@ function copyDcText_(){
 function openAttFor_(pid){ curAtt = pid; tabGo('att'); }
 function openEquipFor_(pid){ eqPlanId = pid; openEquip(); }
 function openNoticeFor_(pid){ if (!enterKakari_(function(){ openNoticeFor_(pid); })) return; noticePlanId = pid; renderNotice_(); showView_('notice'); window.scrollTo(0,0); }
-function menuCard_(cls, icon, icCls, title, sub, onclick, badge){
-  return '<div class="menu-card ' + cls + '" onclick="' + onclick + '"><div class="sup-ic ' + icCls + '">' + icon + '</div>' +
+function menuCard_(cls, icon, icCls, title, sub, onclick, badge, cardCls){
+  return '<div class="menu-card ' + cls + (cardCls || '') + '" onclick="' + onclick + '"><div class="sup-ic ' + icCls + '">' + icon + '</div>' +
     '<div class="menu-card-title">' + title + (badge || '') + '</div><div class="menu-card-sub">' + sub + '</div></div>';
 }
 function renderStaff_(){
@@ -5966,16 +5968,16 @@ function renderStaff_(){
     '<div style="margin-top:8px;"><button class="sub" type="button" onclick="dashCancelClose_()">閉じる</button></div></div>' +
     '<div class="st-div"></div><div class="st-sec">各係メニュー</div>' +
     '<div class="menu-grid" id="staffMenuGrid">' +
-    menuCard_('mc-orange', '🗓️', 'o', '予定入力', '週末・ナイターの予定', 'openPlanList()', profBadge_('配信') + roChip_('planedit')) +
-    menuCard_('mc-orange', '✉️', 'o', '配信文作成', 'LINE用テキスト', 'openNotice()', profBadge_('配信') + roChip_('notice')) +
-    menuCard_('mc-blue', '🚗', 'b', '配車割当', '車と役割・割振り', 'openAssignTop()', profBadge_('配車') + roChip_('assign')) +
-    menuCard_('mc-blue', '🧑‍🏫', 'b', 'スタッフ選択', '来るスタッフをグループごとに選ぶ', 'openStaffSel_()', profBadge_('配車') + roChip_('staffsel')) +
-    menuCard_('mc-blue', '📋', 'b', '出欠ダッシュボード', '未回答・遅刻・欠席・早退をまとめて確認', 'openAttDash_()', roChip_('attdash')) +
-    menuCard_('mc-green', '🧰', 'g', '道具リスト作成', 'リスト作成・チェック管理' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEquip()', profBadge_('道具') + roChip_('equip')) +
-    menuCard_('mc-purple', '🤝', 'p', 'サポート割当', '期間と自動割当', 'openSupAssign()', profBadge_('サポート') + roChip_('supassign')) +
-    menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '予約とキャンセル期日', 'openGround()', profBadge_('グランド') + roChip_('ground')) +
+    menuCard_('mc-orange', '🗓️', 'o', '予定入力', '週末・ナイターの予定', 'openPlanList()', profBadge_('配信') + roChip_('planedit'), roGreyCls_('planedit')) +
+    menuCard_('mc-orange', '✉️', 'o', '配信文作成', 'LINE用テキスト', 'openNotice()', profBadge_('配信') + roChip_('notice'), roGreyCls_('notice')) +
+    menuCard_('mc-blue', '🚗', 'b', '配車割当', '車と役割・割振り', 'openAssignTop()', profBadge_('配車') + roChip_('assign'), roGreyCls_('assign')) +
+    menuCard_('mc-blue', '🧑‍🏫', 'b', 'スタッフ選択', '来るスタッフをグループごとに選ぶ', 'openStaffSel_()', profBadge_('配車') + roChip_('staffsel'), roGreyCls_('staffsel')) +
+    menuCard_('mc-blue', '📋', 'b', '出欠ダッシュボード', '未回答・遅刻・欠席・早退をまとめて確認', 'openAttDash_()', roChip_('attdash'), roGreyCls_('attdash')) +
+    menuCard_('mc-green', '🧰', 'g', '道具リスト作成', 'リスト作成・チェック管理' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEquip()', profBadge_('道具') + roChip_('equip'), roGreyCls_('equip')) +
+    menuCard_('mc-purple', '🤝', 'p', 'サポート割当', '期間と自動割当', 'openSupAssign()', profBadge_('サポート') + roChip_('supassign'), roGreyCls_('supassign')) +
+    menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '予約とキャンセル期日', 'openGround()', profBadge_('グランド') + roChip_('ground'), roGreyCls_('ground')) +
     (hasRole_('admin') ? menuCard_('mc-orange', '📮', 'o', 'ご意見箱', '届いた声を見る （未対応 ' + fbOpenN + '件）', 'fbToggle_()') : '') +
-    ((authUser && !isAnonUser_()) ? menuCard_('mc-purple', '📝', 'p', '係の申請', '担当したい係を申請する', 'openRoleReq()') : '') +
+    ((authUser && !isAnonUser_()) ? menuCard_('mc-purple', '📝', 'p', '係希望', 'やりたい係を伝える', 'openRoleReq()') : '') +
     '</div>' +
     '<div class="st-div"></div><div class="st-sec">管理者メニュー</div>' +
     '<div class="menu-grid">' +
@@ -6642,7 +6644,7 @@ var VIEW_HD_R_ = {
   feedback: ['ご意見箱', '届いた声を見る'],
   equip: ['道具リスト', '作成とチェック'],
   notice: ['配信文作成', 'LINE用テキスト'],
-  rolereq: ['係の申請', '担当したい係を申請する'],
+  rolereq: ['係希望', 'やりたい係を伝える'],
   acctadmin: ['アカウント管理', '申請の承認・権限と家族の登録']
 };
 function hdSet_(t, sub){
@@ -6886,13 +6888,19 @@ function profBadge_(roleName){
   if (!authUser || isAnonUser_()) return '';
   return hasRole_(roleName) ? ' <span class="mpill ok">あなたの係</span>' : '';
 }
+function roNoPerm_(viewKey){
+  // 項目153（145の仕様訂正）：その画面の係ロール（KAKARI_ROLES_）が無い＝権限なし、を返す。admin は全権限ありとして扱う。未ログイン（匿名）も権限なしに含む。
+  if (hasRole_('admin')) return false;
+  var roles = KAKARI_ROLES_[viewKey]; if (!roles) return false;
+  return !roles.some(function(r){ return hasRole_(r); });
+}
 function roChip_(viewKey){
-  // 項目145：ログイン中（実アカウント）で、その画面の係ロール（KAKARI_ROLES_）が無い場合に「参照のみ」チップを出す。カード自体は有効のまま。admin・匿名には出さない。
-  if (!authUser || isAnonUser_()) return '';
-  if (hasRole_('admin')) return '';
-  var roles = KAKARI_ROLES_[viewKey]; if (!roles) return '';
-  var ok = roles.some(function(r){ return hasRole_(r); });
-  return ok ? '' : ' <span class="mpill ro">参照のみ</span>';
+  // 項目153：権限のないカードに「参照のみ」チップを出す（匿名含む）。カード自体は有効のまま。admin・ロールありには出さない。
+  return roNoPerm_(viewKey) ? ' <span class="mpill ro">参照のみ</span>' : '';
+}
+function roGreyCls_(viewKey){
+  // 項目153：権限のないカードをグレーアウトするクラス（menuCard_ の cardCls に渡す）。
+  return roNoPerm_(viewKey) ? ' ro-grey' : '';
 }
 // ===== 項目123：アカウント↔家族の連携（app_profiles.family_id、案A＝管理者が登録） =====
 // 実アカウントでログインしたら、そのアカウントに登録された家族を端末の家族として自動で取り込む。
@@ -7245,7 +7253,7 @@ function renderRoleReq_(){
   var mine = myReqs_.length ? myReqs_.map(function(q){
     return '<div class="mod-row"><div class="mod-r1"><b>' + esc(roleLabelJa_(q.role)) + '</b><span style="margin-left:auto;">' + reqStatusPill_(q.status) + '</span></div><div class="note">' + esc(String(q.created_at || '').slice(0, 10)) + ' に申請</div></div>';
   }).join('') : '<p class="note">まだ申請はありません。</p>';
-  box.innerHTML = '<div class="card"><h2>係の申請</h2>' +
+  box.innerHTML = '<div class="card"><h2>係希望</h2>' +
     '<p class="note">' + esc(myDisplayName_() || 'あなた') + 'さんのアカウントでログイン中です。担当したい係にチェックして申請してください。管理者が承認すると、その係の操作ができるようになります（承認までは参照のみ）。すでに係を持っている人も、追加の係を申請できます。</p>' +
     checks +
     '<div class="btn-row"><button type="button" class="primary" onclick="roleReqSubmit_()">申請する</button></div>' +
