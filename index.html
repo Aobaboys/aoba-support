@@ -6749,6 +6749,14 @@ async function grantPassClaim_(input){
 async function recheckPassGate_(cb){
   if (!passFlags['page']) { if (cb) cb(); return; }
   if (bootSessionP_) { try { await bootSessionP_; } catch (e) {} }
+  // 【133】実アカウント（係・スタッフ）でログイン中なら、印が無くてもパス通過済みとして扱う。
+  // grantPassClaim_ は匿名専用（実アカウントは is_team_user() で読めるため印を付けない）ので、
+  // 実アカウントのセッションには永久に印が付かず、この判定が無いと再読込のたびにゲートが出る。
+  try {
+    var cs = await sb.auth.getSession();
+    var cu = (cs && cs.data && cs.data.session) ? cs.data.session.user : null;
+    if (cu && !cu.is_anonymous) { if (cb) cb(); return; }
+  } catch (e) {}
   if (passRemembered_('page') && await sessionHasPassClaim_()) { if (cb) cb(); return; }
   showPassGate_('page', '活動サポートツール', '入口のパスワードを入力してください。', cb || function(){});
 }
