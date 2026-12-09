@@ -722,6 +722,9 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   section.kakari-ro button, section.kakari-ro input, section.kakari-ro select, section.kakari-ro textarea { pointer-events: none; opacity: .55; }
   section.kakari-ro .ro-ok, section.kakari-ro .ro-ok button, section.kakari-ro .ro-ok input, section.kakari-ro .ro-ok select, section.kakari-ro .ro-ok textarea, section.kakari-ro .back-link { pointer-events: auto; opacity: 1; }
   .auth-bar { display: flex; align-items: center; gap: 8px; font-size: 14px; background: #fff; border: 1px solid #e3e8ef; border-radius: 10px; padding: 8px 14px; margin-bottom: 10px; }
+  #authDlg .auth-band { background: linear-gradient(120deg, #472a75 0%, #5e35a0 60%, #7b4fc0 100%); color: #fff; font-size: 14px; font-weight: 800; letter-spacing: .1em; margin: -16px -14px 12px; padding: 10px 14px; border-radius: 16px 16px 0 0; }
+  #authDlg .card h3 { border-left-color: #5e35a0; }
+  #authDlgPassHint { color: #5e35a0; font-weight: 700; margin: 0 0 4px; }
   .msg { font-size: 14px; padding: 10px; border-radius: 8px; background: #e8f3e8; margin-bottom: 12px; display: none; }
   .msg.err { background: #fbe9e9; }
   .msg:empty { display: none; }
@@ -970,7 +973,9 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 </div>
 <div id="authDlg" style="display:none;position:fixed;inset:0;background:rgba(20,30,45,.55);z-index:200;align-items:flex-start;justify-content:center;padding:60px 16px 16px;">
   <div class="card" style="max-width:420px;width:100%;margin:0;">
+    <div class="auth-band">係アカウント</div>
     <h3 style="margin-top:0;" id="authDlgTitle">係ログイン</h3>
+    <p class="note" id="authDlgPassHint">入口パスワードとは別です</p>
     <p class="note" id="authDlgNote">係・スタッフ専用です。保護者はログイン不要です。</p>
     <div class="field" id="authNameField" style="display:none;"><span>表示名（名前）</span><input type="text" id="authName" name="name" autocomplete="name" style="font-size:16px;width:100%;box-sizing:border-box;display:block;"></div>
     <div class="field"><span>メールアドレス</span><input type="email" id="authEmail" name="username" autocomplete="username" style="font-size:16px;width:100%;box-sizing:border-box;display:block;"></div>
