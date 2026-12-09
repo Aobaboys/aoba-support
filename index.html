@@ -5920,7 +5920,7 @@ function renderStaff_(){
     '<div class="note" style="text-align:center;margin-top:16px;">再現プロジェクト版（Supabase）</div>' +
     '<div style="text-align:center;margin-top:8px;"><button class="sub" type="button" onclick="location.reload()">アプリを再読み込み</button></div>' +
     '<div class="note" style="text-align:center;margin-top:6px;"><a href="#" onclick="openStaffArea();return false;" style="color:#1f5fa8;">スタッフ専用トップ ›</a></div>' +
-    (authUser ? '<div style="text-align:center;margin-top:10px;"><a href="javascript:void(0)" onclick="authLogout_()" style="font-size:12px;color:#66707c;">ログアウト</a></div>' : '');
+    ((authUser && !isAnonUser_()) ? '<div style="text-align:center;margin-top:10px;"><a href="javascript:void(0)" onclick="authLogout_()" style="font-size:12px;color:#66707c;">ログアウト</a></div>' : '');
   box.innerHTML = html;
 }
 function fbToggle_(){ fbOpen = !fbOpen; renderStaff_(); }
@@ -6652,6 +6652,9 @@ function passRemember_(role){
 }
 function ensurePass_(role, title, note, cb){
   if (!passFlags[role] || passRemembered_(role)) { cb(); return; }
+  showPassGate_(role, title, note, cb);
+}
+function showPassGate_(role, title, note, cb){
   pgRole_ = role; pgCb_ = cb;
   document.getElementById('pgTitle').textContent = title;
   document.getElementById('pgNote').textContent = note || '';
@@ -6661,6 +6664,54 @@ function ensurePass_(role, title, note, cb){
   g.style.display = 'flex';
   setTimeout(function(){ var i = document.getElementById('pgInput'); if (i) i.focus(); }, 50);
 }
+// --- Stage 5 案B: 匿名セッション＋パス通過の印（pass_ok クレーム） ---
+var bootSessionP_ = null;
+async function bootSession_(){
+  try {
+    var s = await sb.auth.getSession();
+    if (s && s.data && s.data.session) return s.data.session;
+    var r = await sb.auth.signInAnonymously();
+    return (r && r.data) ? r.data.session : null;
+  } catch (e) { return null; }
+}
+function isAnonUser_(){ return !!(authUser && authUser.is_anonymous); }
+async function sessionHasPassClaim_(){
+  try {
+    var s = await sb.auth.getSession();
+    var tok = (s && s.data && s.data.session) ? (s.data.session.access_token || '') : '';
+    if (!tok) return false;
+    var parts = tok.split('.');
+    if (parts.length !== 3) return false;
+    var b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    var json = decodeURIComponent(atob(b64).split('').map(function(c){ return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2); }).join(''));
+    var payload = JSON.parse(json);
+    return payload.pass_ok === true || payload.pass_ok === 'true';
+  } catch (e) { return false; }
+}
+async function grantPassClaim_(input){
+  try {
+    if (authUser && !isAnonUser_()) return; // 係・スタッフは is_team_user() で読めるので印は不要
+    var s = await sb.auth.getSession();
+    if (!s || !s.data || !s.data.session) {
+      var ra = await sb.auth.signInAnonymously();
+      if (ra && ra.data && ra.data.user) authUser = ra.data.user;
+      s = await sb.auth.getSession();
+    }
+    if (!s || !s.data || !s.data.session) return;
+    var r = await sb.rpc('grant_pass', { p_role: 'page', p_input: input });
+    if (r && r.data === true) {
+      var rr = await sb.auth.refreshSession();
+      if (rr && rr.data && rr.data.session) authUser = rr.data.session.user;
+    }
+  } catch (e) {}
+}
+async function recheckPassGate_(cb){
+  if (!passFlags['page']) { if (cb) cb(); return; }
+  if (bootSessionP_) { try { await bootSessionP_; } catch (e) {} }
+  if (passRemembered_('page') && await sessionHasPassClaim_()) { if (cb) cb(); return; }
+  showPassGate_('page', '活動サポートツール', '入口のパスワードを入力してください。', cb || function(){});
+}
 async function pgSubmit_(){
   var v = document.getElementById('pgInput').value;
   var msg = document.getElementById('pgMsg');
@@ -6668,9 +6719,15 @@ async function pgSubmit_(){
   msg.textContent = '確認中…';
   var r = await sb.rpc('check_pass', { p_role: pgRole_, p_input: v });
   if (r && r.data === true) {
-    passRemember_(pgRole_);
+    var okRole = pgRole_;
+    passRemember_(okRole);
     document.getElementById('passGate').style.display = 'none';
     var cb = pgCb_; pgCb_ = null;
+    if (okRole === 'page') {
+      // Stage 5: パス通過の印（pass_ok クレーム）をもらってからデータを読み直す
+      await grantPassClaim_(v);
+      load();
+    }
     if (cb) cb();
   } else {
     msg.textContent = 'パスワードが違います。';
@@ -6817,7 +6874,7 @@ async function loadMyRoles_(){
 }
 function hasRole_(role){ return myRoles.indexOf('admin') >= 0 || myRoles.indexOf(role) >= 0; }
 function gotoLogin_(roleLabel){
-  if (authUser) {
+  if (authUser && !isAnonUser_()) {
     showMsg('その操作には「' + roleLabel + '」権限が必要です。（今の権限：' + (myRoles.length ? myRoles.map(roleLabelJa_).join('・') : 'なし') + '）', true);
   } else {
     authDlgOpen_('この操作には「' + roleLabel + '」の権限でログインが必要です。ログインすると元の操作に戻ります。');
@@ -6895,6 +6952,8 @@ async function authLogin_(){
   try { localStorage.setItem('repro_last_email', em); } catch (e) {}
   await loadMyRoles_();
   var d = document.getElementById('authDlg'); if (d) d.style.display = 'none';
+  // Stage 5: 起動時の load は印なしで空振りしていることがあるため、係ログイン後に読み直す
+  await load();
   renderStaff_();
   if (pendingRoleCb_) {
     var ok = pendingRoleAlt_ ? pendingRoleAlt_.some(function(x){ return hasRole_(x); }) : hasRole_(pendingRoleName_);
@@ -6908,10 +6967,17 @@ async function authLogin_(){
 async function authLogout_(){
   try { await sb.auth.signOut(); } catch (e) {}
   authUser = null; myRoles = [];
+  // Stage 5: ログアウト後は保護者側が使えるよう匿名セッションを張り直す。
+  // 新しい匿名ユーザにはパス通過の印が無いので、印が無ければ入口ゲートを出し直す（recheckPassGate_）。
+  try {
+    var r = await sb.auth.signInAnonymously();
+    if (r && r.data && r.data.user) authUser = r.data.user;
+  } catch (e) {}
   renderStaff_();
+  recheckPassGate_(function(){ load(); });
 }
 function authCardHtml_(){
-  if (authUser) return '';
+  if (authUser && !isAnonUser_()) return '';
   var inner = '<span>係ログイン：未ログイン</span>' +
     '<button type="button" class="sub" style="margin-left:auto;" onclick="authDlgOpen_()">ログイン</button>';
   return '<div class="card" style="padding:10px 14px;"><div style="display:flex;align-items:center;gap:8px;font-size:14px;">' + inner + '</div>' +
@@ -7108,8 +7174,9 @@ async function loadHistory_(){
 function histBtn_(label){
   return historyLoaded ? '' : '<div style="margin-top:10px;"><button type="button" class="sub hist-btn" onclick="loadHistory_()">' + label + '</button></div>';
 }
-load();
-loadPassFlags_().then(function(){ ensurePass_('page', '活動サポートツール', '入口のパスワードを入力してください。', function(){ maybeShowFamPicker_(); }); });
+bootSessionP_ = bootSession_();
+bootSessionP_.then(function(){ load(); });
+loadPassFlags_().then(function(){ recheckPassGate_(function(){ maybeShowFamPicker_(); }); });
 initAuth_();
 var h = location.hash.replace('#',''); if (['att','support'].indexOf(h) >= 0) tabGo(h); else if (h === 'staff' && !staffEntryWanted_()) tabGo('staff');
 </script>
