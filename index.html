@@ -5954,15 +5954,18 @@ function renderStaff_(){
     menuCard_('mc-green', '🧰', 'g', '道具リスト作成', 'リスト作成・チェック管理' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEquip()', profBadge_('道具')) +
     menuCard_('mc-purple', '🤝', 'p', 'サポート割当', '期間と自動割当', 'openSupAssign()', profBadge_('サポート')) +
     menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '予約とキャンセル期日', 'openGround()', profBadge_('グランド')) +
-    menuCard_('mc-orange', '📚', 'b', 'マスタ管理', '確認・編集と書き出し', 'openMasters()') +
     menuCard_('mc-orange', '📮', 'o', 'ご意見箱', '届いた声を見る （未対応 ' + fbOpenN + '件）', 'fbToggle_()') +
     ((authUser && !isAnonUser_()) ? menuCard_('mc-purple', '📝', 'p', '係の申請', '担当したい係を申請する', 'openRoleReq()') : '') +
+    '</div>' +
+    '<div class="st-div"></div><div class="st-sec">管理者メニュー</div>' +
+    '<div class="menu-grid">' +
+    menuCard_('mc-orange', '📚', 'b', 'マスタ管理', '確認・編集と書き出し', 'openMasters()') +
     (hasRole_('admin') ? menuCard_('mc-orange', '🔑', 'o', 'アカウント管理', '申請の承認・権限と家族の登録', 'openAcctAdmin()') : '') +
+    menuCard_('mc-green', '👤', 'g', 'スタッフ専用トップ', 'スタッフ予定の入力・確認', 'openStaffArea()') +
     '</div>' +
     '<div id="fbPanel" class="fb-panel" style="display:' + (fbOpen ? 'block' : 'none') + ';">' + (fbOpen ? fbListHtml_() : '') + '</div>' +
     '<div class="note" style="text-align:center;margin-top:16px;">再現プロジェクト版（Supabase）</div>' +
     '<div style="text-align:center;margin-top:8px;"><button class="sub" type="button" onclick="location.reload()">アプリを再読み込み</button></div>' +
-    '<div class="note" style="text-align:center;margin-top:6px;"><a href="#" onclick="openStaffArea();return false;" style="color:#1f5fa8;">スタッフ専用トップ ›</a></div>' +
     ((authUser && !isAnonUser_()) ? '<div style="text-align:center;margin-top:10px;"><a href="javascript:void(0)" onclick="authLogout_()" style="font-size:12px;color:#66707c;">ログアウト</a></div>' : '');
   box.innerHTML = html;
 }
