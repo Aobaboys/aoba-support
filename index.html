@@ -6801,6 +6801,18 @@ function profApplySave_(){
   var m = document.getElementById('profMsg'); if (m) m.textContent = '保存しました。';
 showMsg('保存しました');
 }
+function profClearFamily_(){
+  // 家族の選択を解除（端末側のみ、確認なし・PIN不要：解除は安全側の操作で、再選択時にPINゲートがかかる）。
+  // サーバーの app_profiles.family_id（管理者が登録した紐づけ）は消さない。
+  // ログイン中の係アカウントは、再ログイン時に adoptProfileFamily_() で再取り込みされるのが正しい挙動。
+  profile.familyId = '';
+  saveProfile_();
+  try { localStorage.removeItem('repro_family_id'); } catch (e) {}
+  plans.forEach(function(pl){ selFam[pl.id] = ''; });
+  famBarSync_();
+  render(); renderSupport_();
+  showMsg('家族の選択を解除しました');
+}
 function renderProfile_(){
   var box = document.getElementById('profBox'); if (!box) return;
   var famOpts = '<option value="">（未設定）</option>' + families.map(function(f){ return '<option value="' + f.id + '"' + (profile.familyId === f.id ? ' selected' : '') + '>' + esc(f.name) + 'さん</option>'; }).join('');
@@ -6808,6 +6820,7 @@ function renderProfile_(){
     '<p class="note">自分の名前（家族）をこの端末に覚えさせます。出欠やダッシュボードが自分の家の表示になります。係の権限はログイン中のアカウントで決まります（項目68で端末側の係チェックは廃止）。</p>' +
     '<label class="field"><span>自分の名前（家族）</span><select id="profFam">' + famOpts + '</select></label>' +
     '<div class="btn-row"><button type="button" class="primary" onclick="profSaveUi_()">保存する</button></div>' +
+    (profile.familyId ? '<div style="text-align:center;margin-top:6px;"><a href="javascript:void(0)" onclick="profClearFamily_()" style="font-size:12px;color:#66707c;">家族の選択を解除</a></div>' : '') +
     '<p class="msg" id="profMsg"></p>';
 }
 function profBadge_(roleName){
