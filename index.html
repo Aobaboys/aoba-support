@@ -1536,6 +1536,10 @@ function isNightPlan_(pl){
   if (holidays_[pl.date]) return false;
   return true;
 }
+// 【134】家族の並び：選手の最小の期 → よみ（families.yomi、ひらがな）で五十音順。yomi が無い家族は名前で照合する。yomi は表示には使わない（並び替え専用）。
+function famSortKey_(f){ return (f && f.yomi) ? String(f.yomi) : String((f && f.name) || ''); }
+function famMinKiki_(fid){ return Math.min.apply(null, (players[fid] || []).map(function(p){ return p.kiki || 999; }).concat([999])); }
+function famCmp_(a, b){ var ka = famMinKiki_(a.id), kb = famMinKiki_(b.id); if (ka !== kb) return ka - kb; return famSortKey_(a).localeCompare(famSortKey_(b), 'ja'); }
 function famLabel_(f){
   var dup = families.filter(function(x){ return x.name === f.name; }).length > 1;
   if (!dup) return f.name;
@@ -1760,12 +1764,7 @@ function renderAttTable_(pl){
       hasExc: sts.some(function(s){ return s === '遅刻' || s === '不参加' || s === '早退'; }),
       hasAbsent: sts.indexOf('不参加') >= 0 };
   });
-  entries.sort(function(a, b){
-    var ka = Math.min.apply(null, (players[a.f.id] || []).map(function(p){ return p.kiki || 999; }).concat([999]));
-    var kb = Math.min.apply(null, (players[b.f.id] || []).map(function(p){ return p.kiki || 999; }).concat([999]));
-    if (ka !== kb) return ka - kb;
-    return String(a.f.name).localeCompare(String(b.f.name), 'ja');
-  });
+  entries.sort(function(a, b){ return famCmp_(a.f, b.f); });
   var total = entries.length;
   var ans = entries.filter(function(e){ return e.answered; }).length;
   var html = '';
@@ -4422,7 +4421,7 @@ function nText_(kubun, item, fallback){
 }
 function meRows_(tab){
   var live = meSrc_(tab).filter(function(r){ return !r.deleted_at; });
-  if (tab === '家族') return live.map(function(f){ return { id: f.id, t: f.name + 'さん', s: [f.kiki ? f.kiki + '期' : '', f.reporter_name ? '報告者：' + f.reporter_name : '', f.note || ''].filter(Boolean).join('・') }; });
+  if (tab === '家族') return live.sort(famCmp_).map(function(f){ return { id: f.id, t: f.name + 'さん', s: [f.kiki ? f.kiki + '期' : '', f.reporter_name ? '報告者：' + f.reporter_name : '', f.note || ''].filter(Boolean).join('・') }; });
   if (tab === '選手') return live.map(function(p){ var f = famById_(p.family_id); return { id: p.id, t: p.name, s: [(f ? f.name : '?'), gradeLabel2_(pGrade_(p)), p.note || ''].filter(Boolean).join('・') }; });
   if (tab === '車') return live.map(function(c){ var f = c.family_id ? famById_(c.family_id) : null; return { id: c.id, t: c.label, s: [(c.is_team_car ? 'チーム車' : (f ? f.name : '')), c.model || '', '定員' + (c.capacity_total != null ? c.capacity_total : '—') + '／選手' + (c.capacity_players != null ? c.capacity_players : '—') + '／道具時' + (c.capacity_players_equip != null ? c.capacity_players_equip : '—'), c.driver ? '運転者：' + c.driver : ''].filter(Boolean).join(' ') }; });
   if (tab === '同乗者') return live.map(function(x){ var f = famById_(x.family_id); return { id: x.id, t: (f ? f.name : '?') + '家 ' + (x.name || ''), s: (x.relation || '') + (x.usually ? '・普段同乗：' + x.usually : '') }; });
@@ -4525,6 +4524,7 @@ function meRenderForm_(){
   var h = '<div style="border-top:1px solid #e3ebf3;margin-top:12px;padding-top:10px;">';
   if (meTab === '家族') {
     h += '<label class="field"><span>姓</span><input type="text" id="me-name" value="' + esc(r ? r.name : '') + '"></label>' +
+      '<label class="field"><span>よみ（並び替え用・ひらがな）</span><input type="text" id="me-yomi" value="' + esc(r ? (r.yomi || '') : '') + '" placeholder="例：たなか"></label>' +
       '<label class="field"><span>期</span><input type="number" id="me-kiki" value="' + (r && r.kiki != null ? r.kiki : '') + '"></label>' +
       '<label class="field"><span>報告者表記</span><input type="text" id="me-reporter" value="' + esc(r ? (r.reporter_name || '') : '') + '" placeholder="例：田中母"></label>' +
       '<label class="field"><span>備考</span><input type="text" id="me-note" value="' + esc(r ? (r.note || '') : '') + '"></label>';
@@ -4625,7 +4625,7 @@ function meNum_(id){ var v = parseInt(meVal_(id), 10); return isNaN(v) ? null : 
 async function meSave_(){
   if (!await requireRoleP_('admin')) return;
   var obj = null;
-  if (meTab === '家族') { var n = meVal_('me-name').trim(); if (!n) return; obj = { name: n, kiki: meNum_('me-kiki'), reporter_name: meVal_('me-reporter'), note: meVal_('me-note') }; }
+  if (meTab === '家族') { var n = meVal_('me-name').trim(); if (!n) return; obj = { name: n, yomi: meVal_('me-yomi').trim(), kiki: meNum_('me-kiki'), reporter_name: meVal_('me-reporter'), note: meVal_('me-note') }; }
   else if (meTab === '選手') { var n2 = meVal_('me-name').trim(); if (!n2) return; obj = { family_id: meVal_('me-fam'), name: n2, kiki: meNum_('me-kiki'), note: meVal_('me-note') }; }
   else if (meTab === '車') { var l = meVal_('me-label').trim(); if (!l) return; var fid = meVal_('me-fam'); obj = { family_id: fid || null, is_team_car: !fid, label: l, driver: meVal_('me-driver'), model: meVal_('me-model'), capacity_total: meNum_('me-cap'), capacity_players: meNum_('me-capp'), capacity_players_equip: meNum_('me-cappe'), can_equip: meVal_('me-caneq') || null, drivers: meVal_('me-drivers') || null, note: meVal_('me-note') }; }
   else if (meTab === '同乗者') { obj = { family_id: meVal_('me-fam'), relation: meVal_('me-relation'), name: meVal_('me-name'), usually: meVal_('me-usually') || null, note: meVal_('me-note') }; }
@@ -7496,12 +7496,7 @@ async function load(){
   var live_ = function(rows){ return (rows || []).filter(function(r){ return !r.deleted_at; }); };
   families = live_(rs[1].data);
   players = {}; live_(rs[2].data).forEach(function(p){ (players[p.family_id] = players[p.family_id] || []).push(p); });
-  families.sort(function(a, b){
-    var ka = Math.min.apply(null, (players[a.id] || []).map(function(p){ return p.kiki || 999; }).concat([999]));
-    var kb = Math.min.apply(null, (players[b.id] || []).map(function(p){ return p.kiki || 999; }).concat([999]));
-    if (ka !== kb) return ka - kb;
-    return String(a.name).localeCompare(String(b.name), 'ja');
-  });
+  families.sort(famCmp_);
   cars = live_(rs[3].data);
   places = live_(rs[4].data);
   supPeriods = rs[6].data || [];
