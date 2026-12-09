@@ -7005,7 +7005,20 @@ async function authSignUp_(){
   authUser = user;
   try { localStorage.setItem('repro_last_email', em); } catch (e) {}
   // 表示名を自分のプロフィール行として登録する（family_id は管理者が承認時に登録する＝項目123 案A）
-  try { await sb.from('app_profiles').upsert({ user_id: user.id, display_name: name }, { onConflict: 'user_id' }); } catch (e) {}
+  // 新規ユーザは入口パスの印も係も持たないため、app_profiles の select ポリシー（read gated）に
+  // 弾かれて upsert（競合判定に select の可視性が必要）が失敗する。insert で書き、重複なら update に切り替える。
+  try {
+    var pr = await sb.from('app_profiles').insert({ user_id: user.id, display_name: name });
+    if (pr && pr.error) {
+      var dup = (pr.error.code === '23505') || /duplicate|unique/i.test(pr.error.message || '');
+      if (dup) {
+        var pu = await sb.from('app_profiles').update({ display_name: name }).eq('user_id', user.id);
+        if (pu && pu.error) console.warn('profile update failed', pu.error);
+      } else {
+        console.warn('profile insert failed', pr.error);
+      }
+    }
+  } catch (e) { console.warn('profile save failed', e); }
   profiles[user.id] = name;
   var foundRow = false;
   profileRows.forEach(function(p){ if (p.user_id === user.id) { p.display_name = name; foundRow = true; } });
