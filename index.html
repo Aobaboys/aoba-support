@@ -755,7 +755,17 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .hd-in { position: relative; }
   .hd-logo { height: 40px; width: auto; display: block; cursor: pointer; }
   .hd-mark { margin-right: 10px; }
+  /* 【175】ホーム画面アプリで #tabbar の下に帯が残る件への対処。
+     真因はコード側に無し（#tabbar は body 直下で、祖先 html/body/main に transform/filter/will-change は無く、
+     fixed の包含ブロックを変える要因は存在しない）＝端末側のレイアウトビューポートが物理画面より短い幾何学と判断。
+     対処は html 背景グラデーションではなく、#tabbar の ::after でタブバーの下方向に紺を 100px 延長する方式。
+     理由：html にグラデーションを敷くと、ルート背景のキャンバス伝播により短い画面で html ボックスの下端から
+     グラデーション先頭の紺がコンテンツとタブバーの間に見えてしまう（【151】の regression の再発）ことを
+     ヘッドレスChromeの実測で確認したため。::after は通常形状では画面外（ビューポート下）に出て見えず、
+     帯が出る端末でのみ帯の領域をタブバーの紺 (#14273f) で覆う。 */
   html { background: #edf1f7; }
+  #tabbar::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 100px; background: #14273f; }
+  .mpill { white-space: nowrap; }
   header { padding-top: calc(15px + env(safe-area-inset-top)); }
   #tabbar { padding-bottom: env(safe-area-inset-bottom); }
   #fbFab { bottom: calc(78px + env(safe-area-inset-bottom)); }
@@ -7011,7 +7021,7 @@ function profBadge_(roleName){
 }
 // 【154】係メニューカードの3状態：
 //   own    ＝ 自分の係・管理者 → 通常表示
-//   ref    ＝ 権限なしでも参照のみで開ける（道具リスト／グランド予約／出欠ダッシュボード）→ 「参照のみ」チップのみ（グレーにしない）
+//   ref    ＝ 権限なしでも閲覧のみで開ける（道具リスト／グランド予約／出欠ダッシュボード）→ 「閲覧のみ」チップのみ（グレーにしない）
 //   locked ＝ その係でログインしないと開けない → グレーのみ（チップなし）。タップしても開かない
 var KAKARI_OPEN2_ = { equip: 1, ground: 1, attdash: 1 };
 function cardState_(viewKey){
@@ -7022,8 +7032,8 @@ function cardState_(viewKey){
   return 'locked';
 }
 function roChip_(viewKey){
-  // 【154②】参照のみで開けるカードにだけチップを出す（グレーとは併用しない）
-  return cardState_(viewKey) === 'ref' ? ' <span class="mpill ro">参照のみ</span>' : '';
+  // 【154②】閲覧のみで開けるカードにだけチップを出す（グレーとは併用しない）
+  return cardState_(viewKey) === 'ref' ? ' <span class="mpill ro">閲覧のみ</span>' : '';
 }
 function roGreyCls_(viewKey){
   // 【154③】その係でログインしないと開けないカードだけをグレーアウトする（チップとは併用しない）
@@ -7113,7 +7123,7 @@ function famPickChoose_(fid){
 }
 function famPickClose_(){ var pk = document.getElementById('famPick'); if (pk) pk.style.display = 'none'; }
 function famPickLater_(){ famPickClose_(); }
-// 項目55/68：参照のみ（.kakari-ro）の係ビューでは、閲覧操作（.ro-ok／戻るリンク）以外のクリックを止める（div の onclick 編集操作も含む）
+// 項目55/68：閲覧のみ（.kakari-ro）の係ビューでは、閲覧操作（.ro-ok／戻るリンク）以外のクリックを止める（div の onclick 編集操作も含む）
 // 【154②】そのクリックが編集操作（ボタン等）らしい場合は、黙って止めずにログイン要求／権限なしメッセージを出す
 document.addEventListener('click', function(e){
   var t = e.target;
@@ -7382,8 +7392,9 @@ function renderRoleReq_(){
   var mine = myReqs_.length ? myReqs_.map(function(q){
     return '<div class="mod-row"><div class="mod-r1"><b>' + esc(roleLabelJa_(q.role)) + '</b><span style="margin-left:auto;">' + reqStatusPill_(q.status) + '</span></div><div class="note">' + esc(String(q.created_at || '').slice(0, 10)) + ' に申請</div>' + (q.status === 'rejected' && q.comment ? '<div class="note">却下コメント：' + esc(q.comment) + '</div>' : '') + '</div>';
   }).join('') : '<p class="note">まだ申請はありません。</p>';
-  box.innerHTML = '<div class="card"><h2>係登録申請</h2>' +
-    '<p class="note">' + esc(myDisplayName_() || 'あなた') + 'さんのアカウントでログイン中です。担当したい係にチェックして申請してください。管理者が承認すると、その係の操作ができるようになります（承認までは参照のみ）。すでに係を持っている人も、追加の係を申請できます。</p>' +
+  box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+    '<div class="card"><h2>係登録申請</h2>' +
+    '<p class="note">' + esc(myDisplayName_() || 'あなた') + 'さんのアカウントでログイン中です。担当したい係にチェックして申請してください。管理者が承認すると、その係の操作ができるようになります（承認までは閲覧のみ）。すでに係を持っている人も、追加の係を申請できます。</p>' +
     checks +
     '<div class="btn-row"><button type="button" class="primary" onclick="roleReqSubmit_()">申請する</button></div>' +
     '<p class="msg" id="rrMsg"></p>' +
@@ -7621,7 +7632,7 @@ await loadAcctAdmin_(); renderAcctAdmin_(); renderStaff_();
 showMsg('保存しました。');
 }
 
-// ===== 項目55/68：係ページの権限モデル（入場時ログイン・担当外は参照のみ） =====
+// ===== 項目55/68：係ページの権限モデル（入場時ログイン・担当外は閲覧のみ） =====
 var KAKARI_ROLES_ = {
   planedit: ['配信'], notice: ['配信'],
   assign: ['配車'], staffsel: ['配車'],
@@ -7665,7 +7676,7 @@ function enterKakariRole_(viewKey, fn){
   });
   return false;
 }
-// 【154②】参照のみで開ける画面（道具リスト／グランド予約）で、編集操作をしようとした時の案内。
+// 【154②】閲覧のみで開ける画面（道具リスト／グランド予約）で、編集操作をしようとした時の案内。
 // 未ログインならログインを求め、ログイン済みだが係でない場合はその旨を知らせる。
 function kakariEditNudge_(viewKey){
   var roles = KAKARI_ROLES_[viewKey] || [];
@@ -7682,7 +7693,7 @@ function kakariReadonlySync_(){
   Object.keys(KAKARI_ROLES_).forEach(function(k){
     var sec = document.getElementById('view-' + k); if (!sec) return;
     var roles = KAKARI_ROLES_[k];
-    // 【154】参照のみ（.kakari-ro）にするのは②の画面だけ。③の画面は入口で開けないので、ここでは常に解除する。
+    // 【154】閲覧のみ（.kakari-ro）にするのは②の画面だけ。③の画面は入口で開けないので、ここでは常に解除する。
     if (!KAKARI_OPEN2_[k]) {
       sec.classList.remove('kakari-ro');
       var bn0 = sec.querySelector('.kakari-ro-banner'); if (bn0) bn0.style.display = 'none';
@@ -7695,7 +7706,7 @@ function kakariReadonlySync_(){
     var bn = sec.querySelector('.kakari-ro-banner');
     if (ro) {
       if (!bn) { bn = document.createElement('div'); bn.className = 'kakari-ro-banner'; sec.insertBefore(bn, sec.firstChild); }
-      bn.textContent = '参照のみ（' + kakariRoleLabel_(roles) + 'の権限がありません）';
+      bn.textContent = '閲覧のみ（' + kakariRoleLabel_(roles) + 'の権限がありません）';
       bn.style.display = '';
     } else if (bn) { bn.style.display = 'none'; }
   });
