@@ -790,6 +790,12 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .eqreq-reply .who { font-size: 12px; padding-right: 0; margin-bottom: 3px; }
   .eqreq-reply-body { font-size: 14px; line-height: 1.6; white-space: pre-wrap; }
   .eqreq-sec-hd { margin: 16px 2px 8px; }
+  /* 【196】グループタブの「未作成」チップ（下書き=赤系／確定=青系／返却完了=緑系と区別する灰色） */
+  .eq-badge.none { background: #eef1f5; color: #66707c; }
+  /* 【204】時刻入力が共通の入力欄ルール（text/date/select/textarea）から漏れていてブラウザ既定の小さい見た目だった。
+     日付欄と同じ寸法（幅100%・16px・高さ48px・角丸12px）に揃える。時刻入力はグランド予約フォームの3つだけ */
+  input[type="time"] { width: 100%; padding: 8px 10px; font-size: 16px; border: 1px solid #d5dbe3; border-radius: 12px; background: #fff; color: #222; height: 48px; min-width: 0; }
+  #gf-date { max-width: 100%; } /* 【204】本番CSSの max-width:50%（日付が単独行だった頃の指定）が1行化で日付欄を半分に潰すため解除 */
   .me-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .me-grid2 .me-row { margin-bottom: 0; }
   .me-form-inline { grid-column: 1 / -1; border: 1px solid #e3ebf3; border-radius: 8px; background: #fffcf7; padding: 10px 12px; margin-bottom: 8px; }
@@ -2166,7 +2172,7 @@ function renderSupWarn2_(){
 var el = document.getElementById('as-supwarn'); if (!el) return;
 var pl = planById_(assignId); if (!pl) { el.innerHTML = ''; return;}
 var warns = supWarnFor_(pl);
-el.innerHTML = warns.length? '<div class="edit-banner">⚠ サポートの担当グループと食い違いがあります<br>' + warns.map(esc).join('<br>') + '<br>配信文の■サポートと配車が食い違うので、どちらかに合わせて保存し直してください。<br>サポートのグループは『配信文作成』画面で変えられます。</div>': '';
+el.innerHTML = warns.length? '<div class="edit-banner">⚠ サポートの担当グループと食い違いがあります<br>' + warns.map(esc).join('<br>') + '<br>配信文の■サポートと配車が食い違うので、どちらかに合わせて保存し直してください。<br>サポートのグループは『予定入力』画面で変えられます。</div>': '';
 }
 function renderAssign_(){
 var box = document.getElementById('assignBox'); if (!box) return;
@@ -2553,8 +2559,9 @@ function renderStaffSel_(){
   var pl = planById_(ssPlanId);
   if (!pl) { box.innerHTML = '<p class="note">予定がありません。</p>'; return; }
   box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
-    '<div class="card" style="margin-top:10px;">' + asPlanCardHtml_(pl) +
-    '</div>' +
+    // 【202】外側の白い .card で二重に包むと余白分だけ狭くなり活動概要（公式戦・練習）が次の行に落ちるため、
+    // 出欠画面と同じく予定カードを単体で置く（出欠画面の表示が正）
+    '<div style="margin-top:10px;">' + asPlanCardHtml_(pl) + '</div>' +
     '<div class="card"><h3 style="margin:0 0 6px;">スタッフ選択</h3>' +
     '<p class="note">その日に来るコーチ・マネージャーをグループごとに選びます。選んだ内容は「配車のお知らせ」の■スタッフに入ります。</p>' +
     '<div id="ss-staff-body"></div>' +
@@ -2694,9 +2701,10 @@ function renderAttDash_(){
   adUnansIds_ = d.unans.map(function(f){ return f.id; });
   var pct = d.total ? Math.round(d.answered / d.total * 100) : 0;
   var html = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
-    '<div class="dash-card" style="margin-top:10px;">' +
-    '<div class="dash-hd">' + adDateBlock_(pl.date) + '<div class="dash-title">出欠ダッシュボード</div>' +
-    '<div style="margin-left:auto;"><button class="sub" type="button" onclick="adPickerOpen_()">予定を変更</button></div></div>' +
+    // 【203】日付＋画面名だけのヘッダーを、出欠入力画面と同じ予定情報カードに替える（画面名は上のヘッダーに出ている）。
+    // 202の教訓で二重カードにせず、予定カードは単体・タイル群は下のカードに分ける。「変更」はこの画面の予定ピッカーへ
+    '<div style="margin-top:10px;">' + attPlanCardHtml_(pl).replace('class="att-pcard-chg">', 'class="att-pcard-chg ro-ok" onclick="adPickerOpen_()">') + '</div>' +
+    '<div class="dash-card">' +
     '<div class="dash-tiles">' +
     '<div class="dash-tile c-todo' + (adFilter === 'wait' ? ' sel' : '') + '" onclick="adSetFilter_(\'wait\')"><div class="st">' + d.unans.length + '世帯</div><div class="sl">未回答</div></div>' +
     '<div class="dash-tile' + (adFilter === 'late' ? ' sel' : '') + '" onclick="adSetFilter_(\'late\')"><div class="st">' + d.late.length + '名</div><div class="sl">遅刻</div></div>' +
@@ -2928,9 +2936,11 @@ function renderGroundForm_(box){
       ? '<label class="field"><span>施設</span><select id="gf-place" onchange="document.getElementById(\'gf-place-free-wrap\').style.display = this.value===\'__other\' ? \'block\' : \'none\'">' + opts + '</select></label>' +
         '<div id="gf-place-free-wrap" style="display:' + (isOther ? 'block' : 'none') + ';"><label class="field"><span>施設名（その他）</span><input type="text" id="gf-place-other" placeholder="例：保土ヶ谷球場" value="' + (isOther ? esc(curPlace) : '') + '"></label></div>'
       : '<label class="field"><span>施設名</span><input type="text" id="gf-place-other" placeholder="例：保土ヶ谷球場" value="' + esc(curPlace) + '"></label>') +
-    '<label class="field"><span>日付</span><input type="date" id="gf-date" value="' + esc(r.date || gSelDate) + '"></label>' +
-    '<div class="row2"><label class="field"><span>開始</span><input type="time" id="gf-start" value="' + esc(r.start_time || '09:00') + '"></label>' +
-    '<label class="field"><span>終了</span><input type="time" id="gf-end" value="' + esc(r.end_time || '17:00') + '"></label></div>' +
+    // 【204】日付・開始・終了を1行に（日付は「2026年12月12日」が切れないよう広めの比率、時刻は各1）
+    '<div style="display:flex;gap:8px;">' +
+    '<label class="field" style="flex:1.9;min-width:0;"><span>日付</span><input type="date" id="gf-date" value="' + esc(r.date || gSelDate) + '"></label>' +
+    '<label class="field" style="flex:1;min-width:0;"><span>開始</span><input type="time" id="gf-start" value="' + esc(r.start_time || '09:00') + '"></label>' +
+    '<label class="field" style="flex:1;min-width:0;"><span>終了</span><input type="time" id="gf-end" value="' + esc(r.end_time || '17:00') + '"></label></div>' +
     '<span class="note" style="display:block;margin:6px 0 2px;">状態</span><div class="stchips" id="gf-status">' +
     GROUND_STATUS.map(function(st){ return '<span class="stchip" data-st="' + st + '" onclick="gSetStatus_(\'' + st + '\')">' + st + '</span>'; }).join('') + '</div>' +
     '<div class="row2"><label class="field"><span>キャンセル期日</span><input type="date" id="gf-deadline" value="' + esc(r.cancel_deadline || '') + '"></label>' +
@@ -3022,11 +3032,15 @@ function fmtAt_(ts){
   if (isNaN(d.getTime())) return '';
   return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 }
-function updInfoHtml_(row){
+function updText_(row){
   if (!row || !row.updated_by) return '';
   var when = '';
   if (row.updated_at) { var d = new Date(row.updated_at); when = '（' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + '）'; }
-  return '<p class="note" style="margin-top:6px;">最終更新：' + esc(userName_(row.updated_by)) + 'さん' + when + '</p>';
+  return '最終更新：' + userName_(row.updated_by) + 'さん' + when;
+}
+function updInfoHtml_(row){
+  var t = updText_(row);
+  return t ? '<p class="note" style="margin-top:6px;">' + esc(t) + '</p>' : '';
 }
 function updSuffix_(row){
   if (!row || !row.updated_by) return '';
@@ -3552,7 +3566,10 @@ function renderPlanEdit_(){
     '<div class="card plan-admin" style="margin-top:10px;">' +
     '<h2 style="margin-top:0;">' + (pl ? '予定を直す' : '予定を作る') + '</h2>' +
     peCalHtml_() +
-    '<label class="field" style="width:calc(50% - 4px);"><span>日付</span><input type="date" id="pe-date" onchange="peDateChange_()"></label>' +
+    // 【198】ナイターのチェックは日付と同じ行に（191で足した独立した1行を廃止）
+    '<div style="display:flex;gap:12px;align-items:flex-end;">' +
+    '<label class="field" style="flex:0 0 45%;min-width:0;"><span>日付</span><input type="date" id="pe-date" onchange="peDateChange_()"></label>' +
+    '<label style="flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;height:48px;margin-bottom:10px;"><input type="checkbox" id="pe-night" style="width:22px;height:22px;flex:none;"' + (peNight ? ' checked' : '') + ' onchange="peNightChange_()"> ナイター（夜の練習）</label></div>' +
     '<div style="display:flex;gap:8px;margin:2px 0 10px;">' +
       '<button class="sub" type="button" style="flex:1;" onclick="openPlanEdit(\'\')">入力を消して新規にする</button>' +
       '<button class="sub" type="button" style="flex:1;" onclick="peCopyToggle_()">過去の予定をコピー</button>' +
@@ -3560,8 +3577,7 @@ function renderPlanEdit_(){
     '<div id="pe-copy-list" style="display:none;margin-bottom:10px;">' +
       (pastPlans.length ? pastPlans.map(function(x){ return '<div class="mod-row" style="cursor:pointer;" onclick="peCopy_(\'' + x.id + '\')"><b>' + dateLabel_(x.date) + '</b> をコピー</div>'; }).join('') : '<p class="note">過去の予定はまだありません</p>') +
     '</div>' +
-    // 【191】タイトル入力は配信文作成画面へ移動。予定入力ではナイターフラグだけを持つ
-    '<label style="display:flex;align-items:center;gap:10px;font-size:16px;font-weight:700;margin:2px 0 10px;"><input type="checkbox" id="pe-night" style="width:22px;height:22px;"' + (peNight ? ' checked' : '') + ' onchange="peNightChange_()"> ナイター（夜の練習）</label>' +
+    // 【191】タイトル入力は配信文作成画面へ移動。予定入力ではナイターフラグだけを持つ（チェックは【198】で日付と同じ行へ）
     '<div id="pe-tpl-row" style="display:none;"><span class="note">テンプレート（選ぶと、いちばん上のグループに入ります）</span>' +
       '<div id="pe-tpl-list" style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px;">' +
       (planTpls.length ? planTpls.map(function(t){ return '<button class="sub" type="button" onclick="peApplyTpl_(\'' + t.id + '\')">' + esc(t.name || '（無名）') + '</button>'; }).join('') : '<span class="note">テンプレートはまだありません。「マスタ確認・編集」の「テンプレート」から作れます。</span>') + '</div></div>' +
@@ -3582,6 +3598,9 @@ function renderPlanEdit_(){
     '<p class="note">新しい予定は「暫定」で保存し、内容が固まったら「確定」に切り替えます。「更新あり」が出るのは、確定したあとに内容が変わったときだけです。</p>' +
     '<div class="att-savebar"><button class="primary" type="button" onclick="savePlan_()">予定を保存する</button></div>' +
     '<p class="note" id="pem" style="margin:6px 0 0;"></p>' +
+    // 【199】サポートのグループ割当ては配信文作成から予定入力へ移動。保存済みの予定・グループに対してだけ出す
+    // （新規作成中は pl が無いので出ない。複数グループ＋その日のサポートが居る時だけ supOverrideHtml_ が中身を返す）
+    (pl ? '<div id="pe-support-groups">' + supOverrideHtml_(pl) + '</div>' : '') +
     (peAfterSave ? '<div style="margin-top:14px;"><button class="primary" type="button" onclick="openNoticeFor_(\'' + peId + '\')">このまま配信文を作る</button><p class="note">保存した予定を選んだ状態で、配信文作成の画面を開きます。</p></div>' : '') +
     (pl && !peAfterSave ? '<div style="margin-top:8px;"><button class="sub" type="button" style="width:100%;" onclick="openNoticeFor_(\'' + peId + '\')">この予定の配信文を作る</button></div>' : '') +
     (pl ? '<div style="height:8px"></div><button class="danger" type="button" onclick="peDelete_()">この予定を削除する</button>' : '') +
@@ -3607,7 +3626,8 @@ function peNightChange_(){ var nc = document.getElementById('pe-night'); peNight
 function peApplyNightFields_(){
   var night = peNight;
   var tr = document.getElementById('pe-tpl-row');
-  if (tr) tr.style.display = night ? '' : 'none';
+  // 【200】テンプレートが0件の間は欄ごと出さない（説明だけが浮いて出ていた。機能は残し、作れば現れる）
+  if (tr) tr.style.display = (night && planTpls.length) ? '' : 'none';
   document.querySelectorAll('#planEditBox .pe-f-meet, #planEditBox .pe-f-end').forEach(function(el){ el.style.display = night ? 'none' : ''; });
   document.querySelectorAll('#planEditBox .pe-f-carmemo').forEach(function(el){ el.style.display = night ? '' : 'none'; });
   var dlEl = document.getElementById('placeList');
@@ -5184,6 +5204,7 @@ async function fbSubmit_(){
 }
 var eqLists = [], eqListItems = {}, eqLChecks = {}, eqDoneMap = {}, eqCmts = {}, eqTpls = {};
 var eqGkey = '', eqListId = '', eqStage = 'load', eqLocal = null, eqLocalBy = {}, eqDirty2 = false, eqActor = '', eqEdit = null, eqEditName = '';
+var eqTplSolo_ = false; // 【194】係メニューの「道具テンプレート」カードから単独で開いている印（戻り先＝係メニュー）
 function eqBadge2_(st){
   if (st === '返却完了') return '<span class="eq-badge done">返却完了</span>';
   if (st === '確定') return '<span class="eq-badge pub">確定</span>';
@@ -5200,6 +5221,7 @@ function eqStages_(g){
   return stages;
 }
 function eqGroupOf2_(pl){
+  if (!pl) return null; // 【194】テンプレ単独表示では予定が無いことがある
   var gs = groups[pl.id] || [];
   for (var i = 0; i < gs.length; i++) if ((gs[i].num || '') === eqGkey) return gs[i];
   return gs[0] || null;
@@ -5275,7 +5297,7 @@ function eqActorChange_(){
   if (sel.value === '__free') { free.style.display = ''; eqActor = free.value; }
   else { free.style.display = 'none'; eqActor = sel.value; }
 }
-function openEquip(){ if (!eqPlanId || !planById_(eqPlanId)) { var up = plans.filter(function(p){ return p.date >= todayStr_(); }); eqPlanId = up.length ? up[0].id : (plans.length ? plans[plans.length - 1].id : ''); } var pl = planById_(eqPlanId); if (pl) { var gs = groups[pl.id] || []; eqGkey = gs.length ? (gs[0].num || '') : ''; } eqListId = ''; eqEdit = null; renderEquip_(); showView_('equip'); window.scrollTo(0,0); }
+function openEquip(){ eqTplSolo_ = false; if (!eqPlanId || !planById_(eqPlanId)) { var up = plans.filter(function(p){ return p.date >= todayStr_(); }); eqPlanId = up.length ? up[0].id : (plans.length ? plans[plans.length - 1].id : ''); } var pl = planById_(eqPlanId); if (pl) { var gs = groups[pl.id] || []; eqGkey = gs.length ? (gs[0].num || '') : ''; } eqListId = ''; eqEdit = null; renderEquip_(); showView_('equip'); window.scrollTo(0,0); }
 function openEquipFor_(pid){ eqPlanId = pid; openEquip(); var pl = planById_(pid); var l = pl ? eqListFor_(pid, eqGkey) : null; if (l && l.state !== '下書き') eqOpenList_(l.id); }
 function eqSelectPlan2_(pid){
   if (eqDirty2 && !window.confirm('未保存のチェックがあります。予定を切り替えると破棄されます。よろしいですか？')) { renderEquip_(); return; }
@@ -5308,14 +5330,23 @@ function eqPickerClose_(){ var b = document.getElementById('eq-picker'); if (b) 
 function eqPickerPick_(pid){ eqPickerClose_(); eqSelectPlan2_(pid); }
 function renderEquip_(){
   var box = document.getElementById('equipBox'); if (!box) return;
+  // 【194】係メニューから単独で開いたテンプレ編集：予定カード等は出さず、戻り先は係メニュー
+  if (eqTplSolo_ && eqEdit && eqEdit.mode === 'tpl') {
+    box.innerHTML = '<button class="back-link" type="button" onclick="eqTplSoloClose_()">‹ 係メニュー</button>' +
+      '<div class="card" style="margin-top:10px;">' + eqEditHtml_(null, null) + '</div>';
+    return;
+  }
   var pl = planById_(eqPlanId);
   if (!pl) { box.innerHTML = '<p class="note">予定がありません。</p>'; return; }
   var gs = groups[pl.id] || [];
   var g = eqGroupOf2_(pl);
   if (g) eqGkey = g.num || '';
+  // 【196】確定はもともとグループ別なので、タブに各グループの状態チップを出して一目で分かるようにする
   var gtabs = gs.length > 1 ? '<div class="eq-gtabs ro-ok">' + gs.map(function(gg, i){
     var k = gg.num || '';
-    return '<div class="eq-gtab' + (k === eqGkey ? ' cur' : '') + '" onclick="eqSelectGroup2_(\'' + k + '\')">' + esc(gg.num || '') + ' ' + esc((gg.places || []).join('・')) + '</div>';
+    var gl = eqListFor_(pl.id, k);
+    var chip = gl ? eqBadge2_(gl.state) : '<span class="eq-badge none">未作成</span>';
+    return '<div class="eq-gtab' + (k === eqGkey ? ' cur' : '') + '" onclick="eqSelectGroup2_(\'' + k + '\')">' + esc(gg.num || '') + ' ' + esc((gg.places || []).join('・')) + '<div style="margin-top:3px;">' + chip + '</div></div>';
   }).join('') + '</div>' : '';
   var list = g ? eqListFor_(pl.id, eqGkey) : null;
   var status = '';
@@ -5377,10 +5408,15 @@ function eqMainHtml_(pl, g, list){
 function eqListHtml_(pl, g, list){
   var d = new Date(pl.date + 'T00:00:00');
   var items = eqItemsOf_(list.id);
+  // 【192】状態チップは185の右上統一に合わせて「道具リスト」と同じ行の右側へ
+  // 【193】作成者に加えて最終更新者（updated_by、記録済みだったが当画面では未表示）も出す
+  var eqMeta = [];
+  if (list.created_by) eqMeta.push('作成：' + list.created_by);
+  var eqUpd = updText_(list); if (eqUpd) eqMeta.push(eqUpd);
   var html = '<div style="display:flex;gap:12px;align-items:center;">' +
     '<div class="dash-date"><div class="m">' + (d.getMonth()+1) + '月</div><div class="d">' + d.getDate() + '</div><div class="w">(' + WEEKDAYS[d.getDay()] + ')</div></div>' +
-    '<div><div style="font-size:16px;font-weight:bold;">道具リスト</div>' +
-    '<div style="font-size:12px;color:#66707c;">' + eqBadge2_(list.state) + (list.created_by ? '　作成：' + esc(list.created_by) : '') + '</div></div></div>';
+    '<div style="flex:1;min-width:0;"><div style="display:flex;align-items:center;gap:8px;"><div style="font-size:16px;font-weight:bold;flex:1;">道具リスト</div>' + eqBadge2_(list.state) + '</div>' +
+    (eqMeta.length ? '<div style="font-size:12px;color:#66707c;margin-top:3px;">' + esc(eqMeta.join('　')) + '</div>' : '') + '</div></div>';
   var defs = asDefs_(pl).filter(function(def){ return EQUIP_ROLES.indexOf(String(def.role || '').split('・')[0]) >= 0; });
   var eqLine = defs.length ? defs.map(function(def){
     var c = def.car;
@@ -5658,7 +5694,10 @@ async function eqPublish2_(){
   alert('道具リストを確定しました。');
 }
 async function eqUnpublish2_(){
-  if (!await requireRoleP_('admin')) return;
+  // 【197】189の運用（道具係が下書きに戻して差分追加→再確定）に合わせ、道具係権限に開ける。
+  // RLS は eq_lists の書込み（ins/upd/del とも）を道具ロールに許している（stage35.sql）のでDB変更は不要。
+  // リスト削除（eqDeleteList2_）は管理者のまま
+  if (!await requireRoleP_('道具')) return;
   if (!window.confirm('下書きに戻しますか？（チェックは残りますが、確定するまでチェックできません）')) return;
   var r = await sb.from('eq_lists').update({ state: '下書き', updated_at: new Date().toISOString() }).eq('id', eqListId);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
@@ -5710,11 +5749,27 @@ function eqOpenEditor_(kind){
   }
   renderEquip_();
 }
-function eqOpenTplEditor_(){
+function eqOpenTplEditor_(solo){
+  eqTplSolo_ = !!solo;
   eqEdit = { mode: 'tpl', items: {}, placesMap: {}, tplName: '練習', src: 'tpl' };
   var t = eqTpls['練習'] || {};
   Object.keys(t).forEach(function(iid){ eqEdit.items[iid] = t[iid]; });
   renderEquip_();
+}
+// 【194】係メニューの「道具テンプレート」カードから、予定に紐づかない単独画面として開く
+function openEqTemplates_(){
+  eqOpenTplEditor_(true);
+  showView_('equip');
+  hdSet_('道具テンプレート', '練習・練習試合・公式戦の品目');
+  window.scrollTo(0, 0);
+}
+function eqTplSoloClose_(){
+  eqEdit = null; eqTplSolo_ = false;
+  renderStaff_(); showView_('staff'); window.scrollTo(0, 0);
+}
+function eqTplCancel_(){
+  if (eqTplSolo_) { eqTplSoloClose_(); return; }
+  eqEdit = null; renderEquip_();
 }
 // 【189】既存リストの編集中にテンプレ／前回コピーで中身を置き換える経路だけ、
 // チェックが消えうる（選んだ内容に無い品目の分）ため警告を出す。通常の編集（品目の増減）では警告しない。
@@ -5760,7 +5815,8 @@ function eqEditHtml_(pl, g){
   } else {
     html += '<div style="display:flex;align-items:center;gap:8px;"><div style="font-weight:bold;font-size:15px;flex:1;">道具リストを作る</div>' + eqBadge2_('下書き') + '</div>' +
       '<div style="font-size:14px;color:#1c2733;margin:4px 0 10px;">' + esc(dateLabel_(pl.date)) + '　' + esc(g ? (g.num || '') : '') + ' ' + esc(g ? (g.places || []).join('・') : '') + '　<span style="text-decoration:underline;cursor:pointer;color:#1f5fa8;" onclick="eqOpenTplEditor_()">テンプレを編集する</span></div>' +
-      '<label class="field"><span>作成者（あなたの名前）</span><input type="text" id="eqEditName" value="' + esc(eqEditName) + '" oninput="eqEditName=this.value"></label>' +
+      // 【193】作成者の手入力は廃止。新規はログイン中アカウント名を自動記録し、編集では元の作成者をそのまま表示する
+      '<div style="font-size:12px;color:#66707c;margin:0 0 10px;">作成：' + esc(e.listId ? (eqEditName || '―') : (myDisplayName_() || 'ログイン中のアカウント')) + (e.listId ? '' : '（アカウントから自動）') + '</div>' +
       '<div class="eq-tpls">' +
       ['練習', '練習試合', '公式戦'].map(function(t){
         return '<div class="eq-tpl' + (e.src === 'tpl' && e.tplName === t ? ' cur' : '') + '" onclick="eqTplPick2_(\'' + t + '\')">' + t + '</div>';
@@ -5781,7 +5837,7 @@ function eqEditHtml_(pl, g){
   html += '<div id="eqEditItems">' + eqEditItemsHtml_(g) + '</div>';
   if (e.mode === 'tpl') {
     html += '<div style="display:flex;gap:8px;margin-top:10px;">' +
-      '<button class="sub" type="button" style="flex:1;" onclick="eqEdit=null; renderEquip_();">やめる</button>' +
+      '<button class="sub" type="button" style="flex:1;" onclick="eqTplCancel_()">やめる</button>' +
       '<button class="primary" type="button" style="flex:1;" onclick="eqSaveTpl2_()">テンプレを保存する</button></div>';
   } else {
     html += '<div style="display:flex;gap:8px;margin-top:10px;">' +
@@ -5848,9 +5904,9 @@ function eqEditPlaceToggle2_(id, idx){
 async function eqSaveEdit2_(publish){
   if (!await requireRoleP_('道具')) return;
   var e = eqEdit; if (!e) return;
-  var name = (document.getElementById('eqEditName') ? document.getElementById('eqEditName').value : eqEditName).trim();
-  if (!name) { alert('作成者（あなたの名前）を入れてください。'); return; }
-  eqEditName = name;
+  // 【193】新規作成時だけ、ログイン中アカウント名を作成者として自動記録する（編集時は元の作成者に触らない）
+  var name = myDisplayName_();
+  if (!e.listId && !name) { alert('アカウント名を取得できませんでした。いったんログアウトして、もう一度ログインしてから作ってください。'); return; }
   var ids = Object.keys(e.items);
   if (!ids.length) { alert('品目が1つも選ばれていません。'); return; }
   var pl = planById_(eqPlanId);
@@ -5858,7 +5914,7 @@ async function eqSaveEdit2_(publish){
   var nPlaces = (g.places || []).length;
   var listId = e.listId;
   if (listId) {
-    var r0 = await sb.from('eq_lists').update({ state: '下書き', created_by: name, updated_at: new Date().toISOString(), done_by: '', done_at: null }).eq('id', listId);
+    var r0 = await sb.from('eq_lists').update({ state: '下書き', updated_at: new Date().toISOString(), done_by: '', done_at: null }).eq('id', listId); // 【193】created_by は元の作成者のまま（誰が編集したかは最終更新で分かる）
     if (r0.error) { alert('保存できませんでした: ' + r0.error.message); return; }
     await sb.from('eq_list_items').delete().eq('list_id', listId);
     // 【189】チェックは「新しいリストにも残る品目」の分を保持し、外した品目の分だけ消す
@@ -5898,9 +5954,11 @@ async function eqSaveTpl2_(){
     var r = await sb.from('eq_templates').insert(rows);
     if (r.error) { alert('保存できませんでした: ' + r.error.message); return; }
   }
+  var solo = eqTplSolo_;
   eqEdit = null;
   await load();
-  renderEquip_();
+  if (solo) { eqTplSolo_ = false; showView_('staff'); window.scrollTo(0, 0); } // 【194】単独で開いた場合は係メニューへ戻る
+  else renderEquip_();
   alert('テンプレを保存しました。');
 }
 /* ===== 道具リクエスト：リクエスト単位（【186-188】スレッド単位から作り替え） =====
@@ -5969,7 +6027,8 @@ function eqReqCardHtml2_(m, mode, prefix){
       if (st === 'open' && eqIsMine_(m)) html += '<div class="eqreq-actions"><button class="sub" type="button" onclick="eqrWithdrawReq_(\'' + m.id + '\')">このリクエストを取り下げる</button></div>';
     } else if (mode === 'kakari') {
       if (st === 'done') {
-        html += '<div class="eqreq-actions"><button class="sub" type="button" onclick="eqToggleReqDone_(\'' + m.id + '\')">未対応に戻す</button></div>';
+        // 【195】「未対応に戻す」はカード右端（対応済みチップの下あたり）に寄せる
+        html += '<div class="eqreq-actions" style="text-align:right;"><button class="sub" type="button" onclick="eqToggleReqDone_(\'' + m.id + '\')">未対応に戻す</button></div>';
       } else {
         html += '<textarea id="' + prefix + m.id + '" rows="2" placeholder="道具係からの返信" style="width:100%;margin-top:10px;"></textarea>' +
           '<div style="display:flex;gap:8px;margin-top:6px;"><button class="sub" type="button" style="flex:1;" onclick="eqReplySendReq_(\'' + prefix + '\', \'' + m.id + '\', false)">返信を送る</button>' +
@@ -6017,6 +6076,8 @@ function eqToggleReqDone_(mid){
     eqMsgs.forEach(function(x){ if (x.id === mid) m = x; });
     if (!m) return;
     var done = eqReqStatus_(m) === 'done';
+    // 【195】対応済みを未対応に戻す時は誤タップ防止の確認を1つ挟む（対応済みにする側は従来どおり即時）
+    if (done && !window.confirm('このリクエストを未対応に戻しますか？')) return;
     var r = await eqSetReqStatus_(mid, done ? 'open' : 'done');
     if (r.error) { alert('エラー: ' + r.error.message); return; }
     renderEquip_();
@@ -6038,6 +6099,22 @@ async function eqReplySendReq_(prefix, mid, markDone){
   if (markDone) { var r2 = await eqSetReqStatus_(mid, 'done'); if (r2.error) { alert('エラー: ' + r2.error.message); return; } }
   renderEquip_();
   showMsg(markDone ? '返信して対応済みにしました。' : '返信を送りました。');
+}
+// 【196】係ダッシュボードの道具タイル：グループ別の内訳（複数グループは「確定 1/2」、単一は状態そのまま）
+function eqDashState_(pl){
+  var gs = groups[pl.id] || [];
+  if (!gs.length) gs = [{ num: '' }];
+  var lists = gs.map(function(g){ return eqListFor_(pl.id, g.num || ''); });
+  var conf = lists.filter(function(l){ return l && (l.state === '確定' || l.state === '返却完了'); }).length;
+  var any = lists.some(function(l){ return !!l; });
+  if (gs.length === 1) {
+    var l = lists[0];
+    if (!l) return { st: '未', cls: 'wait' };
+    if (l.state === '返却完了') return { st: '返却完了', cls: 'done' };
+    if (l.state === '確定') return { st: '確定済', cls: 'done' };
+    return { st: '下書き', cls: 'mid' };
+  }
+  return { st: '確定 ' + conf + '/' + gs.length, cls: conf === gs.length ? 'done' : (any ? 'mid' : 'wait') };
 }
 function dashTile_(st, cls, label, onclick){
   var cc = cls === 'done' ? 'c-done' : (cls === 'open' ? 'c-open' : 'c-todo');
@@ -6081,13 +6158,13 @@ function dashCard_(pl){
   var exc = 0;
   Object.keys(att[pl.id] || {}).forEach(function(pid){ var st = att[pl.id][pid]; if (st === '遅刻' || st === '不参加' || st === '早退') exc++; });
   tiles += dashTile_(exc + '件', exc > 0 ? 'mid' : 'done', '遅刻・欠席', "dashNightOpen_('" + pl.id + "')");
-  var eqDone = eqLists.some(function(l){ return l.plan_id === pl.id; });
+  var eqDs = eqDashState_(pl); // 【196】1つでもあれば「作成済」だった判定をグループ別内訳に
   if (night) {
     var vols = 0;
     Object.keys(resp[pl.id] || {}).forEach(function(fid){ if (resp[pl.id][fid].equip_ok) vols++; });
     var memo = (groups[pl.id] || []).some(function(g){ return String(g.equip_memo || '').trim() !== ''; });
     tiles += dashTile_(vols ? '候補' + vols : '候補なし', memo ? 'done' : 'wait', '道具車', "dashNightOpen_('" + pl.id + "')");
-    tiles += dashTile_(eqDone ? '作成済' : '未', eqDone ? 'done' : 'wait', '道具', "openEquipFor_('" + pl.id + "')");
+    tiles += dashTile_(eqDs.st, eqDs.cls, '道具', "openEquipFor_('" + pl.id + "')");
   } else {
     var ans = answeredCount_(pl), tot = families.length;
     tiles += dashTile_(ans >= tot ? '全家庭済' : ans + '/' + tot, ans >= tot ? 'done' : 'mid', '父母出欠', "openAttFor_('" + pl.id + "')");
@@ -6095,7 +6172,7 @@ function dashCard_(pl){
     else if (confs[pl.id]) tiles += dashTile_('確定済', 'done', '配車', "openAssign('" + pl.id + "')");
     else if (Object.keys(planCars[pl.id] || {}).length) tiles += dashTile_('未確定', 'mid', '配車', "openAssign('" + pl.id + "')");
     else tiles += dashTile_('未', 'wait', '配車', "openAssign('" + pl.id + "')");
-    tiles += dashTile_(eqDone ? '作成済' : '未', eqDone ? 'done' : 'wait', '道具', "openEquipFor_('" + pl.id + "')");
+    tiles += dashTile_(eqDs.st, eqDs.cls, '道具', "openEquipFor_('" + pl.id + "')");
   }
   tiles += dashTile_('開く', 'open', '配信文', "openNoticeFor_('" + pl.id + "')");
   var glines = (groups[pl.id] || []).map(function(g){
@@ -6198,6 +6275,7 @@ function renderStaff_(){
     menuCard_('mc-blue', '🧑‍🏫', 'b', 'スタッフ選択', '来るスタッフをグループごとに選ぶ', 'openStaffSel_()', profBadge_('配車') + roChip_('staffsel'), roGreyCls_('staffsel')) +
     menuCard_('mc-blue', '📋', 'b', '出欠ダッシュボード', '未回答・遅刻・欠席・早退をまとめて確認', 'openAttDash_()', roChip_('attdash'), roGreyCls_('attdash')) +
     menuCard_('mc-green', '🧰', 'g', '道具リスト作成', 'リスト作成・チェック管理' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEquip()', profBadge_('道具') + roChip_('equip'), roGreyCls_('equip')) +
+    menuCard_('mc-green', '🧺', 'g', '道具テンプレート', '練習・練習試合・公式戦の品目', 'openEqTemplates_()', profBadge_('道具') + roChip_('equip'), roGreyCls_('equip')) +
     menuCard_('mc-purple', '🤝', 'p', 'サポート割当', '期間と自動割当', 'openSupAssign()', profBadge_('サポート') + roChip_('supassign'), roGreyCls_('supassign')) +
     menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '予約とキャンセル期日', 'openGround()', profBadge_('グランド') + roChip_('ground'), roGreyCls_('ground')) +
     (hasRole_('admin') ? menuCard_('mc-orange', '📮', 'o', 'ご意見箱', '届いた声を見る （未対応 ' + fbOpenN + '件）', 'fbToggle_()') : '') +
@@ -6685,14 +6763,15 @@ function supOverrideHtml_(pl){
       gs.map(function(g){ return '<label style="margin-right:16px"><input type="radio" class="n-sup-radio" name="supg-' + a.family_id + '" data-fid="' + a.family_id + '" value="' + esc(g.num) + '"' + (eff === g.num ? ' checked' : '') + '> ' + esc(g.num) + '</label>'; }).join('') + '</div>';
   });
   html += '<button class="sub" type="button" onclick="saveSupGroups_()">サポートのグループを保存する</button>' +
-    '<p class="note">各サポートが入るグループを1つ選んでください。選んだグループが「自動」と同じ場合は、自動のまま保存されます。保存には係ログイン（サポート担当・配信・管理者）が要ります。変えたら配信文を作り直してください。</p>';
+    '<p class="note" id="supg-msg" style="margin:6px 0 0;font-weight:bold;"></p>' +
+    '<p class="note">各サポートが入るグループを1つ選んでください。選んだグループが「自動」と同じ場合は、自動のまま保存されます。保存には係ログイン（サポート担当・配信・管理者）が要ります。グループの構成を変えた時は、先に上の「予定を保存する」で予定を保存してから、ここで割り当ててください。</p>';
   return html;
 }
 function saveSupGroups_(){
   requireAnyRole_(['サポート', '配信', 'admin'], function(){ saveSupGroupsGo_(); });
 }
 async function saveSupGroupsGo_(){
-  var pl = planById_(noticePlanId); if (!pl) return;
+  var pl = planById_(peId); if (!pl) return; // 【199】予定入力画面の保存済み予定が対象
   var rows = supAssign.filter(function(a){ return a.date === pl.date; });
   for (var i = 0; i < rows.length; i++) {
     var a = rows[i];
@@ -6706,8 +6785,10 @@ async function saveSupGroupsGo_(){
       a.group_override = ov;
     }
   }
-  await load(); renderNotice_();
-  nSetStatus_('サポートのグループを保存しました。配信文を作り直すと反映されます。', true);
+  // 【199】予定入力の未保存の編集を消さないため、全体の再読込・再描画はしない
+  // （supAssign の該当行は上で更新済みなので、配車・配信文側にもそのまま効く）
+  var sm = document.getElementById('supg-msg');
+  if (sm) { sm.textContent = 'サポートのグループを保存しました。'; sm.style.color = '#2e7d32'; }
 }
 function nightcarHtml_(pl){
   if (!isNightPlan_(pl)) return '';
@@ -6748,7 +6829,6 @@ box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'st
 (pl? nPlanCardHtml_(pl): '<p class="note">予定がありません</p>') +
 // 【191】タイトル入力は配信文作成画面で持つ（初期値＝plans.title、変更したら即保存して生成にも使う）
 (pl? '<label class="field"><span>タイトル（配信文の見出し）</span><select id="n-title" onchange="nTitleChange_()">' + nTitleOptions_(pl) + '</select></label>': '') +
-'<div id="n-support-groups">' + (pl? supOverrideHtml_(pl): '') + '</div>' +
 '<div id="n-nightcar">' + (pl? nightcarHtml_(pl): '') + '</div>' +
 '<button class="primary" type="button" style="width:100%;" onclick="makeNotice1_()">予定のお知らせを作る</button>' +
 '<div style="height:8px"></div>' +
