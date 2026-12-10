@@ -773,6 +773,11 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   #tabbar { padding-bottom: env(safe-area-inset-bottom); }
   #fbFab { bottom: calc(78px + env(safe-area-inset-bottom)); }
   .menu-card.ro-grey { opacity: .55; filter: grayscale(.75); }
+  /* 【185】係カードのチップ（あなたの係／閲覧のみ）はタイトル横の inline をやめ、カード右上の専用置き場（.menu-card-chips）に統一する。
+     カードを position:relative にし、チップ置き場を absolute で右上に固定。チップはアイコン行（上段）の右端に来て、
+     タイトル行はアイコン（40px＋下マージン6px）の下段にあるため、タイトル文字がチップの下に潜ることはない。 */
+  .menu-card { position: relative; }
+  .menu-card-chips { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
   .me-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .me-grid2 .me-row { margin-bottom: 0; }
   .me-form-inline { grid-column: 1 / -1; border: 1px solid #e3ebf3; border-radius: 8px; background: #fffcf7; padding: 10px 12px; margin-bottom: 8px; }
@@ -4900,7 +4905,9 @@ function renderStaffArea_(){
     menuCard_('mc-orange', '🧰', 'o', '道具リスト確認', 'リストの確認（閲覧のみ）', 'openEquip()') +
     menuCard_('mc-purple', '📩', 'p', '道具リクエスト', '道具係へ頼みたいことを書く' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEqReq()') +
     '</div>' +
-    '<div class="note" style="text-align:center;margin-top:12px;">Aoba Hub ' + APP_VER_ + '</div>';
+    '<div class="note" style="text-align:center;margin-top:12px;">Aoba Hub ' + APP_VER_ + '</div>' +
+    // 【184】スタッフ専用トップにもログアウト導線を置く（係メニュー最下部と同じ形式・実アカウントでログイン中の時のみ表示）
+    ((authUser && !isAnonUser_()) ? '<div style="text-align:center;margin-top:10px;"><a href="javascript:void(0)" onclick="staffAreaLogout_()" style="font-size:12px;color:#66707c;">ログアウト</a></div>' : '');
 }
 function openStaffAvail(){
   if (!savMonth) savMonth = curMonth_();
@@ -6066,8 +6073,12 @@ function openAttFor_(pid){ curAtt = pid; tabGo('att'); }
 function openEquipFor_(pid){ eqPlanId = pid; openEquip(); }
 function openNoticeFor_(pid){ if (!enterKakariRole_('notice', function(){ openNoticeFor_(pid); })) return; noticePlanId = pid; renderNotice_(); showView_('notice'); window.scrollTo(0,0); }
 function menuCard_(cls, icon, icCls, title, sub, onclick, badge, cardCls){
-  return '<div class="menu-card ' + cls + (cardCls || '') + '" onclick="' + onclick + '"><div class="sup-ic ' + icCls + '">' + icon + '</div>' +
-    '<div class="menu-card-title">' + title + (badge || '') + '</div><div class="menu-card-sub">' + sub + '</div></div>';
+  // 【185】チップはタイトル横の inline ではなく、カード右上の .menu-card-chips に置いて全カードで位置を統一する
+  var chips = (badge || '').replace(/^\s+/, '');
+  return '<div class="menu-card ' + cls + (cardCls || '') + '" onclick="' + onclick + '">' +
+    (chips ? '<div class="menu-card-chips">' + chips + '</div>' : '') +
+    '<div class="sup-ic ' + icCls + '">' + icon + '</div>' +
+    '<div class="menu-card-title">' + title + '</div><div class="menu-card-sub">' + sub + '</div></div>';
 }
 function renderStaff_(){
   var box = document.getElementById('staffList'); if (!box) return;
@@ -7351,6 +7362,13 @@ async function authLogout_(){
   } catch (e) {}
   renderStaff_();
   recheckPassGate_(function(){ load(); });
+}
+// 【184】スタッフ専用トップからのログアウト。authLogout_ 本体（他画面での挙動）は変えず、
+// スタッフ側ではスタッフモード解除＋保護者側トップ（予定一覧）への遷移を足した専用ラッパーを使う。
+function staffAreaLogout_(){
+  staffModeOff_();
+  authLogout_();
+  tabGo('pub');
 }
 function authCardHtml_(){
   // 項目122＋68：未ログイン＝細い1行バー、ログイン中＝名前＋自分の係の細いカード（大きなカードは廃止）
