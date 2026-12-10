@@ -1527,7 +1527,7 @@ var html = '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclic
 '' + '</div>';
 if (pubHasUpdate_(pl)) html += '<div class="pub-change">' + esc(pl.change_text) + '</div>';
 html += pubCarHtml_(pl);
-var nightTitle = String(pl.title || '').indexOf('ナイター') >= 0;
+var nightTitle = !!pl.is_night;
 var nightNoCar = isNightPlan_(pl);
 html += (groups[pl.id] || []).map(function(g){ return pubGroupHtml_(pl, g, nightTitle, nightNoCar);}).join('');
 var rest = supDist_(pl).rest;
@@ -1621,7 +1621,7 @@ function isPast_(pl){ var t = new Date(); t.setHours(0,0,0,0); return new Date(p
 var holidays_ = {};
 function isNightPlan_(pl){
   if (!pl) return false;
-  if (String(pl.title || '').indexOf('ナイター') < 0) return false;
+  if (!pl.is_night) return false;
   var d = new Date(pl.date + 'T00:00:00');
   var dow = d.getDay();
   if (dow === 0 || dow === 6) return false;
@@ -3015,6 +3015,13 @@ function myStaffMatch_(){
   });
   return hit;
 }
+// 【190】UTCのISO文字列を端末ローカル時刻（JST）で「M/D HH:MM」に整形する（文字列の切り出しはしない）
+function fmtAt_(ts){
+  if (!ts) return '';
+  var d = new Date(ts);
+  if (isNaN(d.getTime())) return '';
+  return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
 function updInfoHtml_(row){
   if (!row || !row.updated_by) return '';
   var when = '';
@@ -3431,6 +3438,8 @@ async function delBreak_(id){
   await load(); renderSupAssign_();
 }
 var peCalYm = '', peStatus = '暫定', peAfterSave = false;
+// 【191】タイトルは配信文作成画面で編集する。予定入力では下書き値（peTitleSeed）として保持だけし、保存時に plans.title へ書き戻す
+var peNight = false, peTitleSeed = '';
 function openPlanList(){ openPlanEdit(''); }
 function blankGroup_(n){
   return { num: String(n + 1), places: [''], cats: [], event: '', members: '全員', meet: '三角ベース駐車場', time: '', kind: '出発', endtime: '', end: '', schedule: '', free: '', carmemo: '' };
@@ -3440,6 +3449,8 @@ function openPlanEdit(pid){
   var pl = pid ? planById_(pid) : null;
   peId = pl ? pl.id : '';
   peStatus = pl && pl.status !== '中止' ? pl.status : '暫定';
+  peNight = pl ? !!pl.is_night : false;
+  peTitleSeed = pl ? (pl.title || '') : '';
   peAfterSave = false;
   peCalYm = pl ? pl.date.slice(0, 7) : curMonth_();
   peGroups = pl ? (groups[pl.id] || []).map(function(g){
@@ -3455,12 +3466,12 @@ function openPlanEdit(pid){
   }) : [blankGroup_(0)];
   if (!peGroups.length) peGroups = [blankGroup_(0)];
   renderPlanEdit_(); showView_('planedit'); window.scrollTo(0,0);
-  if (pl) { var dEl = document.getElementById('pe-date'); if (dEl) dEl.value = pl.date; setPeTitle_(pl); }
+  if (pl) { var dEl = document.getElementById('pe-date'); if (dEl) dEl.value = pl.date; setPePlanFields_(pl); }
 }
 var EVENTS = ['青葉カップ', '卒団式', '入団式', '三送会', 'スネークスデー', '体験会'];
 var PLAN_TITLES = ['活動予定のお知らせ&配車ご協力のお願い', 'ナイター練習&道具車決定のお知らせ', '予定変更のお知らせ'];
-function setPeTitle_(pl){
-  var t = document.getElementById('pe-title'); if (t) t.value = pl.title || '';
+function setPePlanFields_(pl){
+  // 【191】タイトル欄は予定入力から無くなった。ここでは期限の初期値を入れる（ナイターチェックは peNight が正で、描画時に checked が付く）
   var dl = String(pl.car_deadline || '');
   var m = dl.match(/(\d{4}-\d{2}-\d{2})/);
   var de = document.getElementById('pe-dl-date'); if (de && m) de.value = m[1];
@@ -3549,8 +3560,8 @@ function renderPlanEdit_(){
     '<div id="pe-copy-list" style="display:none;margin-bottom:10px;">' +
       (pastPlans.length ? pastPlans.map(function(x){ return '<div class="mod-row" style="cursor:pointer;" onclick="peCopy_(\'' + x.id + '\')"><b>' + dateLabel_(x.date) + '</b> をコピー</div>'; }).join('') : '<p class="note">過去の予定はまだありません</p>') +
     '</div>' +
-    '<label class="field"><span>タイトル</span><select id="pe-title" onchange="peTitleChange_()"><option value="">（選択）</option>' +
-      PLAN_TITLES.map(function(t){ return '<option>' + t + '</option>'; }).join('') + '</select></label>' +
+    // 【191】タイトル入力は配信文作成画面へ移動。予定入力ではナイターフラグだけを持つ
+    '<label style="display:flex;align-items:center;gap:10px;font-size:16px;font-weight:700;margin:2px 0 10px;"><input type="checkbox" id="pe-night" style="width:22px;height:22px;"' + (peNight ? ' checked' : '') + ' onchange="peNightChange_()"> ナイター（夜の練習）</label>' +
     '<div id="pe-tpl-row" style="display:none;"><span class="note">テンプレート（選ぶと、いちばん上のグループに入ります）</span>' +
       '<div id="pe-tpl-list" style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px;">' +
       (planTpls.length ? planTpls.map(function(t){ return '<button class="sub" type="button" onclick="peApplyTpl_(\'' + t.id + '\')">' + esc(t.name || '（無名）') + '</button>'; }).join('') : '<span class="note">テンプレートはまだありません。「マスタ確認・編集」の「テンプレート」から作れます。</span>') + '</div></div>' +
@@ -3586,17 +3597,15 @@ function renderPlanEdit_(){
     '<datalist id="placeList">' + places.map(function(x){ return '<option value="' + esc(x.name) + '">'; }).join('') + '</datalist>' +
     '<datalist id="memberList"><option value="全員"><option value="3年生全員"><option value="2年生全員"><option value="1年生全員"></datalist>' +
     '<datalist id="timeList">' + ['6:00','6:30','7:00','7:30','8:00','8:30','9:00','9:30','10:00','10:30','11:00','11:30','12:00','12:30','13:00','13:30','14:00','14:30','15:00','15:30','16:00','16:30','17:00','17:30','18:00','18:30','19:00'].map(function(t){ return '<option value="' + t + '">'; }).join('') + '</datalist>';
-  if (pl) { var dEl = document.getElementById('pe-date'); if (dEl) dEl.value = pl.date; setPeTitle_(pl); }
-  peApplyTitleFields_();
+  if (pl) { var dEl = document.getElementById('pe-date'); if (dEl) dEl.value = pl.date; setPePlanFields_(pl); }
+  peApplyNightFields_();
 }
 var NIGHT_PLACES_ = ['瀬谷本郷球場', '北新横浜室内練習場', '保土ケ谷体育館', 'サーティーフォー保土ケ谷球場'];
-function peTitleChange_(){ peApplyTitleFields_(); }
-function peApplyTitleFields_(){
-  var tEl = document.getElementById('pe-title'); if (!tEl) return;
-  var t = tEl.value || '';
-  var night = t.indexOf('ナイター') >= 0;
-  var dl = document.getElementById('pe-deadline-row');
-  if (dl) dl.style.display = (t === '活動予定のお知らせ&配車ご協力のお願い') ? '' : 'none';
+function peNightChange_(){ var nc = document.getElementById('pe-night'); peNight = !!(nc && nc.checked); peApplyNightFields_(); }
+// 【191】旧 peApplyTitleFields_（タイトルの文字列マッチで表示を切り替え）を、ナイターフラグ駆動に置き換え。
+// 配車期限の行はタイトル連動をやめて常時表示にする（期限は予定の属性で、タイトルとは無関係のため）。
+function peApplyNightFields_(){
+  var night = peNight;
   var tr = document.getElementById('pe-tpl-row');
   if (tr) tr.style.display = night ? '' : 'none';
   document.querySelectorAll('#planEditBox .pe-f-meet, #planEditBox .pe-f-end').forEach(function(el){ el.style.display = night ? 'none' : ''; });
@@ -3657,9 +3666,10 @@ function peApplyTpl_(tid){
   if (t.schedule) g.schedule = t.schedule;
   if (t.free_text) g.free = t.free_text;
   if (t.equip_memo) g.carmemo = t.equip_memo;
+  // 【191】テンプレのタイトルは下書き値として保持し（保存時に plans.title へ）、「ナイター」を含むテンプレはフラグも立てる（旧：タイトル欄へ反映していた挙動の置き換え）
+  if (t.title) { peTitleSeed = t.title; if (t.title.indexOf('ナイター') >= 0) peNight = true; }
   renderPlanEdit_();
-  if (t.title) { var tEl = document.getElementById('pe-title'); if (tEl) tEl.value = t.title; }
-  peApplyTitleFields_();
+  peApplyNightFields_();
   showMsg('テンプレート「' + (t.name || '') + '」を入れました。');
 }
 function todayDs_(){ var d = new Date(); return d.getFullYear() + '-' + ('0'+(d.getMonth()+1)).slice(-2) + '-' + ('0'+d.getDate()).slice(-2); }
@@ -3709,7 +3719,7 @@ async function savePlan_(){
   if (dlDate) { var dd = new Date(dlDate + 'T00:00:00'); deadline = dlDate + (dlTime ? ' ' + dlTime : ''); }
   var oldPlan = peId ? planById_(peId) : null;
   var oldGroups = peId ? (groups[peId] || []).slice().sort(function(a, b){ return (a.sort || 0) - (b.sort || 0); }) : [];
-  var row = { date: date, title: peVal_('pe-title'), status: peStatus, car_deadline: deadline, updated_at: new Date().toISOString() };
+  var row = { date: date, title: peTitleSeed, status: peStatus, car_deadline: deadline, is_night: peNight, updated_at: new Date().toISOString() };
   var pid = peId;
   if (pid) {
     var r = await sb.from('plans').update(row).eq('id', pid);
@@ -5445,8 +5455,8 @@ function eqMgmtHtml2_(list){
       '<button class="sub" type="button" style="flex:1;" onclick="eqOpenEditor_(\'edit\')">編集する</button>' +
       '<button class="sub" type="button" style="flex:1;" onclick="eqDeleteList2_()">削除する</button>';
   } else if (list.state === '確定') {
-    btns = '<button class="sub" type="button" style="flex:1;" onclick="eqOpenEditor_(\'edit\')">リストを編集する</button>' +
-      '<button class="sub" type="button" style="flex:1;" onclick="eqUnpublish2_()">下書きに戻す</button>';
+    // 【189】確定状態のボタンは「下書きに戻す」だけにする（編集は下書きに戻してから行う）
+    btns = '<button class="sub" type="button" style="flex:1;" onclick="eqUnpublish2_()">下書きに戻す</button>';
   } else if (list.state === '返却完了') {
     btns = '<button class="sub" type="button" style="flex:1;" onclick="eqReopen2_()">返却完了を取り消す（道具係のみ）</button>';
   }
@@ -5686,7 +5696,7 @@ function eqOpenEditor_(kind){
   if (!g) return;
   var list = eqListFor_(pl.id, eqGkey);
   if (kind === 'edit' && list) {
-    if (list.state === '確定' && !window.confirm('確定済みのリストを編集すると、チェックが全部消えて下書きに戻ります。よいですか？')) return;
+    // 【189】編集保存でチェックは保持される（残る品目の分）ため、旧来の「チェックが全部消える」警告は廃止
     var items = {}, placesMap = {};
     eqItemsOf_(list.id).forEach(function(it){
       items[it.itemId] = it.qty;
@@ -5706,9 +5716,20 @@ function eqOpenTplEditor_(){
   Object.keys(t).forEach(function(iid){ eqEdit.items[iid] = t[iid]; });
   renderEquip_();
 }
+// 【189】既存リストの編集中にテンプレ／前回コピーで中身を置き換える経路だけ、
+// チェックが消えうる（選んだ内容に無い品目の分）ため警告を出す。通常の編集（品目の増減）では警告しない。
+function eqEditConfirmReplace_(){
+  var e = eqEdit; if (!e || !e.listId) return true;
+  var ck = eqLChecks[e.listId] || {};
+  var hasChecks = Object.keys(ck).some(function(sk){ return Object.keys(ck[sk] || {}).length > 0; });
+  var hasDone = Object.keys(eqDoneMap[e.listId] || {}).length > 0;
+  if (!hasChecks && !hasDone) return true;
+  return window.confirm('元のリストの内容は置き換わります。元のリストに付いているチェックは、選んだ内容に無い品目の分が消え、段階の完了も取り消されます。よいですか？');
+}
 function eqTplPick2_(src){
   var e = eqEdit; if (!e) return;
   if (src === 'copy') { e.src = 'copy'; renderEquip_(); return; }
+  if (!eqEditConfirmReplace_()) return;
   e.src = 'tpl'; e.tplName = src;
   e.items = {};
   var t = eqTpls[src] || {};
@@ -5718,6 +5739,7 @@ function eqTplPick2_(src){
 }
 function eqCopyPick2_(listId){
   var e = eqEdit; if (!e) return;
+  if (!eqEditConfirmReplace_()) return;
   e.items = {}; e.placesMap = {};
   eqItemsOf_(listId).forEach(function(it){
     e.items[it.itemId] = it.qty;
@@ -5839,8 +5861,16 @@ async function eqSaveEdit2_(publish){
     var r0 = await sb.from('eq_lists').update({ state: '下書き', created_by: name, updated_at: new Date().toISOString(), done_by: '', done_at: null }).eq('id', listId);
     if (r0.error) { alert('保存できませんでした: ' + r0.error.message); return; }
     await sb.from('eq_list_items').delete().eq('list_id', listId);
-    await sb.from('eq_list_checks').delete().eq('list_id', listId);
-    await sb.from('eq_stage_done').delete().eq('list_id', listId);
+    // 【189】チェックは「新しいリストにも残る品目」の分を保持し、外した品目の分だけ消す
+    // （eqListItems は load のたびに push される既存仕様で重複しうるため、itemId は一意化してから比べる）
+    var oldItemIds = [];
+    eqItemsOf_(listId).forEach(function(it){ if (oldItemIds.indexOf(it.itemId) < 0) oldItemIds.push(it.itemId); });
+    var removedIds = oldItemIds.filter(function(iid){ return ids.indexOf(iid) < 0; });
+    if (removedIds.length) await sb.from('eq_list_checks').delete().eq('list_id', listId).in('item_id', removedIds);
+    // 【189】eq_stage_done は「その顔ぶれのリストで段階を完了した」という宣言なので、品目の追加・削除があったら取り消す
+    // （チェック自体は残る。顔ぶれが同じで数量・場所だけの変更なら完了はそのまま）
+    var itemSetChanged = removedIds.length > 0 || ids.some(function(iid){ return oldItemIds.indexOf(iid) < 0; });
+    if (itemSetChanged) await sb.from('eq_stage_done').delete().eq('list_id', listId);
   } else {
     listId = 'EQ' + Date.now();
     var r1 = await sb.from('eq_lists').insert({ id: listId, plan_id: pl.id, group_num: eqGkey, state: '下書き', created_by: name });
@@ -5916,7 +5946,7 @@ function eqIsMine_(m){
   var dn = myDisplayName_();
   return !!dn && (m.name || '') === dn;
 }
-function eqMsgAt_(ts){ var s = String(ts || ''); return s.length >= 16 ? s.slice(5, 10).replace('-', '/') + ' ' + s.slice(11, 16) : ''; }
+function eqMsgAt_(ts){ return fmtAt_(ts); }
 function eqReqChipHtml_(m){
   var st = eqReqStatus_(m);
   if (st === 'withdrawn') return '<span class="eqreq-done">取り下げ済み</span>';
@@ -6190,7 +6220,7 @@ function fbListHtml_(){
   return feedback.map(function(f){
     var kc = f.kind === '不具合' ? 'fb-kind bug' : (f.kind === '要望' ? 'fb-kind req' : 'fb-kind');
     var done = f.status === '対応済み';
-    var at = f.created_at ? String(f.created_at).slice(5, 10).replace('-', '/') + ' ' + String(f.created_at).slice(11, 16) : '';
+    var at = fmtAt_(f.created_at);
     return '<div class="fb-card"><span class="' + kc + '">' + esc(f.kind || '感想・その他') + '</span>' +
       '<span class="fb-date">' + esc(at) + (f.view ? ' ・ ' + esc(f.view) + '画面から' : '') + '</span>' +
       '<div class="fb-text">' + esc(f.body) + '</div>' +
@@ -6356,7 +6386,7 @@ return lines;
 }
 function isNight2_(pl){
 if (!pl) return false;
-if (String(pl.title || '').indexOf('ナイター') < 0) return false;
+if (!pl.is_night) return false;
 var d = new Date(pl.date + 'T00:00:00');
 var dow = d.getDay();
 return dow!== 0 && dow!== 6;
@@ -6601,7 +6631,7 @@ var md = nMd_(pl.date);
 var d = new Date(pl.date + 'T00:00:00');
 var dateLabel = md? (md.month + '/' + md.day): pl.date;
 var weekday = '(' + WEEKDAYS[d.getDay()] + ')';
-var kind = String(pl.title || '').indexOf('ナイター') >= 0? 'ナイター練習': '活動';
+var kind = pl.is_night ? 'ナイター練習' : '活動';
 var rsn = String(reason || '').trim() || '雨の為';
 var gs = groups[pl.id] || [];
 var lines = [];
@@ -6690,21 +6720,40 @@ function cancelStateHtml_(pl){
   if (pl.status === '中止') return '<p class="note" style="color:#a33;font-weight:bold;">この予定は「中止」になっています。中止の取り消しは予定入力画面でできます。</p>';
   return '<p class="note">予定そのものを中止にする（取り消しも）ときは、予定入力画面の「予定の中止」から操作してください。ここでは中止文だけを作ります。</p>';
 }
+// 【191】配信文作成画面のタイトル選択肢（候補＋現在のタイトルが候補に無ければ追加して保持する）
+function nTitleOptions_(pl){
+  var cur = pl ? (pl.title || '') : '';
+  var opts = [''].concat(PLAN_TITLES);
+  if (cur && opts.indexOf(cur) < 0) opts.push(cur);
+  return opts.map(function(t){ return '<option value="' + esc(t) + '"' + (t === cur ? ' selected' : '') + '>' + (t || '（未設定）') + '</option>'; }).join('');
+}
+async function nTitleChange_(){
+  var pl = planById_(noticePlanId); if (!pl) return;
+  var sel = document.getElementById('n-title'); if (!sel) return;
+  var v = sel.value;
+  if ((pl.title || '') === v) return;
+  var r = await sb.from('plans').update({ title: v, updated_at: new Date().toISOString() }).eq('id', pl.id);
+  if (r.error) { alert('タイトルの保存でエラー: ' + r.error.message); sel.value = pl.title || ''; return; }
+  pl.title = v;
+  nSetStatus_('タイトルを保存しました。', true);
+}
 function renderNotice_(){
 var box = document.getElementById('noticeBox'); if (!box) return;
 var pl = planById_(noticePlanId);
 if (!pl && plans.length) { var t = todayStr_(); var nx = plans.filter(function(x){ return x.date >= t; })[0]; pl = nx || plans[plans.length - 1]; noticePlanId = pl.id; }
 var gs = pl? (groups[pl.id] || []): [];
-var titleNight = pl && String(pl.title || '').indexOf('ナイター') >= 0;
+var titleNight = !!(pl && pl.is_night);
 box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
 '<div class="card" style="margin-top:10px;">' +
 (pl? nPlanCardHtml_(pl): '<p class="note">予定がありません</p>') +
+// 【191】タイトル入力は配信文作成画面で持つ（初期値＝plans.title、変更したら即保存して生成にも使う）
+(pl? '<label class="field"><span>タイトル（配信文の見出し）</span><select id="n-title" onchange="nTitleChange_()">' + nTitleOptions_(pl) + '</select></label>': '') +
 '<div id="n-support-groups">' + (pl? supOverrideHtml_(pl): '') + '</div>' +
 '<div id="n-nightcar">' + (pl? nightcarHtml_(pl): '') + '</div>' +
 '<button class="primary" type="button" style="width:100%;" onclick="makeNotice1_()">予定のお知らせを作る</button>' +
 '<div style="height:8px"></div>' +
 (titleNight? '': '<button class="primary" type="button" style="width:100%;" onclick="makeNotice2_()">配車のお知らせを作る</button>') +
-'<p class="note">配信文の作成には管理パスワードが要ります。「予定のお知らせ」は、予定のタイトルで週末／ナイターを自動で判別します。配車は、漏れチェックで問題があると先に警告が出ます（警告は配信文には入りません）。</p>' +
+'<p class="note">配信文の作成には管理パスワードが要ります。「予定のお知らせ」は、予定入力の「ナイター」チェックで週末／ナイターを判別します。タイトルはここで変更でき、変更すると保存されます。配車は、漏れチェックで問題があると先に警告が出ます（警告は配信文には入りません）。</p>' +
 '<p class="note" id="n-gen-status" style="display:' + (noticeStatus? 'block': 'none') + ';margin:4px 0;color:' + (noticeStatusOk? '#2e7d32': '#b03a3a') + ';font-weight:bold;">' + esc(noticeStatus) + '</p>' +
 '<textarea id="n-text" class="notice" rows="14" readonly placeholder="ここに配信文が出ます"></textarea>' +
 '<div style="height:8px"></div>' +
