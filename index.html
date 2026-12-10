@@ -778,6 +778,18 @@ body.parent.pub-on main section#view-pub { display: block !important; }
      タイトル行はアイコン（40px＋下マージン6px）の下段にあるため、タイトル文字がチップの下に潜ることはない。 */
   .menu-card { position: relative; }
   .menu-card-chips { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+  /* 【186-188】道具リクエストをリクエスト単位のカードにする追加クラス（承認済みモック mock_eqreq.html の追加分を移植） */
+  .eqreq-card { position: relative; }
+  .eqreq-state { position: absolute; top: 14px; right: 14px; }
+  .eqreq-card .who { font-size: 13px; margin-bottom: 4px; padding-right: 88px; }
+  .eqreq-card .who b { color: #1c2733; }
+  .eqreq-body { font-size: 15px; line-height: 1.65; white-space: pre-wrap; }
+  .eqreq-actions { margin-top: 10px; }
+  .eqreq-reply { margin-top: 12px; background: #eef6f0; border-left: 3px solid #177245; border-radius: 0 10px 10px 0; padding: 9px 11px; }
+  .eqreq-reply-tag { margin-bottom: 5px; }
+  .eqreq-reply .who { font-size: 12px; padding-right: 0; margin-bottom: 3px; }
+  .eqreq-reply-body { font-size: 14px; line-height: 1.6; white-space: pre-wrap; }
+  .eqreq-sec-hd { margin: 16px 2px 8px; }
   .me-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .me-grid2 .me-row { margin-bottom: 0; }
   .me-form-inline { grid-column: 1 / -1; border: 1px solid #e3ebf3; border-radius: 8px; background: #fffcf7; padding: 10px 12px; margin-bottom: 8px; }
@@ -5092,22 +5104,16 @@ function renderEqReq_(){
   var pl = planById_(eqrPlanId);
   var back = '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="openStaffArea();return false;">‹ スタッフ専用トップ</a></div>';
   if (!pl) { box.innerHTML = back + '<p class="note">これからの予定がありません</p>'; return; }
-  var st = eqThreadState_(pl.id);
   var dl = dateLabel_(pl.date);
   var html = back + eqReqPlanCardHtml_(pl) +
-    '<div class="card"><div class="eqreq" style="border:none;padding:0;margin:0;"><div class="eqreq-hd">道具係へのリクエスト（' + dl + '）' + eqBadgeHtml_(pl.id) + '</div>';
-  if (!eqMsgsFor_(pl.id).length) html += '<p class="note" style="margin:6px 0;">まだリクエストはありません。道具のことで頼みたいことがあれば書いてください。</p>';
-  else html += eqMsgsHtml_(pl.id);
-  if (st === 'withdrawn') {
-    html += '<p class="note" style="margin:8px 0 0;">このリクエストは取り下げられています。</p>';
-  } else {
-    if (eqMsgsFor_(pl.id).length) html += '<div style="margin-top:8px;"><button class="sub" type="button" onclick="eqrWithdraw_()">このリクエストを取り下げる</button></div>';
-    html += '<div style="margin-top:10px;">' +
-      '<p class="note" style="margin:0 0 4px;">名前：' + esc(eqrPosterName_()) + '（ログイン中のアカウントで投稿します）</p>' +
-      '<textarea id="eqrText" rows="3" placeholder="例：ボールが足りません" style="width:100%;"></textarea>' +
-      '<button class="primary" type="button" style="width:100%;margin-top:6px;" onclick="eqrPost_()">リクエストする</button></div>';
-  }
-  html += '</div></div>';
+    '<div class="eqreq-sec-hd"><div class="eqreq-hd">道具係へのリクエスト（' + dl + '）</div></div>';
+  if (!eqReqsFor_(pl.id).length) html += '<p class="note" style="margin:6px 2px;">まだリクエストはありません。道具のことで頼みたいことがあれば書いてください。</p>';
+  else html += eqReqCardsHtml_(pl.id, 'staff', '');
+  html += eqOrphanHtml_(pl.id);
+  html += '<div class="card">' +
+    '<p class="note" style="margin:0 0 4px;">名前：' + esc(eqrPosterName_()) + '（ログイン中のアカウントで投稿します）</p>' +
+    '<textarea id="eqrText" rows="3" placeholder="例：ボールが足りません" style="width:100%;"></textarea>' +
+    '<button class="primary" type="button" style="width:100%;margin-top:6px;" onclick="eqrPost_()">リクエストする</button></div>';
   html += '<div id="eqr-picker" style="display:none;"><div class="att-pick-dim" onclick="eqrPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 8px;">予定を選ぶ</h3><div id="eqr-picker-list"></div></div></div>';
   box.innerHTML = html;
 }
@@ -5116,18 +5122,15 @@ async function eqrPost_(){
   var ta = document.getElementById('eqrText');
   var text = ta ? ta.value.trim() : '';
   if (!text) { showMsg('内容を書いてください。', true); return; }
-  var r = await eqPostMsg_(eqrPlanId, name, text);
+  var r = await eqPostMsg_(eqrPlanId, name, text, { kind: 'req', status: 'open' });
   if (r.error) { showMsg('送信できませんでした: ' + r.error.message, true); return; }
   renderEqReq_();
   showMsg('リクエストしました。');
 }
-async function eqrWithdraw_(){
-  var name = eqrPosterName_();
-  if (!window.confirm('このリクエストを取り下げますか？（これまでの投稿は残ります）')) return;
-  var r = await eqPostMsg_(eqrPlanId, name, '（取り下げ）');
+async function eqrWithdrawReq_(mid){
+  if (!window.confirm('このリクエストを取り下げますか？')) return;
+  var r = await eqSetReqStatus_(mid, 'withdrawn');
   if (r.error) { showMsg('送信できませんでした: ' + r.error.message, true); return; }
-  var r2 = await eqSetThread_(eqrPlanId, { withdrawn: true });
-  if (r2.error) { showMsg('送信できませんでした: ' + r2.error.message, true); return; }
   renderEqReq_();
   showMsg('取り下げました。');
 }
@@ -5310,18 +5313,14 @@ function renderEquip_(){
   var open = eqOpenThreads_();
   var inbox = '';
   if (open.length && hasRole_('道具')) { // 【159】リクエスト受信箱は道具係（と管理者）だけに表示する
-    inbox = '<div class="card"><h3 style="margin:0 0 6px;">📥 道具リクエスト受信箱（未対応 ' + open.length + '件）</h3>' +
+    inbox = '<div class="card"><h3 style="margin:0 0 6px;">📥 道具リクエスト受信箱（未対応 ' + eqOpenCount_() + '件）</h3>' +
       open.map(function(rp){
         var isOpen = !!eqInboxOpen[rp.id];
         var head = '<div class="mod-row" style="cursor:pointer;" onclick="eqInboxOpen[\'' + rp.id + '\']=!eqInboxOpen[\'' + rp.id + '\']; renderEquip_();"><div class="mod-r1"><b>' + dateLabel_(rp.date) + ' のリクエスト</b>' +
-          '<span style="margin-left:auto;">' + eqBadgeHtml_(rp.id) + '</span></div>' +
+          '<span style="margin-left:auto;"><span class="eqreq-open">未対応 ' + eqOpenReqsFor_(rp.id).length + '件</span></span></div>' +
           '<div class="note">' + (isOpen ? '閉じる' : '開いて返信する') + '</div></div>';
         if (!isOpen) return head;
-        if (staffModeOn_()) return head + '<div style="padding:4px 2px 8px;">' + eqMsgsHtml_(rp.id) + '</div>';
-        return head + '<div style="padding:4px 2px 8px;">' + eqMsgsHtml_(rp.id) +
-          '<textarea id="eqrep-' + rp.id + '" rows="2" placeholder="道具係からの返信" style="width:100%;margin-top:6px;"></textarea>' +
-          '<div style="display:flex;gap:8px;margin-top:6px;"><button class="sub" type="button" style="flex:1;" onclick="eqReplySend_(\'' + rp.id + '\', false)">返信を送る</button>' +
-          '<button class="primary" type="button" style="flex:1;" onclick="eqReplySend_(\'' + rp.id + '\', true)">返信して対応済みにする</button></div></div>';
+        return head + '<div style="padding:4px 2px 8px;">' + eqReqCardsHtml_(rp.id, staffModeOn_() ? 'ro' : 'kakari', 'eqinb-') + eqOrphanHtml_(rp.id) + '</div>';
       }).join('') + '</div>';
   }
   box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
@@ -5344,12 +5343,10 @@ function eqPlanCardHtml_(pl){
 function eqReqCardHtml_(pl){
   // 【159】コーチからのリクエストは道具係（と管理者）だけに表示する。他の人にはセクション自体を出さない
   if (!hasRole_('道具')) return '';
-  var st = eqThreadState_(pl.id);
-  var html = '<div class="card"><div class="eqreq" style="border:none;padding:0;margin:0;"><div class="eqreq-hd">道具係へのリクエスト' + eqBadgeHtml_(pl.id) + '</div>' +
-    eqMsgsHtml_(pl.id);
-  if (st === 'withdrawn') html += '<p class="note" style="margin:8px 0 0;">このリクエストは取り下げられています。</p>';
-  else if (st !== 'empty' && !staffModeOn_()) html += '<div style="margin-top:8px;"><button class="sub" type="button" onclick="eqToggleDone_(\'' + pl.id + '\')">' + (st === 'done' ? '未対応に戻す（道具係）' : '対応済みにする（道具係）') + '</button></div>';
-  html += '</div></div>'; // 【160】「リクエストの投稿は…」の一文は削除
+  var html = '<div class="eqreq-sec-hd"><div class="eqreq-hd">道具係へのリクエスト（' + dateLabel_(pl.date) + '）</div></div>';
+  if (!eqReqsFor_(pl.id).length) html += '<p class="note" style="margin:6px 2px;">まだリクエストはありません。</p>';
+  else html += eqReqCardsHtml_(pl.id, staffModeOn_() ? 'ro' : 'kakari', 'eqrep-');
+  html += eqOrphanHtml_(pl.id);
   return html;
 }
 function eqMainHtml_(pl, g, list){
@@ -5876,39 +5873,99 @@ async function eqSaveTpl2_(){
   renderEquip_();
   alert('テンプレを保存しました。');
 }
-/* ===== 道具リクエスト：予定ごとのスレッド（バッチ8で本番の形に） ===== */
+/* ===== 道具リクエスト：リクエスト単位（【186-188】スレッド単位から作り替え） =====
+   状態（未対応／対応済み／取り下げ）は eq_messages の各リクエスト行が status で持つ。
+   道具係の返信は kind='reply' + parent_id で対象リクエストに紐づける。
+   既存データ（kind / status が NULL）は読み取り時のフォールバックで吸収する：
+   ・kind：本文が「（取り下げ）」の旧マーカー投稿だけ reply、それ以外は req とみなす
+     （現行コードでは返信にもリクエストにも印が無く、判別材料は name と本文だけのため）。
+   ・status：eq_threads の done / withdrawn をその予定の全リクエストへ読み替える
+     （eq_messages_per_request.sql の一括移行と同じ読み替え。移行後は status が入るので使われない）。 */
 function eqThread_(pid){ return eqThreads[pid] || { plan_id: pid, done: false, withdrawn: false }; }
 function eqMsgsFor_(pid){
   return eqMsgs.filter(function(m){ return m.plan_id === pid; }).slice().sort(function(a, b){ return a.created_at < b.created_at ? -1 : 1; });
 }
-function eqThreadState_(pid){
-  var t = eqThread_(pid), n = eqMsgsFor_(pid).length;
+function eqMsgKind_(m){ if (m.kind) return m.kind; return m.body === '（取り下げ）' ? 'reply' : 'req'; }
+function eqReqStatus_(m){
+  if (m.status) return m.status;
+  var t = eqThread_(m.plan_id);
   if (t.withdrawn) return 'withdrawn';
-  if (!n) return 'empty';
   return t.done ? 'done' : 'open';
 }
+function eqReqsFor_(pid){ return eqMsgsFor_(pid).filter(function(m){ return eqMsgKind_(m) === 'req'; }); }
+function eqRepliesFor_(rid){
+  return eqMsgs.filter(function(m){ return eqMsgKind_(m) === 'reply' && m.parent_id === rid; }).slice().sort(function(a, b){ return a.created_at < b.created_at ? -1 : 1; });
+}
+function eqOrphanReplies_(pid){
+  var ids = {}; eqReqsFor_(pid).forEach(function(m){ ids[m.id] = 1; });
+  return eqMsgsFor_(pid).filter(function(m){ return eqMsgKind_(m) === 'reply' && !(m.parent_id && ids[m.parent_id]); });
+}
+function eqOpenReqsFor_(pid){ return eqReqsFor_(pid).filter(function(m){ return eqReqStatus_(m) === 'open'; }); }
 function eqOpenThreads_(){
-  return plans.filter(function(pl){ return eqThreadState_(pl.id) === 'open'; })
+  return plans.filter(function(pl){ return eqOpenReqsFor_(pl.id).length > 0; })
     .sort(function(a, b){ return a.date < b.date ? -1 : 1; });
 }
-function eqOpenCount_(){ return eqOpenThreads_().length; }
-function eqBadgeHtml_(pid){
-  var st = eqThreadState_(pid);
-  if (st === 'withdrawn') return '<span class="eqreq-done">取り下げ済み</span>';
-  if (st === 'open') return '<span class="eqreq-open">未対応</span>';
-  if (st === 'done') return '<span class="eqreq-done">対応済み</span>';
-  return '';
+function eqOpenCount_(){
+  var n = 0;
+  plans.forEach(function(pl){ n += eqOpenReqsFor_(pl.id).length; });
+  return n;
+}
+function eqIsMine_(m){
+  if (!authUser || isAnonUser_()) return false;
+  if (m.author_id) return m.author_id === authUser.id;
+  var dn = myDisplayName_();
+  return !!dn && (m.name || '') === dn;
 }
 function eqMsgAt_(ts){ var s = String(ts || ''); return s.length >= 16 ? s.slice(5, 10).replace('-', '/') + ' ' + s.slice(11, 16) : ''; }
-function eqMsgsHtml_(pid){
-  var ms = eqMsgsFor_(pid);
-  if (!ms.length) return '<p class="note" style="margin:6px 0;">まだリクエストはありません。</p>';
-  return ms.map(function(m){
-    return '<div class="eq-cmt">' + esc(m.body) + '<div class="who">' + esc(m.name || '') + '　' + esc(eqMsgAt_(m.created_at)) + '</div></div>';
-  }).join('');
+function eqReqChipHtml_(m){
+  var st = eqReqStatus_(m);
+  if (st === 'withdrawn') return '<span class="eqreq-done">取り下げ済み</span>';
+  if (st === 'done') return '<span class="eqreq-done">対応済み</span>';
+  return '<span class="eqreq-open">未対応</span>';
 }
-async function eqPostMsg_(pid, name, body){
-  var r = await sb.from('eq_messages').insert({ plan_id: pid, name: name, body: body }).select();
+function eqReplyHtml_(r){
+  return '<div class="eqreq-reply"><div class="eqreq-reply-tag"><span class="mpill done">道具係の返信</span></div>' +
+    '<div class="who"><b>' + esc(r.name || '') + '</b>　' + esc(eqMsgAt_(r.created_at)) + '</div>' +
+    '<div class="eqreq-reply-body">' + esc(r.body) + '</div></div>';
+}
+function eqReqCardHtml2_(m, mode, prefix){
+  var st = eqReqStatus_(m);
+  var html = '<div class="card eqreq-card"><span class="eqreq-state">' + eqReqChipHtml_(m) + '</span>' +
+    '<div class="who"><b>' + esc(m.name || '') + '</b>　' + esc(eqMsgAt_(m.created_at)) + '</div>' +
+    '<div class="eqreq-body">' + esc(m.body) + '</div>';
+  eqRepliesFor_(m.id).forEach(function(r){ html += eqReplyHtml_(r); });
+  if (st !== 'withdrawn') {
+    if (mode === 'staff') {
+      if (st === 'open' && eqIsMine_(m)) html += '<div class="eqreq-actions"><button class="sub" type="button" onclick="eqrWithdrawReq_(\'' + m.id + '\')">このリクエストを取り下げる</button></div>';
+    } else if (mode === 'kakari') {
+      if (st === 'done') {
+        html += '<div class="eqreq-actions"><button class="sub" type="button" onclick="eqToggleReqDone_(\'' + m.id + '\')">未対応に戻す</button></div>';
+      } else {
+        html += '<textarea id="' + prefix + m.id + '" rows="2" placeholder="道具係からの返信" style="width:100%;margin-top:10px;"></textarea>' +
+          '<div style="display:flex;gap:8px;margin-top:6px;"><button class="sub" type="button" style="flex:1;" onclick="eqReplySendReq_(\'' + prefix + '\', \'' + m.id + '\', false)">返信を送る</button>' +
+          '<button class="primary" type="button" style="flex:1;" onclick="eqReplySendReq_(\'' + prefix + '\', \'' + m.id + '\', true)">返信して対応済みにする</button></div>' +
+          '<div style="margin-top:8px;"><button class="sub" type="button" style="width:100%;" onclick="eqToggleReqDone_(\'' + m.id + '\')">対応済みにする</button></div>';
+      }
+    }
+  }
+  html += '</div>';
+  return html;
+}
+function eqReqCardsHtml_(pid, mode, prefix){
+  return eqReqsFor_(pid).map(function(m){ return eqReqCardHtml2_(m, mode, prefix); }).join('');
+}
+function eqOrphanHtml_(pid){
+  var os = eqOrphanReplies_(pid);
+  if (!os.length) return '';
+  return '<div class="card">' + os.map(function(m){
+    return '<div class="eq-cmt">' + esc(m.body) + '<div class="who">' + esc(m.name || '') + '　' + esc(eqMsgAt_(m.created_at)) + '</div></div>';
+  }).join('') + '</div>';
+}
+async function eqPostMsg_(pid, name, body, extra){
+  var row = { plan_id: pid, name: name, body: body };
+  if (extra) Object.assign(row, extra);
+  if (authUser) row.author_id = authUser.id;
+  var r = await sb.from('eq_messages').insert(row).select();
   if (r.error) return r;
   if (r.data && r.data[0]) eqMsgs.push(r.data[0]);
   if (!eqThreads[pid]) {
@@ -5917,31 +5974,38 @@ async function eqPostMsg_(pid, name, body){
   }
   return r;
 }
-async function eqSetThread_(pid, patch){
-  var r = await sb.from('eq_threads').upsert(Object.assign({ plan_id: pid }, patch)).select();
+async function eqSetReqStatus_(mid, status){
+  var r = await sb.from('eq_messages').update({ status: status }).eq('id', mid).select();
   if (r.error) return r;
-  if (r.data && r.data[0]) eqThreads[pid] = r.data[0];
+  if (!r.data || !r.data.length) return { error: { message: '更新が反映されませんでした（権限がない可能性があります）' } };
+  for (var i = 0; i < eqMsgs.length; i++) if (eqMsgs[i].id === mid) eqMsgs[i] = r.data[0];
   return r;
 }
-function eqToggleDone_(pid){
+function eqToggleReqDone_(mid){
   requireRoleP_('道具').then(async function(){
-    var t = eqThread_(pid);
-    var r = await eqSetThread_(pid, { done: !t.done });
+    var m = null;
+    eqMsgs.forEach(function(x){ if (x.id === mid) m = x; });
+    if (!m) return;
+    var done = eqReqStatus_(m) === 'done';
+    var r = await eqSetReqStatus_(mid, done ? 'open' : 'done');
     if (r.error) { alert('エラー: ' + r.error.message); return; }
     renderEquip_();
-    showMsg(!t.done ? '対応済みにしました。' : '未対応に戻しました。');
+    showMsg(done ? '未対応に戻しました。' : '対応済みにしました。');
   }).catch(function(){});
 }
-async function eqReplySend_(pid, markDone){
-  var ta = document.getElementById('eqrep-' + pid);
+async function eqReplySendReq_(prefix, mid, markDone){
+  var ta = document.getElementById(prefix + mid);
   var body = ta ? ta.value.trim() : '';
   if (!body) { alert('返信の内容を書いてください'); return; }
   var ok = await requireRoleP_('道具').then(function(){ return true; }).catch(function(){ return false; });
   if (!ok) return;
+  var m = null;
+  eqMsgs.forEach(function(x){ if (x.id === mid) m = x; });
+  if (!m) return;
   var name = (authUser && userName_(authUser.id)) || '道具係';
-  var r = await eqPostMsg_(pid, name, body);
+  var r = await eqPostMsg_(m.plan_id, name, body, { kind: 'reply', parent_id: mid });
   if (r.error) { alert('エラー: ' + r.error.message); return; }
-  if (markDone) { var r2 = await eqSetThread_(pid, { done: true }); if (r2.error) { alert('エラー: ' + r2.error.message); return; } }
+  if (markDone) { var r2 = await eqSetReqStatus_(mid, 'done'); if (r2.error) { alert('エラー: ' + r2.error.message); return; } }
   renderEquip_();
   showMsg(markDone ? '返信して対応済みにしました。' : '返信を送りました。');
 }
