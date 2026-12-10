@@ -755,6 +755,8 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   body.staff-mode #tabbar { display: none; }
   .hd-in { position: relative; }
   .hd-logo { height: 26px; width: auto; display: block; cursor: pointer; }
+  /* 【227】自動割当ボタンの色分け（紫・紺）をやめ、通常の primary（オレンジ）に統一 */
+  #view-assign button.as-auto, #view-supassign button.sup-auto { background: linear-gradient(90deg, #ff7a1a, #f05e0a); box-shadow: 0 4px 12px rgba(240,94,10,.30); }
   .hd-mark { margin-right: 10px; }
   /* 【175】ホーム画面アプリ（standalone）で #tabbar の下に帯が残る件への対処（第2方式）。
      切り分け結果：帯は Safari では出ず standalone でのみ出る。実機スクショのピクセル計測ではタブバーの紺が
@@ -3180,7 +3182,6 @@ function renderApply_(box){
     return '<span class="note">' + mm[1] + '年' + Number(mm[2]) + '月</span><div class="daychecks">' + chips + '</div>';
   }).join('');
   var perOpts = supPeriods.map(function(x){ return '<option value="' + x.id + '"' + (per && x.id===per.id?' selected':'') + '>' + esc(supPeriodLabel_(x)) + '</option>'; }).join('');
-  var famOpts = families.map(function(f){ return '<option value="' + f.id + '"' + (fid===f.id?' selected':'') + '>' + esc(f.name) + '</option>'; }).join('');
   var total = families.length;
   var ansCount = families.filter(function(f){ return per && supAns[per.id] && supAns[per.id][f.id]; }).length;
   var pct = total ? Math.round(ansCount * 100 / total) : 0;
@@ -3200,11 +3201,9 @@ function renderApply_(box){
   if (!shown) statusRows = '<p class="note">この絞り込みでは表示する家族がありません。</p>';
   box.innerHTML = '<button class="back-link" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
     '<div class="card" style="margin-top:10px;"><h2 style="margin-top:0;">⚾ サポート予定申告（都合の悪い日）</h2>' +
-    '<div class="row2">' +
     '<label class="field"><span>期間</span><select onchange="supPeriodId=this.value; renderSupport_();">' + perOpts + '</select></label>' +
-    '<label class="field"><span>名前</span><select onchange="pickSupFam_(this.value)"><option value="">（名前を選択）</option>' + famOpts + '</select></label></div>' +
     '<p class="note">その期間の土日・祝日のうち、サポート当番をできない日（都合の悪い日）をすべて選んで保存してください。できない日が無い場合は、そのまま保存してください（選んだ日は赤くなります）。</p>' +
-    (fid ? daysHtml : '<p class="note">期間と名前を選ぶと、日付が出ます。</p>') +
+    (!per ? '<p class="note">申告できる期間がまだ作られていません。係が期間を作るまでお待ちください。</p>' : (fid ? daysHtml : '<p class="note">家族が選ばれていません。家族を選ぶと、日付が出ます。</p>')) +
     '<div class="att-savebar"><button class="primary" type="button" onclick="saveNg_()">都合を保存する</button>' +
     '<p class="note" id="sm" style="margin:6px 0 0;"></p></div>' +
     '<h3>みんなの入力状況</h3>' +
@@ -3228,7 +3227,7 @@ function applySupFam_(fid){ profile.familyId = fid || ''; saveProfile_(); famBar
 async function saveNg_(){
   var per = supPeriod_(); var fid = myFamId_();
   var msg = document.getElementById('sm');
-  if (!per || !fid) { if (msg) msg.textContent = '期間と名前を確認してください'; return; }
+  if (!per || !fid) { if (msg) msg.textContent = '期間と家族を確認してください'; return; }
   var bad = [];
   document.querySelectorAll('.sup-day:checked').forEach(function(c){ bad.push(c.value); });
   var already = !!((supAns[per.id] || {})[fid]);
@@ -3323,14 +3322,13 @@ function renderSupAssign_(){
   }).join('');
   box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
     '<div class="card support-admin" style="margin-top:10px;">' +
-    '<label class="field"><span>期間</span><select onchange="supPeriodId=this.value; saSel={}; renderSupAssign_();">' + perOpts + '</select></label>' +
+    '<label class="field"><span>対象の期間</span><select onchange="supPeriodId=this.value; saSel={}; renderSupAssign_();">' + perOpts + '</select></label>' +
     '<h3>期間を作る</h3>' +
-    '<div class="row2"><label class="field"><span>期間（3ヶ月）</span><select id="sa-quarter">' + quarterOpts2_() + '</select></label>' +
+    '<div class="row2"><label class="field"><span>作る期間（3ヶ月）</span><select id="sa-quarter">' + quarterOpts2_() + '</select></label>' +
     '<div class="field"><span>　</span><button class="sub" type="button" style="width:100%" onclick="createSupPeriod2_()">期間を作る</button></div></div>' +
-    '<p class="note">選んだ3ヶ月分の土日・祝日が対象日になります。</p>' +
-    '<h3>期間の削除</h3>' +
-    '<p class="note">上の「期間」で選んでいる期間を削除します。間違って作った時用です。入力や割当がある場合は、件数を出して確認します。</p>' +
-    '<button class="danger" type="button" onclick="deleteSupPeriod2_()">選んでいる期間を削除する</button>' +
+    '<p class="note">選んだ3ヶ月分の土日・祝日が対象日になります。期間を作ると、保護者が予定申告できるようになります。</p>' +
+    '<p style="margin:10px 0 0;"><button class="sub" type="button" style="color:#c0392b;" onclick="deleteSupPeriod2_()">選んでいる期間を削除する</button></p>' +
+    '<p class="note">間違って作った期間用です。入力や割当がある場合は、件数を出して確認します。</p>' +
     '<h3>割り振り</h3>' +
     '<button class="primary sup-auto" type="button" onclick="autoSup_()">自動で割り振る</button>' +
     '<p class="note">各日に全学年の中から2家を、都合の悪い日を避けて、回数が均等になるように選びます（44期は1日1家まで。3年生は8月末まで対象です）。すでに割当がある期間は上書きされます。</p>' +
