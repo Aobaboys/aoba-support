@@ -755,16 +755,19 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .hd-in { position: relative; }
   .hd-logo { height: 40px; width: auto; display: block; cursor: pointer; }
   .hd-mark { margin-right: 10px; }
-  /* 【175】ホーム画面アプリで #tabbar の下に帯が残る件への対処。
-     真因はコード側に無し（#tabbar は body 直下で、祖先 html/body/main に transform/filter/will-change は無く、
-     fixed の包含ブロックを変える要因は存在しない）＝端末側のレイアウトビューポートが物理画面より短い幾何学と判断。
-     対処は html 背景グラデーションではなく、#tabbar の ::after でタブバーの下方向に紺を 100px 延長する方式。
-     理由：html にグラデーションを敷くと、ルート背景のキャンバス伝播により短い画面で html ボックスの下端から
-     グラデーション先頭の紺がコンテンツとタブバーの間に見えてしまう（【151】の regression の再発）ことを
-     ヘッドレスChromeの実測で確認したため。::after は通常形状では画面外（ビューポート下）に出て見えず、
-     帯が出る端末でのみ帯の領域をタブバーの紺 (#14273f) で覆う。 */
-  html { background: #edf1f7; }
-  #tabbar::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 100px; background: #14273f; }
+  /* 【175】ホーム画面アプリ（standalone）で #tabbar の下に帯が残る件への対処（第2方式）。
+     切り分け結果：帯は Safari では出ず standalone でのみ出る。実機スクショのピクセル計測ではタブバーの紺が
+     画面下端の約63pt手前で終わり、帯は body 背景色だった。すなわち standalone のレイアウトビューポートが
+     物理画面より短く、帯はビューポート外＝要素（fixed/absolute）では塗れない領域で、キャンバスに伝播した
+     背景色だけが塗れる、という結論。第1方式（#tabbar::after でタブバー下に紺を延長）は実機で無効だった。
+     第2方式：キャンバス背景（html）をタブバーと同じ紺 #14273f にし、ビューポート内は body の明るい背景
+     (#eef1f6) で覆う。body が短い画面でもビューポート全体を覆うよう min-height: 100dvh を与える
+     （【151】regression＝短い画面でコンテンツとタブバーの間に紺が見える、の防止が要点）。
+     ※body の padding は実測 0（「10px 12px」は .pub-gbody の指定で body ではない・computed style で確認済み）
+     のため、calc の相殺項は無し（100dvh ちょうど）。box-sizing は * { border-box } のまま変更しない。
+     スタッフモード（タブバー非表示）では、帯が出る端末で画面下に紺の帯が見えるが、緑/紺テーマ上自然な範囲。 */
+  html { background: #14273f; }
+  body { min-height: 100vh; min-height: 100dvh; }
   .mpill { white-space: nowrap; }
   header { padding-top: calc(15px + env(safe-area-inset-top)); }
   #tabbar { padding-bottom: env(safe-area-inset-bottom); }
