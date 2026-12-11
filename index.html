@@ -655,6 +655,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   section.kakari-ro button { opacity: .55; }
   section.kakari-ro .ro-ok, section.kakari-ro .ro-ok button, section.kakari-ro .ro-ok input, section.kakari-ro .ro-ok select, section.kakari-ro .ro-ok textarea, section.kakari-ro .back-link { pointer-events: auto; opacity: 1; }
   .auth-bar { display: flex; align-items: center; gap: 8px; font-size: 14px; background: #fff; border: 1px solid #e3e8ef; border-radius: 10px; padding: 8px 14px; margin-bottom: 10px; }
+  #authDlg.gate-mode .auth-cancel { display:none !important; }
   #authDlg .auth-band { background: linear-gradient(120deg, #472a75 0%, #5e35a0 60%, #7b4fc0 100%); color: #fff; font-size: 14px; font-weight: 800; letter-spacing: .1em; margin: -16px -14px 12px; padding: 10px 14px; border-radius: 16px 16px 0 0; }
   #authDlg .card h3 { border-left-color: #5e35a0; }
   #authDlgPassHint { color: #5e35a0; font-weight: 700; margin: 0 0 4px; }
@@ -1007,22 +1008,19 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   <div class="card" style="max-width:420px;width:100%;margin:0;">
     <div class="auth-band">係アカウント</div>
     <h3 style="margin-top:0;" id="authDlgTitle">係ログイン</h3>
-    <p class="note" id="authDlgPassHint">入口パスワードとは別です</p>
-    <p class="note" id="authDlgNote">係・スタッフ専用です。保護者はログイン不要です。</p>
+    <p class="note" id="authDlgPassHint" style="display:none;"></p>
+    <p class="note" id="authDlgNote">ログインIDとパスワードを入力してください。</p>
     <div class="field" id="authNameField" style="display:none;"><span>表示名（名前）</span><input type="text" id="authName" name="name" autocomplete="name" style="font-size:16px;width:100%;box-sizing:border-box;display:block;"></div>
     <div class="field"><span>メールアドレス</span><input type="email" id="authEmail" name="username" autocomplete="username" style="font-size:16px;width:100%;box-sizing:border-box;display:block;"></div>
     <div class="field"><span>パスワード</span><input type="password" id="authPass" name="password" autocomplete="current-password" style="font-size:16px;width:100%;box-sizing:border-box;display:block;"></div>
     <p class="msg" id="authDlgMsg" style="color:#b03a3a;"></p>
     <div class="btn-row" id="authLoginRow" style="display:flex;gap:8px;">
       <button type="button" class="primary" style="flex:1;width:auto;" onclick="authLogin_()">ログイン</button>
-      <button type="button" class="sub" style="flex:1;width:auto;" onclick="authDlgClose_()">キャンセル</button>
+      <button type="button" class="sub auth-cancel" style="flex:1;width:auto;" onclick="authDlgClose_()">キャンセル</button>
     </div>
     <div class="btn-row" id="authSignUpRow" style="display:none;gap:8px;">
       <button type="button" class="primary" style="flex:1;width:auto;" onclick="authSignUp_()">アカウントを作成</button>
-      <button type="button" class="sub" style="flex:1;width:auto;" onclick="authDlgClose_()">キャンセル</button>
-    </div>
-    <div style="text-align:center;margin-top:10px;">
-      <a href="javascript:void(0)" id="authModeLink" onclick="authDlgToggleMode_();return false;" style="font-size:13px;color:#1f5fa8;">アカウントを作成する</a>
+      <button type="button" class="sub auth-cancel" style="flex:1;width:auto;" onclick="authDlgClose_()">キャンセル</button>
     </div>
   </div>
 </div>
@@ -1234,8 +1232,8 @@ function famBarSync_(){
     bar.classList.remove('clickable'); bar.onclick = null;
   } else {
     bar.innerHTML = '<span class="fb-ava">？</span><span class="fb-nm">家族が未選択です</span>';
-    bar.classList.add('clickable');
-    bar.onclick = function(){ showView_('pub'); setTimeout(function(){ profOpenForm_(); }, 60); };
+    bar.classList.remove('clickable');
+    bar.onclick = null;
   }
   bar.style.display = 'flex';
 }
@@ -3258,7 +3256,8 @@ function supEditFamily_(fid){
 }
 function pickSupFam_(fid){
   if (!fid || fid === myFamId_()) { applySupFam_(fid); return; }
-  famPinGate_(fid, function(){ applySupFam_(fid); }, function(){ renderSupport_(); });
+  if (!hasRole_('admin') && !hasRole_('サポート')) { showMsg('他の家族の申告を直せるのは、サポート係と管理者だけです。', true); return; }
+  applySupFam_(fid);
 }
 function applySupFam_(fid){ profile.familyId = fid || ''; saveProfile_(); famBarSync_(); renderSupport_(); }
 async function saveNg_(){
@@ -7349,9 +7348,12 @@ var bootSessionP_ = null;
 async function bootSession_(){
   try {
     var s = await sb.auth.getSession();
-    if (s && s.data && s.data.session) return s.data.session;
-    var r = await sb.auth.signInAnonymously();
-    return (r && r.data) ? r.data.session : null;
+    if (s && s.data && s.data.session) {
+      var u = s.data.session.user;
+      if (u && !u.is_anonymous) return s.data.session;
+      try { await sb.auth.signOut(); } catch (e) {}
+    }
+    return null;
   } catch (e) { return null; }
 }
 function isAnonUser_(){ return !!(authUser && authUser.is_anonymous); }
@@ -7385,6 +7387,13 @@ async function grantPassClaim_(input){
       if (rr && rr.data && rr.data.session) authUser = rr.data.session.user;
     }
   } catch (e) {}
+}
+/* ===== 【278】全面ログイン制：未ログインならログインゲートを出す ===== */
+function showLoginGate_(){
+  if (staffEntryWanted_()) authTitleRole_ = 'staff';
+  authDlgOpen_('このツールは登録済みアカウント専用です。管理者から受け取ったログインIDとパスワードを入力してください。');
+  var d = document.getElementById('authDlg'); if (d) d.classList.add('gate-mode');
+  if (!staffEntryWanted_()) { var t = document.getElementById('authDlgTitle'); if (t) t.textContent = 'ログイン'; }
 }
 async function recheckPassGate_(cb){
   if (!passFlags['page']) { if (cb) cb(); return; }
@@ -7479,16 +7488,14 @@ function profOpenForm_(){
 function renderProfile_(){
   var box = document.getElementById('profBox'); if (!box) return;
   var link = document.getElementById('profLink');
-  if (link) link.innerHTML = '<a href="javascript:void(0)" onclick="profOpenForm_()" style="font-size:12px;color:#66707c;">' + (profile.familyId ? '家族を変更する' : '家族を選ぶ') + '</a>';
+  if (link) link.innerHTML = '<a href="javascript:void(0)" onclick="profOpenForm_()" style="font-size:12px;color:#66707c;">登録情報を見る</a>';
   if (!profFormOpen_) { box.style.display = 'none'; box.innerHTML = ''; return; }
-  var famOpts = '<option value="">（未設定）</option>' + families.map(function(f){ return '<option value="' + f.id + '"' + (profile.familyId === f.id ? ' selected' : '') + '>' + esc(famLabel_(f)) + 'さん</option>'; }).join('');
+  var pf = famById_(myFamId_());
   box.style.display = '';
-  box.innerHTML = '<h3 style="margin-top:0;">' + (profile.familyId ? '家族を変更する' : '家族を選ぶ') + '</h3>' +
-    '<label class="field"><span>自分の名前（家族）</span><select id="profFam">' + famOpts + '</select></label>' +
-    '<div class="btn-row"><button type="button" class="primary" onclick="profSaveUi_()">保存する</button></div>' +
-    (profile.familyId ? '<div style="text-align:center;margin-top:6px;"><a href="javascript:void(0)" onclick="profClearFamily_()" style="font-size:12px;color:#66707c;">家族の選択を解除</a></div>' : '') +
-    '<p class="note" style="margin-top:8px;">※ 変更には、その家族の家族PINが必要です。</p>' +
-    '<p class="msg" id="profMsg"></p>';
+  box.innerHTML = '<h3 style="margin-top:0;">登録情報</h3>' +
+    '<p class="note" style="margin:0 0 4px;">ログインID：' + esc((authUser && authUser.email) || '') + '</p>' +
+    '<p class="note" style="margin:0 0 4px;">家族：' + (pf ? esc(famLabel_(pf)) + 'さん' : '未登録') + '</p>' +
+    '<p class="note" style="margin:8px 0 0;">家族の変更は管理者が行います。</p>';
 }
 function profBadge_(roleName){
   // 項目68：端末プロファイルの係チェックは廃止し、ログイン中アカウントの実ロール（app_roles）で判定する。未ログインでは出さない。
@@ -7584,9 +7591,10 @@ function maybeShowFamPicker_(){
   if (myFamId_()) return;
   if (!families.length) return;
   if (staffModeOn_() || staffEntryWanted_()) return;
-  if (passFlags['page'] && !passRemembered_('page')) return;
+  if (!authUser || isAnonUser_()) return;
+  if (hasRole_('staff') || hasRole_('admin')) return;
   famPickShown_ = true;
-  famPickOpen_();
+  showMsg('家族が登録されていません。管理者に連絡してください。', true);
 }
 function famPickOpen_(){
   var list = document.getElementById('famPickList'); if (!list) return;
@@ -7653,7 +7661,7 @@ function authDlgOpen_(note){
   var t = document.getElementById('authDlgTitle');
   if (t) t.textContent = authTitleRole_ === 'staff' ? 'スタッフログイン' : '係ログイン';
   var n = document.getElementById('authDlgNote');
-  if (n) n.textContent = note || '係・スタッフ専用です。保護者はログイン不要です。';
+  if (n) n.textContent = note || 'ログインIDとパスワードを入力してください。';
   authDlgSetMode_('login'); // 開くたびにログインモードへ戻す
   var m = document.getElementById('authDlgMsg'); if (m) m.textContent = '';
   var em = document.getElementById('authEmail');
@@ -7661,7 +7669,7 @@ function authDlgOpen_(note){
   d.style.display = 'flex';
 }
 function authDlgClose_(){
-  var d = document.getElementById('authDlg'); if (d) d.style.display = 'none';
+  var d = document.getElementById('authDlg'); if (d) { d.style.display = 'none'; d.classList.remove('gate-mode'); }
   pendingRoleCb_ = null; pendingRoleAlt_ = null; pendingEntryCb_ = null; authTitleRole_ = '';
 }
 // ===== Stage 5 (6)：セルフ登録（アカウント作成） =====
@@ -7816,16 +7824,7 @@ async function authLogin_(){
 }
 async function authLogout_(){
   try { await sb.auth.signOut(); } catch (e) {}
-  authUser = null; myRoles = []; famAdoptDone_ = false;
-  kakariReadonlySync_();
-  // Stage 5: ログアウト後は保護者側が使えるよう匿名セッションを張り直す。
-  // 新しい匿名ユーザにはパス通過の印が無いので、印が無ければ入口ゲートを出し直す（recheckPassGate_）。
-  try {
-    var r = await sb.auth.signInAnonymously();
-    if (r && r.data && r.data.user) authUser = r.data.user;
-  } catch (e) {}
-  renderStaff_();
-  recheckPassGate_(function(){ load(); });
+  location.reload();
 }
 // 【184】スタッフ専用トップからのログアウト。authLogout_ 本体（他画面での挙動）は変えず、
 // スタッフ側ではスタッフモード解除＋保護者側トップ（予定一覧）への遷移を足した専用ラッパーを使う。
@@ -8391,8 +8390,11 @@ function histBtn_(label){
   return historyLoaded ? '' : '<div style="margin-top:10px;"><button type="button" class="sub hist-btn ro-ok" onclick="loadHistory_()">' + label + '</button></div>';
 }
 bootSessionP_ = bootSession_();
-bootSessionP_.then(function(){ load(); });
-loadPassFlags_().then(function(){ recheckPassGate_(function(){ maybeShowFamPicker_(); }); });
+bootSessionP_.then(function(sess){
+  if (sess && sess.user && !sess.user.is_anonymous) { load(); }
+  else { showLoginGate_(); }
+});
+loadPassFlags_();
 initAuth_();
 if (staffEntryWanted_()) staffIconApply_();
 var h = location.hash.replace('#',''); if (['att','support'].indexOf(h) >= 0) tabGo(h); else if (h === 'staff' && !staffEntryWanted_()) tabGo('staff');
