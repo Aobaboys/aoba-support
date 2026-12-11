@@ -7541,10 +7541,13 @@ function adoptProfileFamily_(){
   if (!row) return; // プロフィール未読込なら、次回 load() で再試行する
   famAdoptDone_ = true;
   var fid = row.family_id || '';
-  if (!fid || fid === myFamId_()) return;
+  var oldFid = myFamId_();
+  if (fid === oldFid) return;
+  // 【279】アカウントの登録が正：登録なしなら端末に残った家族もクリアする
   profile.familyId = fid;
   saveProfile_();
-  plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = fid; });
+  if (fid) { plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = fid; }); }
+  else if (oldFid) { Object.keys(selFam).forEach(function(k){ if (selFam[k] === oldFid) delete selFam[k]; }); }
   famBarSync_();
   try { render(); renderSupport_(); } catch (e) {}
 }
