@@ -1172,13 +1172,12 @@ function pubCardHtml_(pl){
   if (dist.rest.length) ghtml += '<div class="pub-grp-sup"><span class="pub-sup-cap">サポート（グループ未定）</span>' + dist.rest.map(function(lb){ return '<span class="pub-sup-chip">' + esc(lb) + '</span>'; }).join('') + '</div>';
   var st = pubStatusBadge_(pl);
   var chips = '';
-  if (eqLists.some(function(l){ return l.plan_id === pl.id; })) chips += '<span class="pub-chip eq">🧰 道具リスト</span>';
   if (confs[pl.id]) chips += '<span class="pub-chip car">🚗 配車</span>';
+  if (eqLists.some(function(l){ return l.plan_id === pl.id; })) chips += '<span class="pub-chip eq">🧰 道具リスト</span>';
   var upd = pubHasUpdate_(pl) ? pubFmtUpdated_(pl) : '';
   var firstLine = String(pl.change_text || '').split('　')[0];
   return '<div class="pub-card" onclick="openDetail(\'' + pl.id + '\')">' + dateBlock_(pl.date) +
-    '<div class="pub-main">' + (st ? '<div class="pub-meta">' + st + '</div>' : '') + ghtml +
-    (chips ? '<div class="pub-meta">' + chips + '</div>' : '') +
+    '<div class="pub-main">' + ((st || chips) ? '<div class="pub-meta">' + st + (chips ? '<span style="display:inline-flex;gap:6px;margin-left:0.7em;">' + chips + '</span>' : '') + '</div>' : '') + ghtml +
     (upd ? '<div class="pub-upd">最終更新：' + esc(upd) + (firstLine ? '（' + esc(firstLine) + '）' : '') + '</div>' : '') + '</div>' +
     '<div class="pub-chev">›</div></div>';
 }
@@ -1494,15 +1493,14 @@ if (!pl) { box.innerHTML = ''; return;}
 var past = isPast_(pl);
 var upd = pubHasUpdate_(pl)? pubFmtUpdated_(pl): '';
 var chips = '';
-if (eqLists.some(function(l){ return l.plan_id === pl.id;})) chips += '<span class="pub-chip eq">🧰 道具リスト</span>';
 if (confs[pl.id]) chips += '<span class="pub-chip car">🚗 配車</span>';
+if (eqLists.some(function(l){ return l.plan_id === pl.id;})) chips += '<span class="pub-chip eq">🧰 道具リスト</span>';
 var attBtn = (pl.status === '中止' || past)
 ? '<button class="primary" type="button" disabled style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;opacity:.55;">出欠を入力 ›</button>'
 : '<button class="primary" type="button" style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;" onclick="goAtt(\'' + pl.id + '\')">出欠を入力 ›</button>';
 var html = '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="showView_(\'pub\');return false;">‹ 予定一覧</a></div>' +
 '<div class="card" style="margin-top:10px;"><div style="display:flex;gap:12px;align-items:flex-start;">' + dateBlock_(pl.date) +
-'<div style="flex:1;min-width:0;"><div style="margin-bottom:4px;">' + pubStatusBadge_(pl) + '</div>' +
-(chips? '<div class="pub-meta">' + chips + '</div>': '') +
+'<div style="flex:1;min-width:0;"><div style="margin-bottom:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' + pubStatusBadge_(pl) + (chips ? '<span style="display:inline-flex;gap:6px;margin-left:0.7em;">' + chips + '</span>' : '') + '</div>' +
 (upd? '<div class="pub-upd">最終更新：' + esc(upd) + '</div>': '') + '</div>' + attBtn + '</div>' +
 '' + '</div>';
 if (pubHasUpdate_(pl)) html += '<div class="pub-change">' + esc(pl.change_text) + '</div>';
