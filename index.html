@@ -783,7 +783,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   #view-ground input[type="date"], #view-ground input[type="time"], #view-ground input[type="number"] { width:100%; box-sizing:border-box; height:48px; min-width:0; font-size:16px; }
   /* 【245】iOS Safariの日付/時刻入力は固有サイズではみ出すため、グリッドで列幅を固定し内部表示もリセットする */
   .gf-row3 { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) minmax(0,1fr); gap:8px; }
-  .gf-row2 { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:8px; }
+  .gf-row2 { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; }
   .gf-row3 .field, .gf-row2 .field { min-width:0; }
   #view-ground input[type="date"], #view-ground input[type="time"] { -webkit-appearance:none; appearance:none; text-align:left; padding:8px; }
   #view-ground input[type="date"]::-webkit-date-and-time-value, #view-ground input[type="time"]::-webkit-date-and-time-value { margin:0; text-align:left; }
@@ -3038,7 +3038,7 @@ function renderGroundForm_(box){
   var curPlace = r.place || '';
   var isOther = !!curPlace && placeOpts.indexOf(curPlace) < 0;
   var hasOpts = placeOpts.length > 0;
-  var opts = placeOpts.map(function(n){ return '<option value="' + esc(n) + '"' + (curPlace===n?' selected':'') + '>' + esc(n) + '</option>'; }).join('') +
+  var opts = '<option value=""' + (!curPlace ? ' selected' : '') + '>選択してください</option>' + placeOpts.map(function(n){ return '<option value="' + esc(n) + '"' + (curPlace===n?' selected':'') + '>' + esc(n) + '</option>'; }).join('') +
     '<option value="__other"' + (isOther ? ' selected' : '') + '>その他</option>';
   box.innerHTML = '<button class="back-link" type="button" onclick="gFormOpen=false; renderGround_();">‹ グランド予約</button>' +
     '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 8px;">' + (gEditId ? '予約を編集' : '予約を追加') + '</h3>' +
@@ -3053,13 +3053,13 @@ function renderGroundForm_(box){
     '<span class="note" style="display:block;margin:6px 0 2px;">状態</span><div class="stchips" id="gf-status">' +
     GROUND_STATUS.map(function(st){ return '<span class="stchip" data-st="' + st + '" onclick="gSetStatus_(\'' + st + '\')">' + st + '</span>'; }).join('') + '</div>' +
     '<div class="gf-row2"><label class="field"><span>キャンセル期日</span><input type="date" id="gf-deadline" value="' + esc(r.cancel_deadline || '') + '"></label>' +
-    '<label class="field"><span>期日の時刻（任意）</span><input type="time" id="gf-deadtime" value="' + esc(r.cancel_time || '') + '"></label></div>' +
+    '<label class="field"><span>キャンセル時刻</span><input type="time" id="gf-deadtime" value="' + esc(r.cancel_time || '') + '"></label></div>' +
     '<label class="field" style="width:50%;"><span>使用料（円）</span><input type="number" id="gf-fee" placeholder="2500" value="' + (r.fee != null ? r.fee : '') + '"></label>' +
     '<label class="field"><span>メモ（面・区分・備考）</span><textarea id="gf-memo" rows="4">' + esc(r.memo || '') + '</textarea></label>' +
     (staffModeOn_() ? '' : '<button class="primary" type="button" onclick="gSave_()">' + (gEditId ? '更新する' : '保存する') + '</button>') +
     '<p class="note" id="gm" style="margin:6px 0 0;"></p>' +
     (gEditId && !staffModeOn_() ? '<div style="margin-top:14px;"><button class="danger" type="button" style="width:100%;" onclick="gDel_(\'' + gEditId + '\')">この予約を削除</button></div>' : '') +
-    '<p class="note" style="margin-top:10px;">' + (staffModeOn_() ? 'スタッフモードでは見るだけです。' : '保存・削除はグランドの権限でログインしているときにできます。') + '</p></div>';
+    '</div>';
   gSetStatus_(gStatus);
   if (staffModeOn_()) { box.querySelectorAll('input, select, textarea').forEach(function(el){ el.disabled = true; }); box.querySelectorAll('.stchip').forEach(function(el){ el.removeAttribute('onclick'); }); }
   gGuideShow_();
