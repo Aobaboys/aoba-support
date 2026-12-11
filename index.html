@@ -4749,7 +4749,7 @@ function meOpenForm_(id){
 function meRenderForm_(){ meRenderList_(); }
 function meFormHtml_(){
   var r = meEditId ? meRecord_(meEditId) : null;
-  var famOpts = function(sel){ return families.map(function(f){ return '<option value="' + f.id + '"' + (f.id === sel ? ' selected' : '') + '>' + esc(f.name) + '</option>'; }).join(''); };
+  var famOpts = function(sel){ return families.map(function(f){ return '<option value="' + f.id + '"' + (f.id === sel ? ' selected' : '') + '>' + esc(famLabel_(f)) + '</option>'; }).join(''); };
   var sel = function(id, opts, cur){ return '<select id="' + id + '">' + opts.map(function(x){ return '<option value="' + x + '"' + (String(cur == null ? '' : cur) === x ? ' selected' : '') + '>' + (x || '（未設定）') + '</option>'; }).join('') + '</select>'; };
   var h = '<div class="me-form-inline">';
   if (meTab === '家族') {
@@ -7481,7 +7481,7 @@ function renderProfile_(){
   var link = document.getElementById('profLink');
   if (link) link.innerHTML = '<a href="javascript:void(0)" onclick="profOpenForm_()" style="font-size:12px;color:#66707c;">' + (profile.familyId ? '家族を変更する' : '家族を選ぶ') + '</a>';
   if (!profFormOpen_) { box.style.display = 'none'; box.innerHTML = ''; return; }
-  var famOpts = '<option value="">（未設定）</option>' + families.map(function(f){ return '<option value="' + f.id + '"' + (profile.familyId === f.id ? ' selected' : '') + '>' + esc(f.name) + 'さん</option>'; }).join('');
+  var famOpts = '<option value="">（未設定）</option>' + families.map(function(f){ return '<option value="' + f.id + '"' + (profile.familyId === f.id ? ' selected' : '') + '>' + esc(famLabel_(f)) + 'さん</option>'; }).join('');
   box.style.display = '';
   box.innerHTML = '<h3 style="margin-top:0;">' + (profile.familyId ? '家族を変更する' : '家族を選ぶ') + '</h3>' +
     '<label class="field"><span>自分の名前（家族）</span><select id="profFam">' + famOpts + '</select></label>' +
