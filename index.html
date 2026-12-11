@@ -799,6 +799,10 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .att-pill.wait { background:#8a94a6; }
   .rp-scope .btn-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
   .rp-scope .btn-row button { flex:1; }
+  /* 【288】報告書カード（詳細表示は .rp-scope の外）でもボタン行に余白と横並びを効かせる */
+  .rp-detail .btn-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .rp-detail .btn-row button { flex:1; }
+  .rp-detail .btn-row .primary { width:auto; }
   .rp-scope .hint { display:block; margin-top:8px; }
   .rp-scope input[type="number"] { width:100%; padding:11px; font-size:16px; border:1px solid #bbb; border-radius:8px; background:#fff; color:#222; height:48px; box-sizing:border-box; }
   .rp-scope .rp-leg-row { display:flex; gap:12px; }
@@ -1225,19 +1229,18 @@ function famBarSync_(){
     bar.style.display = 'flex';
     return;
   }
+  // 【285】全面ログイン制では「誰でログインしているか」を優先し、表示名（例：國弘母）を出す。表示名が無い場合のみ家族名にフォールバック（280の管理者ケースも内包）
+  var dn = (authUser && !isAnonUser_()) ? (profiles[authUser.id] || '') : '';
   var fam = famById_(myFamId_());
-  if (fam) {
+  if (dn) {
+    bar.innerHTML = '<span class="fb-ava">' + esc(dn.charAt(0)) + '</span><span class="fb-nm">' + esc(dn) + '</span>';
+    bar.classList.remove('clickable'); bar.onclick = null;
+  } else if (fam) {
     var lbl = famLabel_(fam);
     bar.innerHTML = '<span class="fb-ava">' + esc(lbl.charAt(0)) + '</span><span class="fb-nm">' + esc(lbl) + 'さん</span>';
     bar.classList.remove('clickable'); bar.onclick = null;
   } else {
-    // 【280】ロール持ちアカウント（管理者など）で家族が無い場合は、未選択ではなく表示名を出す
-    var dn = (authUser && !isAnonUser_() && myRoles.length) ? (profiles[authUser.id] || '') : '';
-    if (dn) {
-      bar.innerHTML = '<span class="fb-ava">' + esc(dn.charAt(0)) + '</span><span class="fb-nm">' + esc(dn) + '</span>';
-    } else {
-      bar.innerHTML = '<span class="fb-ava">？</span><span class="fb-nm">家族が未選択です</span>';
-    }
+    bar.innerHTML = '<span class="fb-ava">？</span><span class="fb-nm">家族が未選択です</span>';
     bar.classList.remove('clickable');
     bar.onclick = null;
   }
@@ -4092,19 +4095,21 @@ function repDetailHtml_(r){
       (g.notes ? '<div class="note">備考：' + esc(g.notes) + '</div>' : '') +
       '<div class="note">報告者：' + esc(g.reporter === '__other__' ? (g.reporterFree || '') : (g.reporter || '')) + '</div></div>';
   }).join('') : '<p class="note">総距離 ' + r.total_distance + 'km ｜ 費用合計 ' + repYen_(r.total_cost) + '円</p>';
-  return '<div class="card"><h3 style="margin-top:0;">報告書</h3>' + body +
+  return '<div class="card rp-detail"><h3 style="margin-top:0;">報告書</h3>' + body +
     '<p class="hint" style="margin-top:14px;">報告書テキスト（LINEなどに貼る用）</p>' +
     '<pre class="rp-text">' + esc(repBuildText_(r)) + '</pre>' +
     '<div class="btn-row"><button type="button" class="sub" onclick="repCopyText_()">報告書テキストをコピー</button>' +
     '<button type="button" class="sub" onclick="repDetailId=\'\'; renderSupport_();">閉じる</button></div>' +
     (r.cancelled ? '<p class="msg" style="color:#b91c1c;font-weight:bold;">取り消し済み' + (r.cancel_reason ? '（理由：' + esc(r.cancel_reason) + '）' : '') + '</p>' : '') +
     '<p class="msg" style="font-weight:bold;">状態：' + esc(repStatusLabel_(r)) + '</p>' +
-    '<div class="btn-row">' +
+    (canEdit && !r.cancelled ? '<div class="btn-row">' +
     (!r.cancelled && canEdit ? '<button type="button" class="sub" onclick="repEdit_(\'' + r.id + '\')">編集する</button>' : '') +
     (st === 'draft' && canEdit ? '<button type="button" class="primary" onclick="repDetailSubmit_(\'' + r.id + '\')">提出する</button>' : '') +
+    '</div>' : '') +
+    (canAct ? '<div class="btn-row">' +
     (!r.cancelled && canAct ? '<button type="button" class="sub danger" onclick="repCancelOpen=true; renderSupport_();">この報告を取り消す</button>' : '') +
     (r.cancelled && canAct ? '<button type="button" class="sub" onclick="repRestore_(\'' + r.id + '\')">取り消しを戻す</button>' : '') +
-    '</div>' +
+    '</div>' : '') +
     (st === 'submitted' ? '<div class="btn-row"><button type="button" class="primary" onclick="repDetailCheck_(\'' + r.id + '\')">会計チェックOK（確定する）</button></div>' : '') +
     (repCancelOpen && !r.cancelled ? '<div style="margin-top:10px;"><label for="rp-cancel-reason">取り消しの理由（必須）</label>' +
       '<textarea id="rp-cancel-reason" placeholder="例：金額を間違えたので登録し直します"></textarea>' +
@@ -4190,19 +4195,11 @@ function renderReportList_(box){
   var reporters = [];
   reports.forEach(function(r){ var n = repDerive_(repGroupsOf_(r)).reporter || r.reporter_name; if (n && reporters.indexOf(n) < 0) reporters.push(n); });
   var detail = repDetailId ? repDetailHtml_(repById_(repDetailId)) : '';
-  var impHtml = '';
-  if (hasRole_('会計') || hasRole_('admin')) {
-    var imps = repImports.slice().sort(function(a, b){ return a.date < b.date ? 1 : -1; });
-    impHtml = '<div class="card"><h3 style="margin-top:0;">取込一覧（会計用）</h3>' +
-      (imps.length ? imps.map(function(x){
-        return '<div class="mod-row"><div class="mod-r1"><b>' + dateLabel_(x.date) + '</b>' + (x.cancelled ? '<span style="margin-left:auto;"><span class="mpill ng">取消</span></span>' : '') + '</div>' +
-          '<div class="note">' + esc(x.place || '') + ' ｜ 報告者: ' + esc(x.reporter || '') + '<br>総距離 ' + x.total_distance + 'km ｜ 駐車場代 ' + repYen_(x.parking_total) + '円 ｜ 高速代 ' + repYen_(x.toll_total) + '円 ｜ 費用合計 ' + repYen_(x.fee_total) + '円' + (x.notes ? '<br>備考: ' + esc(x.notes) : '') + (x.cancelled && x.cancel_reason ? '<br>取消理由: ' + esc(x.cancel_reason) : '') + '</div></div>';
-      }).join('') : '<p class="note">取込はまだありません（会計チェックをした報告がここに入ります）</p>') + '</div>';
-  }
+  // 【290】取込一覧（会計用）は活動報告画面から外した（会計は将来の専用画面で。取込データの記録自体は継続）
   box.innerHTML = '<button class="back-link" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
     '<div class="card" style="margin-top:10px;"><p class="hint" style="margin-top:0;">報告の一覧です。新しく作るときは、予定を選ぶと配車などが入った状態で始められます。予定がない日は「白紙から作る」のままでどうぞ。</p>' +
-    '<label class="field"><span>予定から作る（日付で選ぶ）</span><select id="rp-newplan">' + planOpts + '</select></label>' +
-    '<button type="button" class="primary" onclick="repNew_()">新規報告を作成</button></div>' +
+    '<div style="display:flex;gap:8px;align-items:flex-end;"><label class="field" style="flex:1;margin:0;min-width:0;"><span>予定から作る（日付で選ぶ）</span><select id="rp-newplan">' + planOpts + '</select></label>' +
+    '<button type="button" class="primary" style="width:auto;flex:none;" onclick="repNew_()">新規報告を作成</button></div></div>' +
     '<div class="card"><h3 style="margin-top:0;">報告一覧</h3>' +
     '<div class="rp-tabs">' +
     [['all','すべて'],['draft','下書き'],['submitted','提出済み'],['checked','確定'],['cancelled','取り消し済み']].map(function(t){
@@ -4210,7 +4207,7 @@ function renderReportList_(box){
     }).join('') + '</div>' +
     '<label class="field"><span>報告者で絞り込む</span><select onchange="repReporter=this.value; renderSupport_();"><option value="">全員</option>' +
     reporters.map(function(n){ return '<option' + (repReporter===n?' selected':'') + '>' + esc(n) + '</option>'; }).join('') + '</select></label>' +
-    (rows || '<p class="note">報告はまだありません</p>') + histBtn_('過去の報告も読み込む（2ヶ月より前）') + '</div>' + impHtml + detail;
+    (rows || '<p class="note">報告はまだありません</p>') + histBtn_('過去の報告も読み込む（2ヶ月より前）') + '</div>' + detail;
 }
 function repNew_(){
   var ds = document.getElementById('rp-newplan').value;
@@ -6560,9 +6557,9 @@ function renderStaff_(){
     '<div class="st-div"></div><div class="st-sec">管理者メニュー</div>' +
     '<div class="menu-grid">' +
     menuCard_('mc-orange', '📚', 'b', 'マスタ管理', '', 'openMasters()', '', roGreyCls_('masters')) +
-    (hasRole_('admin') ? menuCard_('mc-orange', '🔑', 'o', 'アカウント管理', '申請の承認・権限と家族の登録', 'openAcctAdmin()', pendingReqN ? '<span class="notif-badge">' + pendingReqN + '</span>' : '') : '') +
+    menuCard_('mc-orange', '🔑', 'o', 'アカウント管理', '申請の承認・権限と家族の登録', 'openAcctAdmin()', hasRole_('admin') && pendingReqN ? '<span class="notif-badge">' + pendingReqN + '</span>' : '', hasRole_('admin') ? '' : ' ro-grey') +
     menuCard_('mc-green', '👤', 'g', 'スタッフ専用ページ', '', 'openStaffArea()', '', roGreyCls_('stafftop')) +
-    (hasRole_('admin') ? menuCard_('mc-orange', '📮', 'o', 'ご意見箱', '', 'openFeedback()', fbOpenN ? '<span class="notif-badge">' + fbOpenN + '</span>' : '') : '') +
+    menuCard_('mc-orange', '📮', 'o', 'ご意見箱', '', 'openFeedback()', hasRole_('admin') && fbOpenN ? '<span class="notif-badge">' + fbOpenN + '</span>' : '', hasRole_('admin') ? '' : ' ro-grey') +
     '</div>' +
     '<div class="note" style="text-align:center;margin-top:16px;">Aoba Hub ' + APP_VER_ + '</div>' +
     ((authUser && !isAnonUser_()) ? '<div style="text-align:center;margin-top:10px;"><a href="javascript:void(0)" onclick="authLogout_()" style="font-size:12px;color:#66707c;">ログアウト</a></div>' : '');
@@ -7917,6 +7914,7 @@ async function loadAcctAdmin_(){
     sb.from('app_profiles').select('*')
   ]);
   acctReqs_ = (!rs[0].error && rs[0].data) ? rs[0].data : [];
+  pendingReqN = acctReqs_.filter(function(q){ return q.status === 'pending'; }).length; // 【284】承認・却下のたびにバッジ件数を最新化
   acctRoles_ = (!rs[1].error && rs[1].data) ? rs[1].data : [];
   if (!rs[2].error && rs[2].data) {
     profileRows = rs[2].data; profiles = {};
@@ -8067,7 +8065,7 @@ if (comment) rej.comment = comment;
 var r = await sb.from('role_requests').update(rej).eq('id', qs[i].id);
 if (r.error) { showMsg('却下できませんでした: ' + r.error.message, true); return;}
 }
-await loadAcctAdmin_(); renderAcctAdmin_();
+await loadAcctAdmin_(); renderAcctAdmin_(); renderStaff_();
 showMsg('却下しました。');
 }
 function acctLogToggle_(){
