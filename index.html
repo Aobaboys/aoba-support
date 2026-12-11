@@ -4540,9 +4540,6 @@ function renderReportForm_(box){
   }).join('');
   box.innerHTML = '<div class="rp-scope"><button class="back-link" type="button" onclick="supView=\'report\'; renderSupport_();">‹ 一覧に戻る</button>' +
     '<div class="card" style="margin-top:10px;"><h3 style="margin-top:0;">基本情報</h3>' +
-    (repEditId
-      ? '<label class="field"><span>活動日</span><input type="date" value="' + repDate + '" onchange="repDate=this.value;"></label>'
-      : '<label class="field"><span>活動日</span><div style="display:flex;gap:8px;align-items:center;"><span style="font-weight:bold;font-size:15px;">' + dateLabel_(repDate) + '</span><button type="button" class="sub" style="flex:none;" onclick="repPickerOpen_()">変更</button></div></label>') + (repCarNote_ ? '<p class="msg" style="margin-top:8px;">' + esc(repCarNote_) + '</p>' : '') + '' +
     repPlanSummaryHtml_(repDate) +
     '<div style=\"width:50%;min-width:150px;\"><label for="rp-reporter">報告者</label>' +
     '<select id="rp-reporter" style="width:100%;" onchange="repSync_(); renderSupport_();"><option value="">（候補から選ぶ）</option>' +
@@ -4614,16 +4611,17 @@ function repExtraLegsHtml_(g){
 }
 function repPlanSummaryHtml_(ds){
   var pl = null; plans.forEach(function(x){ if (x.date === ds) pl = x; });
-  if (!pl) return '';
-  var pgs = (groups[pl.id] || []).slice().sort(function(a, b){ return String(a.num || '') < String(b.num || '') ? -1 : 1; });
-  if (!pgs.length) return '';
-  return '<div style="margin-top:4px;">' + pgs.map(function(g, gi){
-    var cats = (g.cats || []).join('・');
-    return '<div style="display:flex;gap:8px;align-items:center;margin-top:6px;">' +
-      (pgs.length > 1 ? '<b>' + repCircled_(gi + 1) + '</b>' : '') +
-      '<span>' + esc((g.places || []).filter(Boolean).join('、') || '（場所未設定）') + '</span>' +
-      (cats ? '<span class="note" style="font-weight:bold;">' + esc(cats) + '</span>' : '') + '</div>';
-  }).join('') + '</div>';
+  var pgs = pl ? (groups[pl.id] || []).slice().sort(function(a, b){ return String(a.num || '') < String(b.num || '') ? -1 : 1; }) : [];
+  var d = new Date(ds + 'T00:00:00');
+  var dcls = 'dash-date' + ((holidays_[ds] || d.getDay() === 0) ? ' sun' : d.getDay() === 6 ? ' sat' : '');
+  var glines = pgs.map(function(g){
+    return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>';
+  }).join('');
+  var right = repEditId
+    ? '<input type="date" value="' + ds + '" onchange="repSync_(); repDate=this.value; renderSupport_();" style="flex:none;width:auto;">'
+    : '<button type="button" class="sub" style="flex:none;" onclick="repPickerOpen_()">変更</button>';
+  return '<div class="dash-hd" style="margin-top:2px;"><div class="' + dcls + '"><div class="m">' + (d.getMonth() + 1) + '月</div><div class="d">' + d.getDate() + '</div><div class="w">(' + WEEKDAYS[d.getDay()] + ')</div></div>' +
+    '<div style="flex:1;min-width:0;">' + glines + '</div>' + right + '</div>';
 }
 function repAddLegBtnHtml_(){
   return '<div class="btn-row"><button type="button" class="sub" onclick="repAddLeg_()">＋ 区間を追加</button></div>' +
