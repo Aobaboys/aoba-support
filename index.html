@@ -764,6 +764,23 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .eq-grow { display:flex; align-items:center; gap:8px; padding:11px 12px; border-radius:12px; border:1px solid #d5dbe3; background:#fff; margin-top:6px; }
   .eq-grow:first-child { margin-top:0; }
   .eq-grow-nm { font-weight:bold; font-size:14px; flex:1; min-width:0; }
+  /* 【242】係登録申請の行（あなたの係／申請） */
+  .rr-row { display:flex; align-items:center; gap:8px; padding:10px 2px; border-bottom:1px solid #eef1f5; }
+  .rr-row:last-child { border-bottom:none; }
+  .rr-row .rr-nm { font-weight:bold; font-size:15px; }
+  .rr-row .rr-st { margin-left:auto; }
+  /* 【243】コーチ配置のプール行 */
+  .pool-row { display:flex; align-items:center; gap:8px; padding:9px 2px; border-bottom:1px solid #eef1f5; }
+  .pool-row:last-child { border-bottom:none; }
+  .pool-row .nm { font-weight:bold; font-size:15px; }
+  .pool-row .btns { margin-left:auto; display:flex; gap:6px; flex:none; }
+  .pool-row .btns button { width:auto; padding:0 14px; height:36px; }
+  /* 【237】グランド予約の一覧/月セグメントタブ */
+  .seg-ro { display:flex; flex:1; background:#e8edf3; border-radius:99px; padding:3px; gap:3px; }
+  .seg-ro .seg-it { flex:1; text-align:center; padding:9px 0; border-radius:99px; font-size:14px; font-weight:bold; color:#5a6b7d; cursor:pointer; }
+  .seg-ro .seg-it.on { background:#14273f; color:#fff; }
+  /* 【238】グランド予約フォームの入力欄サイズ統一（GAS時代の #view-gform 前提が効いていなかった） */
+  #view-ground input[type="date"], #view-ground input[type="time"], #view-ground input[type="number"] { width:100%; box-sizing:border-box; height:48px; min-width:0; font-size:16px; }
   .eq-grow-sp { flex:none; display:flex; align-items:center; gap:8px; }
   .eq-grow-sp .eq-badge { white-space:nowrap; }
   .hd-mark { margin-right: 10px; }
@@ -1121,12 +1138,13 @@ var planStaff = {}; // planId -> {groupNum: row}
 var selRoles = {}; // carId -> role（編集中）
 var selAssign = {}; // playerId -> carId（編集中）
 var assignId = '';
-var grounds = [], places = [];
+var grounds = [], places = [], groundGuides = {};
+var gGuideSel = '', gGuideEdit = false;
 var profiles = {};
 var profileRows = []; // app_profiles の行そのもの（user_id / display_name / family_id）。項目123の家族紐づけと管理画面で使う
 var supPeriods = [], supNg = {}, supAns = {}, supAssign = [], supBreaks = [];
 var bootLoaded = false;
-var supPeriodId = '', supView = 'home', supNgSel = {}, saSel = {};
+var supPeriodId = '', supDelPeriodId = '', supView = 'home', supNgSel = {}, saSel = {};
 var peId = '', peGroups = [];
 var reports = [], repImports = [], repView = '', repDate = '', repGroups = [];
 var staffList = [], mstEdit = null;
@@ -2544,10 +2562,12 @@ asStaffWork[g.num].carText = v;
 }
 async function saveStaff2_(){
 var pl = planById_(assignId); if (!pl) return;
+var keepMemoA = ''; var psgA = planStaff[pl.id] || {};
+Object.keys(psgA).forEach(function(k){ if (!keepMemoA && psgA[k] && psgA[k].memo) keepMemoA = psgA[k].memo; });
 await sb.from('plan_staff').delete().eq('plan_id', pl.id);
 var rows = (groups[pl.id] || []).map(function(g){
 var w = asStaffWork[g.num] || { members: [], carType: '', carName: '', carText: ''};
-return { plan_id: pl.id, group_num: g.num, staff_names: w.members, car_type: w.carType, car_name: w.carName, car_text: w.carText, updated_at: new Date().toISOString()};
+return { plan_id: pl.id, group_num: g.num, staff_names: w.members, car_type: w.carType, car_name: w.carName, car_text: w.carText, memo: keepMemoA, updated_at: new Date().toISOString()};
 });
 if (rows.length) { var r = await sb.from('plan_staff').insert(rows); if (r.error) { document.getElementById('am4').textContent = '保存できませんでした: ' + r.error.message; return;}}
 await load(); openAssign(pl.id);
@@ -2637,10 +2657,12 @@ function ssCarText_(gi, v){
 async function ssSave_(){
   if (!await requireAnyRoleP_(['配車', '配信'])) return;
   var pl = planById_(ssPlanId); if (!pl) return;
+  var keepMemoS = ''; var psgS = planStaff[pl.id] || {};
+  Object.keys(psgS).forEach(function(k){ if (!keepMemoS && psgS[k] && psgS[k].memo) keepMemoS = psgS[k].memo; });
   await sb.from('plan_staff').delete().eq('plan_id', pl.id);
   var rows = (groups[pl.id] || []).map(function(g){
     var w = asStaffWork[g.num || ''] || { members: [], carType: '', carName: '', carText: '' };
-    return { plan_id: pl.id, group_num: g.num || '', staff_names: w.members, car_type: w.carType, car_name: w.carName, car_text: w.carText, updated_at: new Date().toISOString() };
+    return { plan_id: pl.id, group_num: g.num || '', staff_names: w.members, car_type: w.carType, car_name: w.carName, car_text: w.carText, memo: keepMemoS, updated_at: new Date().toISOString() };
   });
   if (rows.length) { var r = await sb.from('plan_staff').insert(rows); if (r.error) { var em = document.getElementById('ssm'); if (em) em.textContent = '保存できませんでした: ' + r.error.message; return; } }
   await load(); ssLoadWork_(); renderStaffSel_();
@@ -2861,9 +2883,9 @@ function renderGround_(){
   box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
     alertHtml +
     '<div class="card" style="margin-top:10px;"><div style="display:flex;gap:8px;align-items:center;">' +
-    '<div class="mod-chips ro-ok" style="margin:0;">' +
-    '<span class="mod-fchip' + (gMode === 'list' ? ' on' : '') + '" onclick="gMode=\'list\'; renderGround_();">一覧</span>' +
-    '<span class="mod-fchip' + (gMode === 'cal' ? ' on' : '') + '" onclick="gMode=\'cal\'; renderGround_();">月</span></div>' +
+    '<div class="seg-ro ro-ok">' +
+    '<span class="seg-it' + (gMode === 'list' ? ' on' : '') + '" onclick="gMode=\'list\'; renderGround_();">一覧</span>' +
+    '<span class="seg-it' + (gMode === 'cal' ? ' on' : '') + '" onclick="gMode=\'cal\'; renderGround_();">月</span></div>' +
     (gCanEdit_() ? '<button class="primary" type="button" style="margin-left:auto;width:auto;padding:8px 14px;" onclick="gOpenForm_(\'\')">＋ 予約を追加</button>' : '') + '</div>' +
     (gMode === 'list'
       ? '<div style="margin-top:8px;">' + listHtml + '</div>'
@@ -2875,6 +2897,7 @@ function renderGround_(){
         '<div class="ro-ok" style="margin-top:8px;">' + cells + '</div>' +
         '<h3 style="margin:12px 0 6px;">' + esc(gSelDate) + ' の予約</h3>' + (dayRows || '<p class="note">予約はありません</p>')) +
     '</div>' +
+    gGuideCardHtml_() +
     histBtn_('過去の予約も読み込む（2ヶ月より前）');
 }
 function gMove_(d){
@@ -2887,6 +2910,70 @@ function gPick_(ds){ gSelDate = ds; renderGround_(); }
 // 【154②/166】グランドの編集可否：スタッフモード中は常時不可、通常時はグランド係（管理者含む）だけ可
 function gCanEdit_(){ return !staffModeOn_() && hasRole_('グランド'); }
 var gDetailId = '';
+// 【239】施設ごとの予約方法メモ
+function gLinkify_(t){
+  return esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g, '<br>');
+}
+function gGuideNames_(){
+  var names = places.filter(function(x){ return x.reservable; }).map(function(x){ return x.name; });
+  Object.keys(groundGuides).forEach(function(n){ if (names.indexOf(n) < 0) names.push(n); });
+  return names;
+}
+function gGuideCardHtml_(){
+  var names = gGuideNames_();
+  if (!names.length) return '';
+  var rows = names.map(function(n){
+    var g = groundGuides[n];
+    var has = !!(g && g.method);
+    return '<div class="pl-row"><div class="pl-name">' + esc(n) + (has ? '' : '<span class="gr">未記入</span>') + '</div>' +
+      '<button class="sub" type="button" onclick="gGuideOpen_(\'' + esc(n) + '\')">' + (gGuideSel === n ? '閉じる' : '表示') + '</button></div>' +
+      (gGuideSel === n ? gGuideDetailHtml_(n) : '');
+  }).join('');
+  return '<div class="card"><h3 style="margin:0 0 4px;">施設ごとの予約方法</h3>' +
+    '<p class="note" style="margin:0 0 6px;">施設ごとに予約方法が違います。担当の施設の方法を書いておくと、予約する人がその場で確認できます。</p>' + rows + '</div>';
+}
+function gGuideDetailHtml_(n){
+  var g = groundGuides[n];
+  var canW = gCanEdit_() && !staffModeOn_();
+  var h = '<div style="background:#f6f9fc;border-radius:10px;padding:10px 12px;margin:4px 0 8px;">';
+  if (gGuideEdit) {
+    h += '<label class="field"><span>予約方法</span><textarea id="gg-text" rows="5" placeholder="例：市のサイトから抽選申込。毎月1日9時から先着。">' + esc(g ? g.method : '') + '</textarea></label>' +
+      '<div style="display:flex;gap:8px;"><button class="sub" type="button" style="flex:1;" onclick="gGuideEdit=false; renderGround_();">キャンセル</button>' +
+      '<button class="primary" type="button" style="flex:1;" onclick="gGuideSave_(\'' + esc(n) + '\')">保存する</button></div>';
+  } else {
+    h += (g && g.method ? '<div style="font-size:14px;line-height:1.6;">' + gLinkify_(g.method) + '</div>' : '<p class="note" style="margin:0;">まだ書かれていません。</p>');
+    if (g && g.updated_by) h += '<p class="note" style="margin:8px 0 0;">最終更新：' + esc(userName_(g.updated_by)) + 'さん' + (g.updated_at ? '（' + fmtAt_(g.updated_at) + '）' : '') + '</p>';
+    if (canW) h += '<div style="margin-top:8px;"><button class="sub" type="button" style="width:100%;" onclick="gGuideEdit=true; renderGround_();">編集する</button></div>';
+  }
+  return h + '</div>';
+}
+function gGuideOpen_(n){
+  gGuideSel = (gGuideSel === n) ? '' : n;
+  gGuideEdit = false;
+  renderGround_();
+}
+async function gGuideSave_(n){
+  var ta = document.getElementById('gg-text');
+  var text = ta ? ta.value.trim() : '';
+  var r = await sb.from('ground_guides').upsert({ place_name: n, method: text }, { onConflict: 'place_name' });
+  if (r.error) { showMsg('保存できませんでした: ' + r.error.message); return; }
+  groundGuides[n] = { place_name: n, method: text, updated_by: authUser ? authUser.id : null, updated_at: new Date().toISOString() };
+  gGuideEdit = false;
+  renderGround_();
+  showMsg('予約方法を保存しました。');
+}
+function gGuideShow_(){
+  var box = document.getElementById('gf-guide'); if (!box) return;
+  var sel = document.getElementById('gf-place');
+  var name = '';
+  if (sel) name = (sel.value === '__other') ? (document.getElementById('gf-place-other') || {}).value || '' : sel.value;
+  else name = (document.getElementById('gf-place-other') || {}).value || '';
+  name = (name || '').trim();
+  var g = name ? groundGuides[name] : null;
+  box.innerHTML = (g && g.method)
+    ? '<div style="background:#fff8ec;border:1px solid #f0d9ae;border-radius:10px;padding:10px 12px;margin:2px 0 10px;"><div style="font-size:12px;font-weight:bold;color:#b85c00;margin-bottom:4px;">この施設の予約方法</div><div style="font-size:14px;line-height:1.6;">' + gLinkify_(g.method) + '</div></div>'
+    : '';
+}
 function gOpenForm_(id){
   // 【166】編集権限がない人が既存の予約を開いたら、編集フォームではなく閲覧専用の詳細カードを出す
   if (id && !gCanEdit_()) { gDetailId = id; gFormOpen = false; renderGround_(); window.scrollTo(0,0); return; }
@@ -2949,14 +3036,13 @@ function renderGroundForm_(box){
   box.innerHTML = '<button class="back-link" type="button" onclick="gFormOpen=false; renderGround_();">‹ グランド予約</button>' +
     '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 8px;">' + (gEditId ? '予約を編集' : '予約を追加') + '</h3>' +
     (hasOpts
-      ? '<label class="field"><span>施設</span><select id="gf-place" onchange="document.getElementById(\'gf-place-free-wrap\').style.display = this.value===\'__other\' ? \'block\' : \'none\'">' + opts + '</select></label>' +
-        '<div id="gf-place-free-wrap" style="display:' + (isOther ? 'block' : 'none') + ';"><label class="field"><span>施設名（その他）</span><input type="text" id="gf-place-other" placeholder="例：保土ヶ谷球場" value="' + (isOther ? esc(curPlace) : '') + '"></label></div>'
-      : '<label class="field"><span>施設名</span><input type="text" id="gf-place-other" placeholder="例：保土ヶ谷球場" value="' + esc(curPlace) + '"></label>') +
-    // 【204】日付・開始・終了を1行に（日付は「2026年12月12日」が切れないよう広めの比率、時刻は各1）
-    '<div style="display:flex;gap:8px;">' +
-    '<label class="field" style="flex:1.9;min-width:0;"><span>日付</span><input type="date" id="gf-date" value="' + esc(r.date || gSelDate) + '"></label>' +
-    '<label class="field" style="flex:1;min-width:0;"><span>開始</span><input type="time" id="gf-start" value="' + esc(r.start_time || '09:00') + '"></label>' +
-    '<label class="field" style="flex:1;min-width:0;"><span>終了</span><input type="time" id="gf-end" value="' + esc(r.end_time || '17:00') + '"></label></div>' +
+      ? '<label class="field"><span>施設名</span><select id="gf-place" onchange="document.getElementById(\'gf-place-free-wrap\').style.display = this.value===\'__other\' ? \'block\' : \'none\'; gGuideShow_()">' + opts + '</select></label>' +
+        '<div id="gf-place-free-wrap" style="display:' + (isOther ? 'block' : 'none') + ';"><label class="field"><span>施設名（その他）</span><input type="text" id="gf-place-other" oninput="gGuideShow_()" placeholder="例：保土ヶ谷球場" value="' + (isOther ? esc(curPlace) : '') + '"></label></div><div id="gf-guide"></div>'
+      : '<label class="field"><span>施設名</span><input type="text" id="gf-place-other" oninput="gGuideShow_()" placeholder="例：保土ヶ谷球場" value="' + esc(curPlace) + '"></label><div id="gf-guide"></div>') +
+    // 【238】実機で日付・時刻欄がはみ出したため、日付は単独行・開始終了は2列に組み直し（旧204の1行3列は廃止）
+    '<label class="field"><span>利用日付</span><input type="date" id="gf-date" value="' + esc(r.date || gSelDate) + '"></label>' +
+    '<div class="row2"><label class="field"><span>開始</span><input type="time" id="gf-start" value="' + esc(r.start_time || '09:00') + '"></label>' +
+    '<label class="field"><span>終了</span><input type="time" id="gf-end" value="' + esc(r.end_time || '17:00') + '"></label></div>' +
     '<span class="note" style="display:block;margin:6px 0 2px;">状態</span><div class="stchips" id="gf-status">' +
     GROUND_STATUS.map(function(st){ return '<span class="stchip" data-st="' + st + '" onclick="gSetStatus_(\'' + st + '\')">' + st + '</span>'; }).join('') + '</div>' +
     '<div class="row2"><label class="field"><span>キャンセル期日</span><input type="date" id="gf-deadline" value="' + esc(r.cancel_deadline || '') + '"></label>' +
@@ -2969,6 +3055,7 @@ function renderGroundForm_(box){
     '<p class="note" style="margin-top:10px;">' + (staffModeOn_() ? 'スタッフモードでは見るだけです。' : '保存・削除はグランドの権限でログインしているときにできます。') + '</p></div>';
   gSetStatus_(gStatus);
   if (staffModeOn_()) { box.querySelectorAll('input, select, textarea').forEach(function(el){ el.disabled = true; }); box.querySelectorAll('.stchip').forEach(function(el){ el.removeAttribute('onclick'); }); }
+  gGuideShow_();
 }
 async function gSave_(){
   if (!await requireRoleP_('グランド')) return;
@@ -3337,22 +3424,30 @@ function renderSupAssign_(){
     return '<div class="pl-row"><div class="pl-name">' + esc(b.start_date) + ' 〜 ' + esc(b.end_date) + (b.memo ? '<span class="gr">' + esc(b.memo) + '</span>' : '') + '</div>' +
       '<button class="sub" type="button" onclick="delBreak_(\'' + b.id + '\')">削除</button></div>';
   }).join('');
+  var delPer = null;
+  for (var di = 0; di < supPeriods.length; di++) if (supPeriods[di].id === supDelPeriodId) delPer = supPeriods[di];
+  if (!delPer && supPeriods.length) delPer = supPeriods[supPeriods.length - 1];
+  var delOpts = supPeriods.map(function(x){ return '<option value="' + x.id + '"' + (delPer && x.id===delPer.id?' selected':'') + '>' + esc(supPeriodLabel_(x)) + '</option>'; }).join('');
   box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
     '<div class="card support-admin" style="margin-top:10px;">' +
     '<h3>期間を作る</h3>' +
     '<div class="row2"><label class="field"><span>作る期間（3ヶ月）</span><select id="sa-quarter">' + quarterOpts2_() + '</select></label>' +
     '<div class="field"><span>　</span><button class="sub" type="button" style="width:100%" onclick="createSupPeriod2_()">期間を作る</button></div></div>' +
     '<p class="note">選んだ3ヶ月分の土日・祝日が対象日になります。期間を作ると、保護者が予定申告できるようになります。</p>' +
-    '<label class="field"><span>対象の期間</span><select onchange="supPeriodId=this.value; saSel={}; renderSupAssign_();">' + perOpts + '</select></label>' +
-    '<p style="margin:10px 0 0;"><button class="sub" type="button" style="color:#c0392b;" onclick="deleteSupPeriod2_()">選んでいる期間を削除する</button></p>' +
     '<p class="note">間違って作った期間用です。入力や割当がある場合は、件数を出して確認します。</p>' +
+    '<label class="field"><span>削除する期間</span><select onchange="supDelPeriodId=this.value;">' + delOpts + '</select></label>' +
+    '<p style="margin:10px 0 0;"><button class="sub" type="button" style="color:#c0392b;" onclick="deleteSupPeriod2_()">選んでいる期間を削除する</button></p></div>' +
+    '<div class="card support-admin">' +
     '<h3>割り振り</h3>' +
+    '<label class="field"><span>対象の期間</span><select onchange="supPeriodId=this.value; saSel={}; renderSupAssign_();">' + perOpts + '</select></label>' +
     '<button class="primary sup-auto" type="button" onclick="autoSup_()">自動で割り振る</button>' +
     '<p class="note">各日に全学年の中から2家を、都合の悪い日を避けて、回数が均等になるように選びます（44期は1日1家まで。3年生は8月末まで対象です）。すでに割当がある期間は上書きされます。</p>' +
     '<div style="height:8px"></div>' + rowsHtml + '<div style="height:8px"></div>' +
     '<div class="att-savebar"><button class="primary" type="button" onclick="saveSup_()">割り振りを保存する</button></div>' +
     '<p class="note" id="sam" style="margin:6px 0 0;"></p>' +
     '<p class="note">期間の作成・自動割当・割り振りの保存は、サポート担当または配信の権限でログインしているときにできます。結果はサポート表に入り、週末予定のお知らせに載ります。</p>' +
+    '</div>' +
+    '<div class="card support-admin">' +
     '<h3>活動休み</h3>' +
     '<p class="note">活動のない期間を登録すると、その期間の日は割り振りの対象日から外れます。登録した時点で、その期間に入っている割り振りは消えます（消した件数は登録後に知らせます）。</p>' +
     '<div>' + (breaks || '<p class="note">登録はありません</p>') + '</div>' +
@@ -3380,7 +3475,10 @@ async function createSupPeriod2_(){
   var m2 = document.getElementById('sam'); if (m2) m2.textContent = '期間を作りました。';
 }
 async function deleteSupPeriod2_(){
-  var per = supPeriod_(); if (!per) return;
+  var per = null;
+  for (var i2 = 0; i2 < supPeriods.length; i2++) if (supPeriods[i2].id === supDelPeriodId) per = supPeriods[i2];
+  if (!per && supPeriods.length) per = supPeriods[supPeriods.length - 1];
+  if (!per) return;
   var dates = periodDates_(per);
   var answered = Object.keys(supAns[per.id] || {}).length;
   var badDays = 0;
@@ -3393,7 +3491,8 @@ async function deleteSupPeriod2_(){
   await sb.from('support_answered').delete().eq('period_id', per.id);
   for (var i = 0; i < dates.length; i++) await sb.from('support_assignments').delete().eq('date', dates[i]);
   await sb.from('support_periods').delete().eq('id', per.id);
-  supPeriodId = '';
+  if (supPeriodId === per.id) supPeriodId = '';
+  supDelPeriodId = '';
   saSel = {};
   await load(); renderSupAssign_();
   var m = document.getElementById('sam'); if (m) m.textContent = '期間を削除しました。';
@@ -5075,7 +5174,7 @@ async function saveStaffAvail_(){
   showMsg('保存しました');
 }
 // ===== 【230】コーチ配置（スタッフ専用）：スタッフ予定（参加回答）をもとに、ヘッドコーチがグループへの配置を決める。保存先は plan_staff（配車割当・配信文と共通） =====
-var cpPlanId = '', cpWork = {};
+var cpPlanId = '', cpWork = {}, cpMemo = '';
 function cpCanEdit_(){
   if (hasRole_('admin')) return true;
   var ms = myStaffMatch_();
@@ -5090,7 +5189,9 @@ function openCoachPlace(){
 }
 function cpLoadWork_(){
   cpWork = {};
+  cpMemo = '';
   var psg = planStaff[cpPlanId] || {};
+  Object.keys(psg).forEach(function(k){ if (!cpMemo && psg[k] && psg[k].memo) cpMemo = psg[k].memo; });
   (groups[cpPlanId] || []).forEach(function(g){
     var r = psg[g.num || ''] || {};
     cpWork[g.num || ''] = (r.staff_names || []).slice();
@@ -5136,22 +5237,31 @@ function renderCoachPlace_(){
     var curHtml = cur.length ? cur.map(function(nm){
       return canEdit ? '<button type="button" class="staff-chip on" onclick="cpToggle_(\'' + k + '\',\'' + esc(nm) + '\')">' + esc(nm) + ' ✕</button>' : '<span class="mpill done">' + esc(nm) + '</span>';
     }).join('') : '<span class="note">まだ配置していません</span>';
-    var candHtml = '';
-    if (canEdit) {
-      var cands = avail.filter(function(st){ return cur.indexOf(st.name) < 0; });
-      candHtml = '<p class="note" style="margin:10px 0 4px;">追加する（参加と回答したコーチ）</p><div style="display:flex;flex-wrap:wrap;gap:6px;">' +
-        (cands.length ? cands.map(function(st){ return '<button type="button" class="staff-chip" onclick="cpToggle_(\'' + k + '\',\'' + esc(st.name) + '\')">' + esc(st.name) + ' ＋</button>'; }).join('') : '<span class="note">追加できるコーチはいません</span>') + '</div>';
-    }
     return '<div class="card"><h3 style="margin-top:0;">' + esc(g.num || '') + ' ' + esc((g.places || []).join('・')) + catHtml_(g.cats) + '</h3>' +
-      '<div style="display:flex;flex-wrap:wrap;gap:6px;">' + curHtml + '</div>' + candHtml + '</div>';
+      '<div style="display:flex;flex-wrap:wrap;gap:6px;">' + curHtml + '</div></div>';
   }).join('');
   box.innerHTML = '<button class="back-link" type="button" onclick="openStaffArea()">‹ スタッフ専用トップ</button>' +
     cpPlanCardHtml_(pl) + gcards +
-    '<div class="card"><h3 style="margin-top:0;">まだ配置していないコーチ</h3>' +
-    (unassigned.length ? '<div class="sav-pills">' + unassigned.map(function(st){ return '<span class="mpill wait">' + esc(st.name) + '</span>'; }).join('') + '</div>' : '<p class="note" style="margin:0;">参加のコーチは全員配置済みです。</p>') +
+    '<div class="card"><h3 style="margin-top:0;">参加可能なコーチ</h3>' +
+    (unassigned.length
+      ? (canEdit ? '<p class="note" style="margin:0 0 4px;">「参加」と回答したコーチです。グループのボタンを押すと、そのグループに配置します。</p>' : '') +
+        (canEdit
+          ? unassigned.map(function(st){ return '<div class="pool-row"><span class="nm">' + esc(st.name) + '</span><span class="btns">' + gs.map(function(g){ var k2 = g.num || ''; return '<button class="sub" type="button" onclick="cpAssign_(\'' + k2 + '\',\'' + esc(st.name) + '\')">' + (g.num ? esc(g.num) + 'に追加' : '追加する') + '</button>'; }).join('') + '</span></div>'; }).join('')
+          : '<div class="sav-pills">' + unassigned.map(function(st){ return '<span class="mpill wait">' + esc(st.name) + '</span>'; }).join('') + '</div>')
+      : '<p class="note" style="margin:0;">参加のコーチは全員配置済みです。</p>') +
     ((notPart.length || unans.length) ? '<p class="note" style="margin:8px 0 0;">' + (notPart.length ? '不参加：' + notPart.map(function(n){ return esc(n); }).join('、') : '') + (notPart.length && unans.length ? '／' : '') + (unans.length ? '未回答：' + unans.map(function(n){ return esc(n); }).join('、') : '') + '</p>' : '') + '</div>' +
+    '<div class="card"><h3 style="margin-top:0;">特記事項</h3>' +
+    (canEdit
+      ? '<label class="field"><span>グループをまたぐ移動など</span><textarea id="cp-memo" rows="3" placeholder="例：佐藤コーチは午後から②へ移動">' + esc(cpMemo) + '</textarea></label>'
+      : (cpMemo ? '<div style="font-size:14px;line-height:1.6;">' + esc(cpMemo).replace(/\n/g, '<br>') + '</div>' : '<p class="note" style="margin:0;">特記事項はありません。</p>')) + '</div>' +
     (canEdit ? '<div class="att-savebar"><button class="primary" type="button" onclick="cpSave_()">配置を保存する</button></div><p class="note" id="cpm" style="margin:6px 0 0;"></p>' : '<p class="note">配置の変更はヘッドコーチ（監督）が行います。ここでは確認だけできます。</p>') +
     '<div class="ro-ok" id="cp-picker" style="display:none;"><div class="att-pick-dim" onclick="cpPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 8px;">予定を選ぶ</h3><div id="cp-picker-list"></div></div></div>';
+}
+function cpAssign_(k, nm){
+  if (!cpCanEdit_()) return;
+  var arr = cpWork[k] || (cpWork[k] = []);
+  if (arr.indexOf(nm) < 0) arr.push(nm);
+  renderCoachPlace_();
 }
 function cpToggle_(k, nm){
   if (!cpCanEdit_()) return;
@@ -5184,10 +5294,12 @@ async function cpSave_(){
   if (!cpCanEdit_()) return;
   var pl = planById_(cpPlanId); if (!pl) return;
   var psg = planStaff[cpPlanId] || {};
+  var memoEl = document.getElementById('cp-memo');
+  var memoVal = memoEl ? memoEl.value : cpMemo;
   await sb.from('plan_staff').delete().eq('plan_id', pl.id);
   var rows = (groups[pl.id] || []).map(function(g){
     var r = psg[g.num || ''] || {};
-    return { plan_id: pl.id, group_num: g.num, staff_names: cpWork[g.num || ''] || [], car_type: r.car_type || '', car_name: r.car_name || '', car_text: r.car_text || '', updated_at: new Date().toISOString() };
+    return { plan_id: pl.id, group_num: g.num, staff_names: cpWork[g.num || ''] || [], car_type: r.car_type || '', car_name: r.car_name || '', car_text: r.car_text || '', memo: memoVal, updated_at: new Date().toISOString() };
   });
   if (rows.length) {
     var r2 = await sb.from('plan_staff').insert(rows);
@@ -5910,10 +6022,26 @@ function eqOpenEditor_(kind){
   }
   renderEquip_();
 }
+function eqTplNames_(){
+  var pri = { '練習': 0, '練習試合': 1, '公式戦': 2 };
+  return Object.keys(eqTpls).sort(function(a, b){
+    var pa = (a in pri) ? pri[a] : 9, pb = (b in pri) ? pri[b] : 9;
+    if (pa !== pb) return pa - pb;
+    return a < b ? -1 : 1;
+  });
+}
+function eqTplNew_(){
+  if (!eqEditConfirmReplace_()) return;
+  eqEdit.src = 'tpl'; eqEdit.tplName = ''; eqEdit.tplOrig = '';
+  eqEdit.items = {}; eqEdit.placesMap = {};
+  renderEquip_();
+}
 function eqOpenTplEditor_(solo){
   eqTplSolo_ = !!solo;
-  eqEdit = { mode: 'tpl', items: {}, placesMap: {}, tplName: '練習', src: 'tpl' };
-  var t = eqTpls['練習'] || {};
+  var names = eqTplNames_();
+  var first = names.length ? names[0] : '';
+  eqEdit = { mode: 'tpl', items: {}, placesMap: {}, tplName: first, tplOrig: first, src: 'tpl' };
+  var t = eqTpls[first] || {};
   Object.keys(t).forEach(function(iid){ eqEdit.items[iid] = t[iid]; });
   renderEquip_();
 }
@@ -5946,7 +6074,7 @@ function eqTplPick2_(src){
   var e = eqEdit; if (!e) return;
   if (src === 'copy') { e.src = 'copy'; renderEquip_(); return; }
   if (!eqEditConfirmReplace_()) return;
-  e.src = 'tpl'; e.tplName = src;
+  e.src = 'tpl'; e.tplName = src; e.tplOrig = src;
   e.items = {};
   var t = eqTpls[src] || {};
   Object.keys(t).forEach(function(iid){ e.items[iid] = t[iid]; });
@@ -5969,18 +6097,19 @@ function eqEditHtml_(pl, g){
   var html = '';
   if (e.mode === 'tpl') {
     html += '<div style="font-weight:bold;font-size:15px;">テンプレを選んで編集する</div>' +
-      '<div style="font-size:12px;color:#66707c;margin:2px 0 8px;">保存すると、このテンプレを使う次のリストから変わります。</div>' +
-      '<div class="eq-tpls">' + ['練習', '練習試合', '公式戦'].map(function(t){
-        return '<div class="eq-tpl' + (e.tplName === t ? ' cur' : '') + '" onclick="eqTplPick2_(\'' + t + '\')">' + t + '</div>';
-      }).join('') + '</div>';
+      '<div style="font-size:12px;color:#66707c;margin:2px 0 8px;">保存すると、このテンプレを使う次のリストから変わります。名前を変えて保存すると、名前の変更になります。</div>' +
+      '<div class="eq-tpls">' + eqTplNames_().map(function(t){
+        return '<div class="eq-tpl' + (e.tplOrig === t ? ' cur' : '') + '" onclick="eqTplPick2_(\'' + t + '\')">' + esc(t) + '</div>';
+      }).join('') + '<div class="eq-tpl" onclick="eqTplNew_()">＋ 追加</div></div>' +
+      '<label class="field"><span>テンプレート名</span><input type="text" id="eq-tpl-name" placeholder="例：練習" value="' + esc(e.tplName) + '"></label>';
   } else {
     html += '<div style="display:flex;align-items:center;gap:8px;"><div style="font-weight:bold;font-size:15px;flex:1;">道具リストを作る</div>' + eqBadge2_('下書き') + '</div>' +
       '<div style="font-size:14px;color:#1c2733;margin:4px 0 10px;">' + esc(dateLabel_(pl.date)) + '　' + esc(g ? (g.num || '') : '') + ' ' + esc(g ? (g.places || []).join('・') : '') + '　<span style="text-decoration:underline;cursor:pointer;color:#1f5fa8;" onclick="eqOpenTplEditor_()">テンプレを編集する</span></div>' +
       // 【193】作成者の手入力は廃止。新規はログイン中アカウント名を自動記録し、編集では元の作成者をそのまま表示する
       '<div style="font-size:12px;color:#66707c;margin:0 0 10px;">作成：' + esc(e.listId ? (eqEditName || '―') : (myDisplayName_() || 'ログイン中のアカウント')) + (e.listId ? '' : '（アカウントから自動）') + '</div>' +
       '<div class="eq-tpls">' +
-      ['練習', '練習試合', '公式戦'].map(function(t){
-        return '<div class="eq-tpl' + (e.src === 'tpl' && e.tplName === t ? ' cur' : '') + '" onclick="eqTplPick2_(\'' + t + '\')">' + t + '</div>';
+      eqTplNames_().map(function(t){
+        return '<div class="eq-tpl' + (e.src === 'tpl' && e.tplName === t ? ' cur' : '') + '" onclick="eqTplPick2_(\'' + t + '\')">' + esc(t) + '</div>';
       }).join('') +
       '<div class="eq-tpl' + (e.src === 'copy' || e.src === 'copy-done' ? ' cur' : '') + '" onclick="eqTplPick2_(\'copy\')">前回コピー</div></div>';
     if (e.src === 'copy') {
@@ -5998,11 +6127,11 @@ function eqEditHtml_(pl, g){
   html += '<div id="eqEditItems">' + eqEditItemsHtml_(g) + '</div>';
   if (e.mode === 'tpl') {
     html += '<div style="display:flex;gap:8px;margin-top:10px;">' +
-      '<button class="sub" type="button" style="flex:1;" onclick="eqTplCancel_()">やめる</button>' +
-      '<button class="primary" type="button" style="flex:1;" onclick="eqSaveTpl2_()">テンプレを保存する</button></div>';
+      '<button class="primary" type="button" style="flex:1;" onclick="eqSaveTpl2_()">テンプレを保存する</button>' +
+      '<button class="sub" type="button" style="flex:1;" onclick="eqTplCancel_()">キャンセル</button></div>';
   } else {
     html += '<div style="display:flex;gap:8px;margin-top:10px;">' +
-      '<button class="sub" type="button" style="flex:1;" onclick="eqEdit=null; renderEquip_();">やめる</button>' +
+      '<button class="sub" type="button" style="flex:1;" onclick="eqEdit=null; renderEquip_();">キャンセル</button>' +
       '<button class="sub" type="button" style="flex:1;" onclick="eqSaveEdit2_(false)">保存する</button>' +
       (e.listId ? '<button class="sub danger" type="button" style="flex:1;" onclick="eqDeleteEdit2_()">削除する</button>' : '') +
       '<button class="primary" type="button" style="flex:1;background:#f07d1a;border-color:#f07d1a;" onclick="eqSaveEdit2_(true)">確定する</button></div>';
@@ -6109,8 +6238,14 @@ async function eqSaveEdit2_(publish){
 async function eqSaveTpl2_(){
   if (!await requireRoleP_('道具')) return;
   var e = eqEdit; if (!e) return;
-  await sb.from('eq_templates').delete().eq('name', e.tplName);
-  var rows = Object.keys(e.items).map(function(iid){ return { name: e.tplName, item_id: iid, qty: e.items[iid] }; });
+  var nameEl = document.getElementById('eq-tpl-name');
+  var newName = nameEl ? nameEl.value.trim() : e.tplName;
+  if (!newName) { alert('テンプレート名を入れてください。'); return; }
+  var orig = e.tplOrig || '';
+  if (newName !== orig && eqTpls[newName]) { alert('同じ名前のテンプレートが既にあります。'); return; }
+  if (orig && orig !== newName) await sb.from('eq_templates').delete().eq('name', orig);
+  await sb.from('eq_templates').delete().eq('name', newName);
+  var rows = Object.keys(e.items).map(function(iid){ return { name: newName, item_id: iid, qty: e.items[iid] }; });
   if (rows.length) {
     var r = await sb.from('eq_templates').insert(rows);
     if (r.error) { alert('保存できませんでした: ' + r.error.message); return; }
@@ -7755,23 +7890,25 @@ function renderRoleReq_(){
   var box = document.getElementById('roleReqBox'); if (!box) return;
   var pendingRoles = {};
   myReqs_.forEach(function(q){ if (q.status === 'pending') pendingRoles[q.role] = true; });
-  var checks = REQ_ROLES_.map(function(role){
-    var dis = '', tag = '';
-    if (hasRole_(role)) { dis = ' disabled'; tag = '（承認済み）'; }
-    else if (pendingRoles[role]) { dis = ' disabled'; tag = '（申請中）'; }
-    return '<label class="check" style="display:block;margin:6px 0;"><input type="checkbox" class="rr-chk" value="' + esc(role) + '"' + dis + '> ' + esc(roleLabelJa_(role)) + tag + '</label>';
+  var ownedHtml = REQ_ROLES_.filter(function(role){ return hasRole_(role); }).map(function(role){
+    return '<div class="rr-row"><span class="rr-nm">' + esc(roleLabelJa_(role)) + '</span><span class="rr-st">' + reqStatusPill_('approved') + '</span></div>';
+  }).join('');
+  var checks = REQ_ROLES_.filter(function(role){ return !hasRole_(role); }).map(function(role){
+    if (pendingRoles[role]) return '<div class="rr-row"><span class="rr-nm" style="font-weight:normal;">' + esc(roleLabelJa_(role)) + '</span><span class="rr-st">' + reqStatusPill_('pending') + '</span></div>';
+    return '<div class="rr-row"><label class="check" style="margin:0;"><input type="checkbox" class="rr-chk" value="' + esc(role) + '"> ' + esc(roleLabelJa_(role)) + '</label></div>';
   }).join('');
   var mine = myReqs_.length ? myReqs_.map(function(q){
     return '<div class="mod-row"><div class="mod-r1"><b>' + esc(roleLabelJa_(q.role)) + '</b><span style="margin-left:auto;">' + reqStatusPill_(q.status) + '</span></div><div class="note">' + esc(String(q.created_at || '').slice(0, 10)) + ' に申請</div>' + (q.status === 'rejected' && q.comment ? '<div class="note">却下コメント：' + esc(q.comment) + '</div>' : '') + '</div>';
   }).join('') : '<p class="note">まだ申請はありません。</p>';
   box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
-    '<div class="card"><h2>係登録申請</h2>' +
+    '<div class="card"><h2>あなたの係</h2>' +
+    '<p class="note">いま割り当てられている係です。</p>' + (ownedHtml || '<p class="note">まだ係はありません。</p>') + '</div>' +
+    '<div class="card"><h2>係を申請する</h2>' +
     '<p class="note">' + esc(myDisplayName_() || 'あなた') + 'さんのアカウントでログイン中です。担当したい係にチェックして申請してください。管理者が承認すると、その係の操作ができるようになります（承認までは閲覧のみ）。すでに係を持っている人も、追加の係を申請できます。</p>' +
     checks +
     '<div class="btn-row"><button type="button" class="primary" onclick="roleReqSubmit_()">申請する</button></div>' +
-    '<p class="msg" id="rrMsg"></p>' +
-    '<h3 style="margin:14px 0 6px;">あなたの申請</h3>' + mine +
-    '</div>';
+    '<p class="msg" id="rrMsg"></p></div>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">あなたの申請</h3>' + mine + '</div>';
 }
 async function roleReqSubmit_(){
   var m = document.getElementById('rrMsg');
@@ -8191,7 +8328,8 @@ async function load(){
     q_(sb.from('support_assignments').select('*').gte('date', loadFloor).order('date')),
     q_(sb.from('app_profiles').select('*')),
     q_(sb.from('notice_texts').select('*').order('sort')),
-    q_(sb.from('plan_templates').select('*').order('sort'))
+    q_(sb.from('plan_templates').select('*').order('sort')),
+    q_(sb.from('ground_guides').select('*'))
   ]));
   plans = rs[0].data || [];
   meAll = { families: rs[1].data || [], players: rs[2].data || [], cars: rs[3].data || [], places: rs[4].data || [], staff: rs[9].data || [], equipment_items: rs[12].data || [], absence_contacts: rs[13].data || [], riders: rs[15].data || [], notice_texts: rs[18].data || [], plan_templates: rs[19].data || [] };
@@ -8210,6 +8348,7 @@ async function load(){
   eqItems = live_(rs[12].data);
   absenceContacts = live_(rs[13].data);
   eqTpls = {}; (rs[14].data || []).forEach(function(r){ (eqTpls[r.name] = eqTpls[r.name] || {})[r.item_id] = r.qty; });
+  groundGuides = {}; (rs[20].data || []).forEach(function(r){ groundGuides[r.place_name] = r; });
   ridersM = live_(rs[15].data);
   noticeTexts = live_(rs[18].data);
   planTpls = live_(rs[19].data);
