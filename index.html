@@ -782,6 +782,11 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   /* 【238】グランド予約フォームの入力欄サイズ統一（GAS時代の #view-gform 前提が効いていなかった） */
   #view-ground input[type="date"], #view-ground input[type="time"], #view-ground input[type="number"] { width:100%; box-sizing:border-box; height:48px; min-width:0; font-size:16px; }
   /* 【245】iOS Safariの日付/時刻入力は固有サイズではみ出すため、グリッドで列幅を固定し内部表示もリセットする */
+  .notif-entry { display:flex; align-items:center; gap:8px; cursor:pointer; margin-bottom:10px; }
+  .notif-badge { background:#e0342b; color:#fff; font-size:12px; font-weight:800; min-width:22px; height:22px; border-radius:11px; display:flex; align-items:center; justify-content:center; padding:0 6px; }
+  .notif-row { display:flex; gap:10px; align-items:flex-start; cursor:pointer; margin-bottom:8px; }
+  .notif-kind { flex:none; font-size:11px; font-weight:800; border-radius:8px; padding:3px 8px; margin-top:1px; }
+  .notif-dot { flex:none; width:9px; height:9px; border-radius:50%; background:#e0342b; margin-top:6px; }
   .gf-row3 { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) minmax(0,1fr); gap:8px; }
   .gf-row2 { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; }
   .gf-row3 .field, .gf-row2 .field { min-width:0; }
@@ -965,6 +970,10 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 
   <section id="view-feedback" class="view">
     <div id="feedbackBox"></div>
+  </section>
+
+  <section id="view-notifs" class="view">
+    <div id="notifBox"></div>
   </section>
 
   <section id="view-equip" class="view">
@@ -1209,6 +1218,7 @@ var pubPastOpen = false;
 function togglePast_(){ pubPastOpen = !pubPastOpen; render(); }
 function pubListHtml_(){
   var today = todayStr_();
+  var notifHtml = notifEntryHtml_();
   var td = new Date(today + 'T00:00:00');
   var nearEnd = ymd_(new Date(td.getFullYear(), td.getMonth(), td.getDate() + 6));
   var pastStart = ymd_(new Date(td.getFullYear(), td.getMonth() - 2, td.getDate()));
@@ -1228,7 +1238,7 @@ function pubListHtml_(){
     html += '<div class="pub-past-hd" onclick="togglePast_()">終わった予定' + (historyLoaded ? '' : '（過去2ヶ月分）') + (pubPastOpen ? ' ▾' : ' ›') + '</div>';
     if (pubPastOpen) html += past.map(pubCardHtml_).join('');
   }
-  return html;
+  return notifHtml + html;
 }
 function pubCardHtml_(pl){
   var dist = supDist_(pl);
@@ -5057,17 +5067,17 @@ function renderStaffArea_(){
   box.innerHTML = '<div class="st-sec first">直近の予定</div>' + (top || '<p class="note">直近の予定はありません。</p>') +
     '<div class="st-div"></div><div class="st-sec">スタッフメニュー</div>' +
     '<div class="menu-grid">' +
+    menuCard_('mc-purple', '🗓️', 'p', 'スタッフ予定入力', '自分の参加・不参加を入力', 'openStaffAvail()') +
     menuCard_('mc-green', '👥', 'g', 'スタッフ予定一覧', '参加するスタッフを見る', 'openStaffList()') +
     menuCard_('mc-green', '🧭', 'g', 'コーチ配置', 'グループへの配置を決める', 'openCoachPlace()') +
-    menuCard_('mc-purple', '🗓️', 'p', 'スタッフ予定入力', '自分の参加・不参加を入力', 'openStaffAvail()') +
     '</div>' +
     '<div class="st-div"></div><div class="st-sec">メニュー</div>' +
     '<div class="menu-grid">' +
     menuCard_('mc-blue', '📅', 'b', 'チーム予定', '一覧・詳細（保護者と同じ）', 'exitStaffToPub_()') +
-    menuCard_('mc-green', '🏟️', 'g', 'グランド予約状況閲覧', '予約とキャンセル期日', 'openGround()') +
     menuCard_('mc-blue', '📋', 'b', '出欠ダッシュボード', '未回答・遅刻・欠席・早退を確認（閲覧のみ）', 'openAttDash_()') +
     menuCard_('mc-orange', '🧰', 'o', '道具リスト確認', 'リストの確認（閲覧のみ）', 'openEquip()') +
     menuCard_('mc-purple', '📩', 'p', '道具リクエスト', '道具係へ頼みたいことを書く' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEqReq()') +
+    menuCard_('mc-green', '🏟️', 'g', 'グランド予約状況閲覧', '予約とキャンセル期日', 'openGround()') +
     '</div>' +
     '<div class="note" style="text-align:center;margin-top:12px;">Aoba Hub ' + APP_VER_ + '</div>' +
     // 【184】スタッフ専用トップにもログアウト導線を置く（係メニュー最下部と同じ形式・実アカウントでログイン中の時のみ表示）
@@ -5422,6 +5432,45 @@ async function eqrWithdrawReq_(mid){
   renderEqReq_();
   showMsg('取り下げました。');
 }
+/* ===== 【253】お知らせ（アプリ内通知：確定・変更・中止・配車確定） ===== */
+function notifBase_(){ var b = null; try { b = localStorage.getItem('aoba_notif_base_v1'); if (!b) { b = new Date().toISOString(); localStorage.setItem('aoba_notif_base_v1', b); } } catch(e){ b = '9999'; } return b; }
+function notifSeen_(){ try { return JSON.parse(localStorage.getItem('aoba_notif_seen_v1') || '[]'); } catch(e){ return []; } }
+function notifDateLbl_(ds){ var d = new Date(ds + 'T00:00:00'); var w = ['日','月','火','水','木','金','土'][d.getDay()]; return (d.getMonth()+1) + '/' + d.getDate() + '（' + w + '）'; }
+function buildNotifs_(){
+  var base = notifBase_(); var today = todayStr_(); var out = [];
+  plans.forEach(function(p){
+    if (!p.date || p.date < today) return;
+    var lbl = notifDateLbl_(p.date);
+    if (p.status === '中止') { var t0 = p.upd_at || p.updated_at; if (t0 && t0 > base) out.push({ key: 'chushi:' + p.id + ':' + t0, kind: '中止', pid: p.id, time: t0, text: lbl + 'の予定が中止になりました', sub: '' }); }
+    else if (p.status === '確定' && p.upd_at && p.upd_at > base) {
+      if (p.change_text) out.push({ key: 'henko:' + p.id + ':' + p.upd_at, kind: '変更', pid: p.id, time: p.upd_at, text: lbl + 'の予定が変更になりました', sub: String(p.change_text) });
+      else out.push({ key: 'kakutei:' + p.id + ':' + p.upd_at, kind: '確定', pid: p.id, time: p.upd_at, text: lbl + 'の予定が確定しました', sub: '' });
+    }
+  });
+  Object.keys(confs || {}).forEach(function(pid){
+    var c = confs[pid]; var p = planById_(pid); if (!p || !c || !c.confirmed_at || p.date < today) return;
+    if (c.confirmed_at > base) out.push({ key: 'car:' + pid + ':' + c.confirmed_at, kind: '配車', pid: pid, time: c.confirmed_at, text: notifDateLbl_(p.date) + 'の配車のお知らせが確定しました', sub: '' });
+  });
+  out.sort(function(a, b){ return a.time < b.time ? 1 : (a.time > b.time ? -1 : 0); });
+  return out;
+}
+function notifUnread_(){ var seen = notifSeen_(); return buildNotifs_().filter(function(n){ return seen.indexOf(n.key) < 0; }); }
+function notifEntryHtml_(){
+  var un = 0; try { un = notifUnread_().length; } catch(e) {}
+  return '<div class="card notif-entry" onclick="openNotifs_()"><span style="font-size:17px;">🔔</span><span style="flex:1;font-weight:700;">お知らせ</span>' + (un ? '<span class="notif-badge">' + un + '</span>' : '<span style="color:#9aa7b5;font-size:12px;">新しいお知らせはありません</span>') + '<span style="color:#9aa7b5;">›</span></div>';
+}
+function openNotifs_(){
+  var box = document.getElementById('notifBox'); if (!box) return;
+  var list = buildNotifs_(); var seen = notifSeen_();
+  var rows = list.map(function(n){
+    var isNew = seen.indexOf(n.key) < 0;
+    var kc = n.kind === '中止' ? 'background:#fdecec;color:#b03a3a;' : (n.kind === '変更' ? 'background:#fff4e0;color:#a35b00;' : 'background:#e8f3ec;color:#20703c;');
+    return '<div class="card notif-row" onclick="openDetail(\'' + n.pid + '\')"><span class="notif-kind" style="' + kc + '">' + n.kind + '</span><div style="flex:1;min-width:0;"><div style="font-weight:' + (isNew ? '800' : '600') + ';font-size:14px;">' + esc(n.text) + '</div>' + (n.sub ? '<div style="font-size:12px;color:#5a6472;margin-top:2px;">' + esc(n.sub) + '</div>' : '') + '<div style="font-size:11px;color:#9aa7b5;margin-top:2px;">' + fmtAt_(n.time) + '</div></div>' + (isNew ? '<span class="notif-dot"></span>' : '') + '</div>';
+  }).join('');
+  box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'pub\')">‹ チーム予定</button>' + (rows || '<div class="card"><p class="note" style="margin:0;">お知らせはまだありません。</p></div>');
+  try { var all = list.map(function(n){ return n.key; }); localStorage.setItem('aoba_notif_seen_v1', JSON.stringify(all)); } catch(e) {}
+  showView_('notifs'); window.scrollTo(0, 0);
+}
 function openFeedback(){ requireRole_('admin', function(){ renderFeedback_(); showView_('feedback'); window.scrollTo(0,0); }); }
 function renderFeedback_(){
   var box = document.getElementById('feedbackBox'); if (!box) return;
@@ -5430,7 +5479,7 @@ function renderFeedback_(){
     '<p class="note" style="margin:0 0 8px;">投稿は全画面の 📮 ボタンからできます。</p>' + fbListHtml_() + '</div>';
 }
 /* ===== ご意見箱 FAB＋ボトムシート（全画面共通） ===== */
-var FB_VIEW_LABELS_ = { pub: '予定一覧', detail: '予定詳細', cars: '配車のお知らせ', att: '出欠', support: 'サポート', staff: '係メニュー', assign: '配車割当', ground: 'グランド予約', supassign: 'サポート割当', planedit: '予定入力', masters: 'マスタ管理', staffarea: 'スタッフ専用', stafflist: 'スタッフ予定一覧', coachplace: 'コーチ配置', feedback: 'ご意見箱', equip: '道具リスト', notice: '配信文作成' };
+var FB_VIEW_LABELS_ = { pub: '予定一覧', detail: '予定詳細', cars: '配車のお知らせ', att: '出欠', support: 'サポート', staff: '係メニュー', assign: '配車割当', ground: 'グランド予約', supassign: 'サポート割当', planedit: '予定入力', masters: 'マスタ管理', staffarea: 'スタッフ専用', stafflist: 'スタッフ予定一覧', coachplace: 'コーチ配置', feedback: 'ご意見箱', notifs: 'お知らせ', equip: '道具リスト', notice: '配信文作成' };
 var fbKindVal_ = '不具合';
 function fbViewName_(){ return FB_VIEW_LABELS_[curViewKey_] || curViewKey_ || ''; }
 function fbOpen_(){
@@ -6581,13 +6630,13 @@ function renderStaff_(){
     menuCard_('mc-purple', '🤝', 'p', 'サポート割当', '期間と自動割当', 'openSupAssign()', profBadge_('サポート') + roChip_('supassign'), roGreyCls_('supassign')) +
     menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '予約とキャンセル期日', 'openGround()', profBadge_('グランド') + roChip_('ground'), roGreyCls_('ground')) +
     ((authUser && !isAnonUser_()) ? menuCard_('mc-purple', '📝', 'p', '係登録申請', 'やりたい係を伝える', 'openRoleReq()') : '') +
-    (hasRole_('admin') ? menuCard_('mc-orange', '📮', 'o', 'ご意見箱', '届いた声を見る （未対応 ' + fbOpenN + '件）', 'openFeedback()') : '') +
     '</div>' +
     '<div class="st-div"></div><div class="st-sec">管理者メニュー</div>' +
     '<div class="menu-grid">' +
     menuCard_('mc-orange', '📚', 'b', 'マスタ管理', '確認・編集と書き出し', 'openMasters()', '', roGreyCls_('masters')) +
     (hasRole_('admin') ? menuCard_('mc-orange', '🔑', 'o', 'アカウント管理', '申請の承認・権限と家族の登録', 'openAcctAdmin()') : '') +
     menuCard_('mc-green', '👤', 'g', 'スタッフ専用トップ', 'スタッフ予定の入力・確認', 'openStaffArea()', '', roGreyCls_('stafftop')) +
+    (hasRole_('admin') ? menuCard_('mc-orange', '📮', 'o', 'ご意見箱', '届いた声を見る （未対応 ' + fbOpenN + '件）', 'openFeedback()') : '') +
     '</div>' +
     '<div class="note" style="text-align:center;margin-top:16px;">Aoba Hub ' + APP_VER_ + '</div>' +
     ((authUser && !isAnonUser_()) ? '<div style="text-align:center;margin-top:10px;"><a href="javascript:void(0)" onclick="authLogout_()" style="font-size:12px;color:#66707c;">ログアウト</a></div>' : '');
@@ -7252,6 +7301,7 @@ async function saveAtt(pid){
 }
 var VIEW_HD_R_ = {
   pub: ['チーム予定', '青葉ボーイズ ｜ みんなの予定'],
+  notifs: ['お知らせ', '青葉ボーイズ ｜ みんなの予定'],
   detail: ['活動サポートツール', '青葉ボーイズ ｜ みんなの予定'],
   cars: ['配車を見る', '全員向け表示'],
   att: ['出欠入力', '予定を選んで入力してください'],
@@ -7300,10 +7350,10 @@ function showView_(v){
   // 【167】係メニュー（view-staff）へ戻る操作は「スタッフ専用を出る」操作でもあるので、スタッフモードを解除する
   if (v === 'staff' && staffModeOn_()) staffModeOff_();
   var msgEl = document.getElementById('msg'); if (msgEl) msgEl.style.display = 'none';
-  ['pub','detail','cars','att','support','staff','assign','staffsel','attdash','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist','coachplace','rolereq','acctadmin'].forEach(function(k){
+  ['pub','detail','cars','att','support','staff','assign','staffsel','attdash','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist','coachplace','rolereq','acctadmin','notifs'].forEach(function(k){
     document.getElementById('view-' + k).classList.toggle('active', k === v);
   });
-  var tab = (v === 'detail' || v === 'cars') ? 'pub' : ((v === 'assign' || v === 'staffsel' || v === 'attdash' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist' || v === 'coachplace' || v === 'rolereq' || v === 'acctadmin') ? 'staff' : v);
+  var tab = (v === 'detail' || v === 'cars' || v === 'notifs') ? 'pub' : ((v === 'assign' || v === 'staffsel' || v === 'attdash' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist' || v === 'coachplace' || v === 'rolereq' || v === 'acctadmin') ? 'staff' : v);
   ['pub','att','support','staff'].forEach(function(k){
     document.getElementById('btab-' + k).classList.toggle('active', k === tab);
   });
