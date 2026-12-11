@@ -781,6 +781,13 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .seg-ro .seg-it.on { background:#14273f; color:#fff; }
   /* 【238】グランド予約フォームの入力欄サイズ統一（GAS時代の #view-gform 前提が効いていなかった） */
   #view-ground input[type="date"], #view-ground input[type="time"], #view-ground input[type="number"] { width:100%; box-sizing:border-box; height:48px; min-width:0; font-size:16px; }
+  /* 【245】iOS Safariの日付/時刻入力は固有サイズではみ出すため、グリッドで列幅を固定し内部表示もリセットする */
+  .gf-row3 { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) minmax(0,1fr); gap:8px; }
+  .gf-row2 { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:8px; }
+  .gf-row3 .field, .gf-row2 .field { min-width:0; }
+  #view-ground input[type="date"], #view-ground input[type="time"] { -webkit-appearance:none; appearance:none; text-align:left; padding:8px; }
+  #view-ground input[type="date"]::-webkit-date-and-time-value, #view-ground input[type="time"]::-webkit-date-and-time-value { margin:0; text-align:left; }
+  #view-ground input[type="date"]::-webkit-calendar-picker-indicator, #view-ground input[type="time"]::-webkit-calendar-picker-indicator { margin:0; padding:0; }
   .eq-grow-sp { flex:none; display:flex; align-items:center; gap:8px; }
   .eq-grow-sp .eq-badge { white-space:nowrap; }
   .hd-mark { margin-right: 10px; }
@@ -3039,15 +3046,15 @@ function renderGroundForm_(box){
       ? '<label class="field"><span>施設名</span><select id="gf-place" onchange="document.getElementById(\'gf-place-free-wrap\').style.display = this.value===\'__other\' ? \'block\' : \'none\'; gGuideShow_()">' + opts + '</select></label>' +
         '<div id="gf-place-free-wrap" style="display:' + (isOther ? 'block' : 'none') + ';"><label class="field"><span>施設名（その他）</span><input type="text" id="gf-place-other" oninput="gGuideShow_()" placeholder="例：保土ヶ谷球場" value="' + (isOther ? esc(curPlace) : '') + '"></label></div><div id="gf-guide"></div>'
       : '<label class="field"><span>施設名</span><input type="text" id="gf-place-other" oninput="gGuideShow_()" placeholder="例：保土ヶ谷球場" value="' + esc(curPlace) + '"></label><div id="gf-guide"></div>') +
-    // 【238】実機で日付・時刻欄がはみ出したため、日付は単独行・開始終了は2列に組み直し（旧204の1行3列は廃止）
-    '<label class="field"><span>利用日付</span><input type="date" id="gf-date" value="' + esc(r.date || gSelDate) + '"></label>' +
-    '<div class="row2"><label class="field"><span>開始</span><input type="time" id="gf-start" value="' + esc(r.start_time || '09:00') + '"></label>' +
+    // 【245】利用日付・開始・終了は同じ行（グリッドで列幅を固定。iOSではみ出さない形）
+    '<div class="gf-row3"><label class="field"><span>利用日付</span><input type="date" id="gf-date" value="' + esc(r.date || gSelDate) + '"></label>' +
+    '<label class="field"><span>開始</span><input type="time" id="gf-start" value="' + esc(r.start_time || '09:00') + '"></label>' +
     '<label class="field"><span>終了</span><input type="time" id="gf-end" value="' + esc(r.end_time || '17:00') + '"></label></div>' +
     '<span class="note" style="display:block;margin:6px 0 2px;">状態</span><div class="stchips" id="gf-status">' +
     GROUND_STATUS.map(function(st){ return '<span class="stchip" data-st="' + st + '" onclick="gSetStatus_(\'' + st + '\')">' + st + '</span>'; }).join('') + '</div>' +
-    '<div class="row2"><label class="field"><span>キャンセル期日</span><input type="date" id="gf-deadline" value="' + esc(r.cancel_deadline || '') + '"></label>' +
+    '<div class="gf-row2"><label class="field"><span>キャンセル期日</span><input type="date" id="gf-deadline" value="' + esc(r.cancel_deadline || '') + '"></label>' +
     '<label class="field"><span>期日の時刻（任意）</span><input type="time" id="gf-deadtime" value="' + esc(r.cancel_time || '') + '"></label></div>' +
-    '<label class="field"><span>使用料（円）</span><input type="number" id="gf-fee" placeholder="2500" value="' + (r.fee != null ? r.fee : '') + '"></label>' +
+    '<label class="field" style="width:50%;"><span>使用料（円）</span><input type="number" id="gf-fee" placeholder="2500" value="' + (r.fee != null ? r.fee : '') + '"></label>' +
     '<label class="field"><span>メモ（面・区分・備考）</span><textarea id="gf-memo" rows="4">' + esc(r.memo || '') + '</textarea></label>' +
     (staffModeOn_() ? '' : '<button class="primary" type="button" onclick="gSave_()">' + (gEditId ? '更新する' : '保存する') + '</button>') +
     '<p class="note" id="gm" style="margin:6px 0 0;"></p>' +
