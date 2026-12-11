@@ -1231,7 +1231,13 @@ function famBarSync_(){
     bar.innerHTML = '<span class="fb-ava">' + esc(lbl.charAt(0)) + '</span><span class="fb-nm">' + esc(lbl) + 'さん</span>';
     bar.classList.remove('clickable'); bar.onclick = null;
   } else {
-    bar.innerHTML = '<span class="fb-ava">？</span><span class="fb-nm">家族が未選択です</span>';
+    // 【280】ロール持ちアカウント（管理者など）で家族が無い場合は、未選択ではなく表示名を出す
+    var dn = (authUser && !isAnonUser_() && myRoles.length) ? (profiles[authUser.id] || '') : '';
+    if (dn) {
+      bar.innerHTML = '<span class="fb-ava">' + esc(dn.charAt(0)) + '</span><span class="fb-nm">' + esc(dn) + '</span>';
+    } else {
+      bar.innerHTML = '<span class="fb-ava">？</span><span class="fb-nm">家族が未選択です</span>';
+    }
     bar.classList.remove('clickable');
     bar.onclick = null;
   }
