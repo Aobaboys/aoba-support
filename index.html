@@ -696,6 +696,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   /* 【238】グランド予約フォームの入力欄サイズ統一（GAS時代の #view-gform 前提が効いていなかった） */
   #view-ground input[type="date"], #view-ground input[type="time"], #view-ground input[type="number"] { width:100%; box-sizing:border-box; height:48px; min-width:0; font-size:16px; }
   /* 【245】iOS Safariの日付/時刻入力は固有サイズではみ出すため、グリッドで列幅を固定し内部表示もリセットする */
+  .todo-row { display:flex; align-items:center; gap:8px; padding:9px 0; border-top:1px solid #eef1f6; cursor:pointer; font-size:14px; }
   .notif-entry { display:flex; align-items:center; gap:8px; cursor:pointer; margin-bottom:10px; }
   .notif-badge { background:#e0342b; color:#fff; font-size:12px; font-weight:800; min-width:22px; height:22px; border-radius:11px; display:flex; align-items:center; justify-content:center; padding:0 6px; }
   .notif-row { display:flex; gap:10px; align-items:flex-start; cursor:pointer; margin-bottom:8px; }
@@ -1079,7 +1080,7 @@ var peId = '', peGroups = [];
 var reports = [], repImports = [], repView = '', repDate = '', repGroups = [];
 var staffList = [], mstEdit = null;
 var staffAvail = {}, saStaffId = '', saEdit = {}, saPreviewId = '';
-var feedback = [], eqItems = [], eqChecks = {}, eqReqs = [], eqPlanId = '', ridersM = [];
+var feedback = [], eqItems = [], eqChecks = {}, eqReqs = [], eqPlanId = '', ridersM = [], pendingReqN = 0;
 var eqThreads = {}, eqMsgs = [], eqInboxOpen = {}, eqrPlanId = '', curViewKey_ = 'pub';
 var noticePlanId = '', savMonth = '', slMonth = '', fbOpen = false;
 var noticeText = '', noticeReason = '雨の為', noticeStatus = '', noticeStatusOk = true;
@@ -1132,7 +1133,7 @@ var pubPastOpen = false;
 function togglePast_(){ pubPastOpen = !pubPastOpen; render(); }
 function pubListHtml_(){
   var today = todayStr_();
-  var notifHtml = notifEntryHtml_();
+  var notifHtml = notifEntryHtml_() + myTodoHtml_();
   var td = new Date(today + 'T00:00:00');
   var nearEnd = ymd_(new Date(td.getFullYear(), td.getMonth(), td.getDate() + 6));
   var pastStart = ymd_(new Date(td.getFullYear(), td.getMonth() - 2, td.getDate()));
@@ -3130,8 +3131,8 @@ function renderSupport_(){
     '</div></div>' +
     '<div class="sd-h">サポートメニュー</div>' +
     '<div class="menu-grid">' +
-    menuCard_('mc-green', '📋', 'g', '活動報告', 'その日の活動を報告する（全員）', 'supGo_(\'report\')') +
-    menuCard_('mc-purple', '🤝', 'p', 'サポート予定', '決まったサポートを確認する（全員）', 'supGo_(\'roster\')') +
+    menuCard_('mc-green', '📋', 'g', '活動報告', '活動が完了したら、3日以内に報告する', 'supGo_(\'report\')') +
+    menuCard_('mc-purple', '🤝', 'p', 'サポート予定', '一覧で表示', 'supGo_(\'roster\')') +
     menuCard_('mc-orange', '📅', 'o', 'サポート予定申告', '都合の悪い日を入れる（全員）', 'supGo_(\'apply\')') +
     '</div>' +
     '<div id="sd-picker" style="display:none;"><div class="att-pick-dim" onclick="sdPickerClose_()"></div>' +
@@ -5347,6 +5348,30 @@ async function eqrWithdrawReq_(mid){
   showMsg('取り下げました。');
 }
 /* ===== 【253】お知らせ（アプリ内通知：確定・変更・中止・配車確定） ===== */
+/* ===== 【268】あなたの入力（未完了の自分の入力をチーム予定トップに出す） ===== */
+function myTodoHtml_(){
+  var fid = myFamId_(); if (!fid || !famById_(fid)) return '';
+  var today = todayStr_(); var items = [];
+  var mine = players[fid] || [];
+  plans.forEach(function(p){
+    if (p.status === '中止' || p.date < today) return;
+    var attMap = att[p.id] || {};
+    var playerMissing = mine.some(function(pl){ return !attMap[pl.id]; });
+    if (playerMissing) { items.push({ label: notifDateLbl_(p.date) + 'の出欠が未入力', act: "openAttFor_('" + p.id + "')" }); return; }
+    if (!isNightPlan_(p)) {
+      var rp = respOf_(p.id, fid);
+      if (!rp.father || !rp.mother || !rp.car) items.push({ label: notifDateLbl_(p.date) + 'の父母・車の入力が未完了', act: "openAttFor_('" + p.id + "')" });
+    }
+  });
+  var cur = null; var td = todayDs_();
+  supPeriods.forEach(function(pr){ if (pr.end_date >= td && (!cur || pr.start_date < cur.start_date)) cur = pr; });
+  if (cur && fid && !((supAns[cur.id] || {})[fid])) items.push({ label: 'サポート申告（' + Number(cur.start_date.slice(5, 7)) + '〜' + Number(cur.end_date.slice(5, 7)) + '月分）が未入力', act: "todoGoApply_()" });
+  if (!items.length) return '';
+  var rows = items.slice(0, 4).map(function(it){ return '<div class="todo-row" onclick="' + it.act + '"><span style="flex:1;">' + esc(it.label) + '</span><span style="color:#9aa7b5;">›</span></div>'; }).join('');
+  if (items.length > 4) rows += '<div class="note" style="padding-top:4px;">ほか ' + (items.length - 4) + ' 件</div>';
+  return '<div class="card" style="margin-bottom:10px;"><div style="font-weight:800;font-size:14px;">あなたの入力</div>' + rows + '</div>';
+}
+function todoGoApply_(){ tabGo('support'); supGo_('apply'); }
 function notifBase_(){ var b = null; try { b = localStorage.getItem('aoba_notif_base_v1'); if (!b) { b = new Date().toISOString(); localStorage.setItem('aoba_notif_base_v1', b); } } catch(e){ b = '9999'; } return b; }
 function notifSeen_(){ try { return JSON.parse(localStorage.getItem('aoba_notif_seen_v1') || '[]'); } catch(e){ return []; } }
 function notifDateLbl_(ds){ var d = new Date(ds + 'T00:00:00'); var w = ['日','月','火','水','木','金','土'][d.getDay()]; return (d.getMonth()+1) + '/' + d.getDate() + '（' + w + '）'; }
@@ -6548,9 +6573,9 @@ function renderStaff_(){
     '<div class="st-div"></div><div class="st-sec">管理者メニュー</div>' +
     '<div class="menu-grid">' +
     menuCard_('mc-orange', '📚', 'b', 'マスタ管理', '', 'openMasters()', '', roGreyCls_('masters')) +
-    (hasRole_('admin') ? menuCard_('mc-orange', '🔑', 'o', 'アカウント管理', '申請の承認・権限と家族の登録', 'openAcctAdmin()') : '') +
+    (hasRole_('admin') ? menuCard_('mc-orange', '🔑', 'o', 'アカウント管理', '申請の承認・権限と家族の登録', 'openAcctAdmin()', pendingReqN ? '<span class="notif-badge">' + pendingReqN + '</span>' : '') : '') +
     menuCard_('mc-green', '👤', 'g', 'スタッフ専用ページ', '', 'openStaffArea()', '', roGreyCls_('stafftop')) +
-    (hasRole_('admin') ? menuCard_('mc-orange', '📮', 'o', 'ご意見箱', '（未読 ' + fbOpenN + '件）', 'openFeedback()') : '') +
+    (hasRole_('admin') ? menuCard_('mc-orange', '📮', 'o', 'ご意見箱', '', 'openFeedback()', fbOpenN ? '<span class="notif-badge">' + fbOpenN + '</span>' : '') : '') +
     '</div>' +
     '<div class="note" style="text-align:center;margin-top:16px;">Aoba Hub ' + APP_VER_ + '</div>' +
     ((authUser && !isAnonUser_()) ? '<div style="text-align:center;margin-top:10px;"><a href="javascript:void(0)" onclick="authLogout_()" style="font-size:12px;color:#66707c;">ログアウト</a></div>' : '');
@@ -8300,7 +8325,8 @@ async function load(){
     q_(sb.from('app_profiles').select('*')),
     q_(sb.from('notice_texts').select('*').order('sort')),
     q_(sb.from('plan_templates').select('*').order('sort')),
-    q_(sb.from('ground_guides').select('*'))
+    q_(sb.from('ground_guides').select('*')),
+    q_(sb.from('role_requests').select('id').eq('status', 'pending'))
   ]));
   plans = rs[0].data || [];
   meAll = { families: rs[1].data || [], players: rs[2].data || [], cars: rs[3].data || [], places: rs[4].data || [], staff: rs[9].data || [], equipment_items: rs[12].data || [], absence_contacts: rs[13].data || [], riders: rs[15].data || [], notice_texts: rs[18].data || [], plan_templates: rs[19].data || [] };
@@ -8320,6 +8346,7 @@ async function load(){
   absenceContacts = live_(rs[13].data);
   eqTpls = {}; (rs[14].data || []).forEach(function(r){ (eqTpls[r.name] = eqTpls[r.name] || {})[r.item_id] = r.qty; });
   groundGuides = {}; (rs[20].data || []).forEach(function(r){ groundGuides[r.place_name] = r; });
+  pendingReqN = (rs[21].data || []).length;
   ridersM = live_(rs[15].data);
   noticeTexts = live_(rs[18].data);
   planTpls = live_(rs[19].data);
