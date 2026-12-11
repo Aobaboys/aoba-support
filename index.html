@@ -2829,7 +2829,7 @@ function renderGround_(){
         '<div class="ro-ok" style="margin-top:8px;">' + cells + '</div>' +
         '<h3 style="margin:12px 0 6px;">' + esc(gSelDate) + ' の予約</h3>' + (dayRows || '<p class="note">予約はありません</p>')) +
     '</div>' +
-    gGuideCardHtml_() +
+    (staffModeOn_() ? '' : gGuideCardHtml_()) +
     histBtn_('過去の予約も読み込む（2ヶ月より前）');
 }
 function gMove_(d){
@@ -3235,13 +3235,14 @@ function renderApply_(box){
       (done ? '<div class="mod-r2">' + (days || '<span class="note">都合の悪い日なし</span>') + '</div>' : '') + '</div>';
   });
   if (!shown) statusRows = '<p class="note">この絞り込みでは表示する家族がありません。</p>';
+  var supClosed = !!(per && per.assigned_at);
   box.innerHTML = '<button class="back-link" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
     '<div class="card" style="margin-top:10px;"><h2 style="margin-top:0;">⚾ サポート予定申告（都合の悪い日）</h2>' +
     '<label class="field"><span>期間</span><select onchange="supPeriodId=this.value; renderSupport_();">' + perOpts + '</select></label>' +
-    '<p class="note">その期間の土日・祝日のうち、サポート当番をできない日（都合の悪い日）をすべて選んで保存してください。できない日が無い場合は、そのまま保存してください（選んだ日は赤くなります）。</p>' +
-    (!per ? '<p class="note">申告できる期間がまだ作られていません。係が期間を作るまでお待ちください。</p>' : (fid ? daysHtml : '<p class="note">家族が選ばれていません。家族を選ぶと、日付が出ます。</p>')) +
-    '<div class="att-savebar"><button class="primary" type="button" onclick="saveNg_()">都合を保存する</button>' +
-    '<p class="note" id="sm" style="margin:6px 0 0;"></p></div>' +
+    (supClosed ? '<p class="note" style="color:#b3261e;font-weight:700;">この期間の申告は締め切りました（割当が決まっています）。変更はサポート係に相談してください。</p>' : '<p class="note">その期間の土日・祝日のうち、サポート当番をできない日（都合の悪い日）をすべて選んで保存してください。できない日が無い場合は、そのまま保存してください（選んだ日は赤くなります）。</p>') +
+    (!per ? '<p class="note">申告できる期間がまだ作られていません。係が期間を作るまでお待ちください。</p>' : (supClosed ? '' : (fid ? daysHtml : '<p class="note">家族が選ばれていません。家族を選ぶと、日付が出ます。</p>'))) +
+    (supClosed ? '' : '<div class="att-savebar"><button class="primary" type="button" onclick="saveNg_()">都合を保存する</button>' +
+    '<p class="note" id="sm" style="margin:6px 0 0;"></p></div>') +
     '<h3>みんなの入力状況</h3>' +
     '<div class="mod-prog g"><div style="width:' + pct + '%"></div></div>' +
     '<p class="note" style="margin:2px 0 0;">入力済み ' + ansCount + ' / ' + total + '家族</p>' +
@@ -3262,6 +3263,7 @@ function pickSupFam_(fid){
 function applySupFam_(fid){ profile.familyId = fid || ''; saveProfile_(); famBarSync_(); renderSupport_(); }
 async function saveNg_(){
   var per = supPeriod_(); var fid = myFamId_();
+  if (per && per.assigned_at) { var m0 = document.getElementById('sm'); if (m0) m0.textContent = 'この期間の申告は締め切りました'; return; }
   var msg = document.getElementById('sm');
   if (!per || !fid) { if (msg) msg.textContent = '期間と家族を確認してください'; return; }
   var bad = [];
@@ -3478,6 +3480,8 @@ async function autoSup_(){
   });
   saSel = result;
   await saveSup_();
+  var ru = await sb.from('support_periods').update({ assigned_at: new Date().toISOString() }).eq('id', per.id);
+  if (!ru.error) per.assigned_at = new Date().toISOString();
   var m3 = document.getElementById('sam');
   if (m3) m3.textContent = '自動で割り振りました。' + (missing.length ? ' 割り振れなかった日：' + missing.map(supFmtDate2_).join('、') : '');
 }
@@ -4965,11 +4969,9 @@ function renderStaffArea_(){
   var upcoming = dashPlans_();
   var top = upcoming.map(function(pl){
     var names = [];
-    Object.keys(staffAvail).forEach(function(sid){
-      var a = staffAvail[sid] && staffAvail[sid][pl.date];
-      if (a && a.status === '参加') { var st = staffById_(sid); if (st) names.push(st.name); }
-    });
-    var pills = names.length ? names.map(function(n){ return '<span class="mpill done">' + esc(n) + '</span>'; }).join(' ') : '<span style="color:#9aa7b5;">まだ回答なし</span>';
+    var psgT = planStaff[pl.id] || {};
+    Object.keys(psgT).forEach(function(k){ ((psgT[k] || {}).staff_names || []).forEach(function(n){ if (names.indexOf(n) < 0) names.push(n); }); });
+    var pills = names.length ? names.map(function(n){ return '<span class="mpill done">' + esc(n) + '</span>'; }).join(' ') : '<span style="color:#9aa7b5;">まだ配置なし</span>';
     var glines = (groups[pl.id] || []).map(function(g){
       return '<div class="att-pcard-g stafftop-g">' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>';
     }).join('');
@@ -4982,17 +4984,17 @@ function renderStaffArea_(){
   box.innerHTML = '<div class="st-sec first">直近の予定</div>' + (top || '<p class="note">直近の予定はありません。</p>') +
     '<div class="st-div"></div><div class="st-sec">スタッフメニュー</div>' +
     '<div class="menu-grid">' +
-    menuCard_('mc-purple', '🗓️', 'p', 'スタッフ予定入力', '自分の参加・不参加を入力', 'openStaffAvail()') +
-    menuCard_('mc-green', '👥', 'g', 'スタッフ予定一覧', '参加するスタッフを見る', 'openStaffList()') +
-    menuCard_('mc-green', '🧭', 'g', 'コーチ配置', 'グループへの配置を決める', 'openCoachPlace()') +
+    menuCard_('mc-purple', '🗓️', 'p', 'スタッフ予定入力', '自分の予定を入力', 'openStaffAvail()') +
+    menuCard_('mc-green', '👥', 'g', 'スタッフ予定一覧', '参加可能なスタッフを見る', 'openStaffList()') +
+    menuCard_('mc-green', '🧭', 'g', 'コーチ配置', '活動への配置を決める', 'openCoachPlace()', '<span class="ro-chip">ヘッドコーチ</span>') +
     '</div>' +
     '<div class="st-div"></div><div class="st-sec">メニュー</div>' +
     '<div class="menu-grid">' +
-    menuCard_('mc-blue', '📅', 'b', 'チーム予定', '一覧・詳細（保護者と同じ）', 'exitStaffToPub_()') +
-    menuCard_('mc-blue', '📋', 'b', '出欠ダッシュボード', '未回答・遅刻・欠席・早退を確認（閲覧のみ）', 'openAttDash_()') +
-    menuCard_('mc-orange', '🧰', 'o', '道具リスト確認', 'リストの確認（閲覧のみ）', 'openEquip()') +
+    menuCard_('mc-blue', '📅', 'b', 'チーム予定', '', 'exitStaffToPub_()', '<span class="ro-chip">閲覧のみ</span>') +
+    menuCard_('mc-blue', '📋', 'b', '出欠ダッシュボード', '出欠状況を一覧で確認', 'openAttDash_()', '<span class="ro-chip">閲覧のみ</span>') +
+    menuCard_('mc-orange', '🧰', 'o', '道具リスト', 'リストの確認', 'openEquip()', '<span class="ro-chip">閲覧のみ</span>') +
     menuCard_('mc-purple', '📩', 'p', '道具リクエスト', '道具係へ頼みたいことを書く' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEqReq()') +
-    menuCard_('mc-green', '🏟️', 'g', 'グランド予約状況閲覧', '予約とキャンセル期日', 'openGround()') +
+    menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '', 'openGround()', '<span class="ro-chip">閲覧のみ</span>') +
     '</div>' +
     '<div class="note" style="text-align:center;margin-top:12px;">Aoba Hub ' + APP_VER_ + '</div>' +
     // 【184】スタッフ専用トップにもログアウト導線を置く（係メニュー最下部と同じ形式・実アカウントでログイン中の時のみ表示）
@@ -5021,16 +5023,7 @@ function renderStaffAvail_(){
   var myStaff = myStaffMatch_();
   var backHtml = '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="openStaffArea();return false;">‹ スタッフ専用トップ</a></div>';
   // 【181】スタッフ本人でない管理者は表示専用プレビュー（対象スタッフを選んで見るだけ。操作系は出さず、保存経路にはつながない）
-  var preview = false, target = myStaff, previewCands = [];
-  if (!myStaff && hasRole_('admin')) {
-    previewCands = staffList.filter(function(x){ return x.role === '監督' || x.role === 'コーチ'; });
-    if (previewCands.length) {
-      preview = true;
-      if (!previewCands.some(function(x){ return x.id === saPreviewId; })) saPreviewId = previewCands[0].id;
-      target = previewCands.filter(function(x){ return x.id === saPreviewId; })[0];
-      saEdit = {};
-    }
-  }
+  var target = myStaff;
   if (!target) {
     box.innerHTML = backHtml + '<div class="card"><p class="note" style="margin:0;">このアカウントはスタッフ名簿と紐づいていません。スタッフ予定の入力はできません。管理者に連絡してください。</p></div>';
     return;
@@ -5042,25 +5035,15 @@ function renderStaffAvail_(){
   var form = dates.map(function(ds, i){
     var cur = saCur_(ds);
     var past = ds < todayStr_();
-    var ro = preview || past;
+    var ro = past;
     return '<div class="sav-row"' + (past ? ' style="opacity:.55;"' : '') + '>' + dateBlock_(ds) + '<div class="sav-main">' +
       '<div class="chips sav-chips">' +
       '<span class="chip' + (cur === '参加' ? ' on' : '') + '"' + (ro ? '' : ' onclick="saSet_(\'' + ds + '\',\'参加\')"') + '>参加</span>' +
       '<span class="chip' + (cur === '不参加' ? ' on ng' : '') + '"' + (ro ? '' : ' onclick="saSet_(\'' + ds + '\',\'不参加\')"') + '>不参加</span>' +
       '</div>' +
-      '<input type="text" class="sav-memo" placeholder="メモ（任意）" value="' + esc(saMemo_(ds)) + '"' + (preview ? ' disabled' : ' oninput="saEdit[\'' + ds + '_memo\']=this.value"' + (past ? ' disabled' : '')) + '>' +
+      '<input type="text" class="sav-memo" placeholder="メモ（任意）" value="' + esc(saMemo_(ds)) + '"' + (' oninput="saEdit[\'' + ds + '_memo\']=this.value"' + (past ? ' disabled' : '')) + '>' +
       '</div></div>';
   }).join('');
-  if (preview) {
-    var opts = previewCands.map(function(x){ return '<option value="' + x.id + '"' + (x.id === saPreviewId ? ' selected' : '') + '>' + esc(x.name) + '（' + esc(x.role) + '）</option>'; }).join('');
-    box.innerHTML = backHtml +
-      monthNav_(savMonth, 'savMonthNav_') +
-      '<div class="kakari-ro-banner">管理者は表示のみです（入力は本人のみ）</div>' +
-      '<label class="field"><span>表示するスタッフ</span><select onchange="saPreviewSet_(this.value)">' + opts + '</select></label>' +
-      '<p class="note" style="margin:0 0 8px;">入力済み ' + answered + ' / ' + dates.length + '日</p>' +
-      form;
-    return;
-  }
   box.innerHTML = backHtml +
     monthNav_(savMonth, 'savMonthNav_') +
     '<p class="note" style="margin:0 0 8px;">入力済み ' + answered + ' / ' + dates.length + '日</p>' +
@@ -5071,7 +5054,6 @@ function renderStaffAvail_(){
     '<div class="att-savebar"><button class="primary" type="button" onclick="saveStaffAvail_()">' + (hasSaved ? '更新する' : '保存する') + '</button>' +
     '<p class="note" id="savm" style="margin:6px 0 0;"></p></div>';
 }
-function saPreviewSet_(sid){ saPreviewId = sid; saEdit = {}; renderStaffAvail_(); }
 function saSet_(ds, st){
   if (saCur_(ds) === st) { saEdit[ds] = ''; saEdit[ds + '_memo'] = ''; }
   else saEdit[ds] = st;
@@ -5110,7 +5092,7 @@ var cpPlanId = '', cpWork = {}, cpMemo = '';
 function cpCanEdit_(){
   if (hasRole_('admin')) return true;
   var ms = myStaffMatch_();
-  return !!(ms && ms.role === '監督');
+  return !!(ms && ms.is_head_coach);
 }
 function openCoachPlace(){
   var t = todayStr_();
@@ -5365,11 +5347,11 @@ function myTodoHtml_(){
   });
   var cur = null; var td = todayDs_();
   supPeriods.forEach(function(pr){ if (pr.end_date >= td && (!cur || pr.start_date < cur.start_date)) cur = pr; });
-  if (cur && fid && !((supAns[cur.id] || {})[fid])) items.push({ label: 'サポート申告（' + Number(cur.start_date.slice(5, 7)) + '〜' + Number(cur.end_date.slice(5, 7)) + '月分）が未入力', act: "todoGoApply_()" });
+  if (cur && fid && !cur.assigned_at && !((supAns[cur.id] || {})[fid])) items.push({ label: 'サポート申告（' + Number(cur.start_date.slice(5, 7)) + '〜' + Number(cur.end_date.slice(5, 7)) + '月分）が未入力', act: "todoGoApply_()" });
   if (!items.length) return '';
   var rows = items.slice(0, 4).map(function(it){ return '<div class="todo-row" onclick="' + it.act + '"><span style="flex:1;">' + esc(it.label) + '</span><span style="color:#9aa7b5;">›</span></div>'; }).join('');
   if (items.length > 4) rows += '<div class="note" style="padding-top:4px;">ほか ' + (items.length - 4) + ' 件</div>';
-  return '<div class="card" style="margin-bottom:10px;"><div style="font-weight:800;font-size:14px;">あなたの入力</div>' + rows + '</div>';
+  return '<div class="card" style="margin-bottom:10px;"><div style="font-weight:800;font-size:14px;">未対応のタスク</div>' + rows + '</div>';
 }
 function todoGoApply_(){ tabGo('support'); supGo_('apply'); }
 function notifBase_(){ var b = null; try { b = localStorage.getItem('aoba_notif_base_v1'); if (!b) { b = new Date().toISOString(); localStorage.setItem('aoba_notif_base_v1', b); } } catch(e){ b = '9999'; } return b; }
