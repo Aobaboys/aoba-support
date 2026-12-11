@@ -1167,6 +1167,7 @@ var staffList = [], mstEdit = null;
 var staffAvail = {}, saStaffId = '', saEdit = {}, saPreviewId = '';
 var feedback = [], eqItems = [], eqChecks = {}, eqReqs = [], eqPlanId = '', ridersM = [];
 var eqThreads = {}, eqMsgs = [], eqInboxOpen = {}, eqrPlanId = '', curViewKey_ = 'pub';
+var supBoard = [];
 var noticePlanId = '', savMonth = '', slMonth = '', fbOpen = false;
 var noticeText = '', noticeReason = '雨の為', noticeStatus = '', noticeStatusOk = true;
 var absenceContacts = [];
@@ -1559,7 +1560,7 @@ leftCell = '<div class="pub-act-l"><button class="primary" type="button" disable
 }
 var eqL = eqListFor_(pl.id, g.num);
 var rightCell = eqL
-? '<div class="pub-act-r"><button class="primary" type="button" style="width:100%;" onclick="openEquipFor_(\'' + pl.id + '\', \'' + (g.num || '') + '\')">🧰 道具リスト ›</button>' + eqPubNoteHtml_(eqL, g) + '</div>'
+? '<div class="pub-act-r"><button class="primary" type="button" style="width:100%;" onclick="openEquipFor_(\'' + pl.id + '\', \'' + (g.num || '') + '\')">道具リスト ›</button>' + eqPubNoteHtml_(eqL, g) + '</div>'
 : '<div class="pub-act-r"><button class="primary" type="button" disabled style="width:100%;opacity:.55;">道具リストは未確定です</button></div>';
 return '<div class="pub-gcard">' + band + '<div class="pub-gbody">' + placeHtml + tiles + schedHtml + supHtml +
 '<div class="pub-actrow">' + leftCell + rightCell + '</div></div></div>';
@@ -3176,12 +3177,14 @@ function renderSupport_(){
     if (supView === 'roster') hdSet_('サポート予定', '決まったサポートを確認');
     else if (supView === 'apply') hdSet_('サポート予定申告', '都合の悪い日を入れます');
     else if (supView === 'report' || supView === 'repform') hdSet_('活動報告', 'その日の活動を報告します');
+    else if (supView === 'board') hdSet_('サポート掲示板', 'サポート同士の連絡に');
     else hdSet_('サポート', '活動報告と申告');
   }
   if (supView === 'roster') { renderRoster_(box); return; }
   if (supView === 'apply') { renderApply_(box); return; }
   if (supView === 'report') { renderReportList_(box); return; }
   if (supView === 'repform') { renderReportForm_(box); return; }
+  if (supView === 'board') { renderSupBoard_(box); return; }
   var fid = myFamId_();
   var fam = famById_(fid);
   var today = todayDs_();
@@ -3219,6 +3222,7 @@ function renderSupport_(){
     menuCard_('mc-green', '📋', 'g', '活動報告', 'その日の活動を報告する（全員）', 'supGo_(\'report\')') +
     menuCard_('mc-purple', '🤝', 'p', 'サポート予定', '決まったサポートを確認する（全員）', 'supGo_(\'roster\')') +
     menuCard_('mc-orange', '📅', 'o', 'サポート予定申告', '都合の悪い日を入れる（全員）', 'supGo_(\'apply\')') +
+    menuCard_('mc-blue', '💬', 'b', 'サポート掲示板', 'サポート同士の連絡・相談（全員）', 'supGo_(\'board\')') +
     '</div>' +
     '<div id="sd-picker" style="display:none;"><div class="att-pick-dim" onclick="sdPickerClose_()"></div>' +
     '<div class="att-pick-sheet"><div class="att-pick-grab"></div>' +
@@ -3245,6 +3249,44 @@ function supGradesOn_(fid, ds){
 function supPersonHtml2_(m){
   var pills = m.grades.map(function(g){ return '<span class="gp g' + g + '">' + (g === 0 ? '6年' : g + '年') + '</span>'; }).join('');
   return '<span class="sup-person">' + esc(m.label) + pills + '</span>';
+}
+/* ===== 【255】サポート掲示板 ===== */
+function supBoardAuthor_(){
+  var fid = myFamId_(); var fam = famById_(fid);
+  if (fam) return { fid: fid, name: famLabel_(fam) + 'さん' };
+  var dn = myDisplayName_(); if (dn) return { fid: null, name: dn + 'さん' };
+  return null;
+}
+function renderSupBoard_(box){
+  var au = supBoardAuthor_();
+  var rows = supBoard.map(function(m){
+    var mine = !!(au && ((m.family_id && au.fid && m.family_id === au.fid) || m.author_name === au.name));
+    var canDel = mine || hasRole_('admin');
+    return '<div class="card" style="margin-bottom:8px;"><div style="display:flex;gap:8px;align-items:baseline;"><b style="font-size:13px;">' + esc(m.author_name) + '</b><span style="font-size:11px;color:#9aa7b5;">' + fmtAt_(m.created_at) + '</span>' + (canDel ? '<a href="javascript:void(0)" onclick="supBoardDel_(\'' + m.id + '\')" style="margin-left:auto;font-size:12px;color:#b03a3a;">削除</a>' : '') + '</div><div style="font-size:14px;margin-top:3px;white-space:pre-wrap;">' + esc(m.body) + '</div></div>';
+  }).join('');
+  box.innerHTML = '<button class="back-link" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">書き込む</h3>' +
+    (au ? '<p class="note" style="margin:0 0 6px;">名前：' + esc(au.name) + '</p><textarea id="sb-body" rows="3" placeholder="例：12/13のサポート、車を出せます" style="width:100%;box-sizing:border-box;"></textarea><div id="sb-msg" class="note" style="color:#c0392b;"></div><button class="primary" type="button" style="margin-top:8px;" onclick="supBoardPost_()">投稿する</button>'
+        : '<p class="note" style="margin:0;">書き込むには、先に出欠画面で家族を選んでください（係・スタッフはログインすると書けます）。</p>') +
+    '</div>' + (rows || '<p class="note">まだ書き込みはありません。</p>');
+}
+async function supBoardPost_(){
+  var au = supBoardAuthor_(); if (!au) return;
+  var ta = document.getElementById('sb-body'); var body = (ta.value || '').trim();
+  var msg = document.getElementById('sb-msg');
+  if (!body) { msg.textContent = '内容を入れてください。'; return; }
+  var row = { family_id: au.fid, author_id: (authUser && !isAnonUser_()) ? authUser.id : null, author_name: au.name, body: body };
+  var r = await sb.from('support_board').insert(row).select();
+  if (r.error) { msg.textContent = '投稿できませんでした: ' + r.error.message; return; }
+  if (r.data && r.data[0]) supBoard.unshift(r.data[0]);
+  renderSupport_();
+}
+async function supBoardDel_(id){
+  if (!confirm('この書き込みを削除しますか？')) return;
+  var r = await sb.from('support_board').delete().eq('id', id);
+  if (r.error) { alert('削除できませんでした: ' + r.error.message); return; }
+  supBoard = supBoard.filter(function(m){ return m.id !== id; });
+  renderSupport_();
 }
 function renderRoster_(box){
   var today = todayDs_();
@@ -6463,7 +6505,7 @@ function eqDashState_(pl){
     var l = lists[0];
     if (!l) return { st: '未', cls: 'wait' };
     if (l.state === '返却完了') return { st: '返却完了', cls: 'done' };
-    if (l.state === '確定') return { st: '確定済', cls: 'done' };
+    if (l.state === '確定') return { st: '確定', cls: 'done' };
     return { st: '下書き', cls: 'mid' };
   }
   return { st: '確定 ' + conf + '/' + gs.length, cls: conf === gs.length ? 'done' : (any ? 'mid' : 'wait') };
@@ -6519,14 +6561,13 @@ function dashCard_(pl){
     tiles += dashTile_(eqDs.st, eqDs.cls, '道具', "openEquipFor_('" + pl.id + "')");
   } else {
     var ans = answeredCount_(pl), tot = families.length;
-    tiles += dashTile_(ans >= tot ? '全家庭済' : ans + '/' + tot, ans >= tot ? 'done' : 'mid', '父母出欠', "openAttFor_('" + pl.id + "')");
+    tiles += dashTile_(ans >= tot ? '完了' : ans + '/' + tot, ans >= tot ? 'done' : 'mid', '父母出欠', "openAttFor_('" + pl.id + "')");
     if (!pubCarTargets_(pl).length) tiles += dashTile_('対象外', 'wait', '配車', "openAssign('" + pl.id + "')");
-    else if (confs[pl.id]) tiles += dashTile_('確定済', 'done', '配車', "openAssign('" + pl.id + "')");
+    else if (confs[pl.id]) tiles += dashTile_('確定', 'done', '配車', "openAssign('" + pl.id + "')");
     else if (Object.keys(planCars[pl.id] || {}).length) tiles += dashTile_('未確定', 'mid', '配車', "openAssign('" + pl.id + "')");
     else tiles += dashTile_('未', 'wait', '配車', "openAssign('" + pl.id + "')");
     tiles += dashTile_(eqDs.st, eqDs.cls, '道具', "openEquipFor_('" + pl.id + "')");
   }
-  tiles += dashTile_('開く', 'open', '配信文', "openNoticeFor_('" + pl.id + "')");
   var glines = (groups[pl.id] || []).map(function(g){
     return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>';
   }).join('');
@@ -6607,8 +6648,8 @@ function renderStaff_(){
   var dash = dashPlans_();
   var eqOpen = eqOpenCount_();
   var fbOpenN = feedback.filter(function(f){ return f.status !== '対応済み'; }).length;
-  var html = authCardHtml_() + '<a class="jump-link" href="javascript:void(0)" onclick="document.getElementById(\'staffMenuGrid\').scrollIntoView({behavior:\'smooth\'});">各係メニューへ ↓</a>' +
-    '<h3 style="margin:4px 0 8px;">直近予定ダッシュボード</h3>' +
+  var html = authCardHtml_() + '<a class="jump-link" href="javascript:void(0)" onclick="document.getElementById(\'staffMenuGrid\').scrollIntoView({behavior:\'smooth\'});">係メニューへ ↓</a>' +
+    '<h3 style="margin:4px 0 8px;">係ダッシュボード</h3>' +
     (dash.length ? dash.map(dashCard_).join('') : '<p class="note">直近の予定はありません。</p>') +
     '<div id="dashCancelPanel" class="card" style="display:none;margin-top:10px;"><h3 style="margin:0 0 6px;">中止の連絡</h3>' +
     '<p id="dc-plan-label" style="font-weight:bold;"></p>' +
@@ -6618,25 +6659,25 @@ function renderStaff_(){
     '<div style="height:8px"></div><button class="sub" type="button" onclick="copyDcText_()">コピーする</button> ' +
     '<button class="primary" type="button" style="background:#b03a3a;" onclick="dashCancelDo_()">この予定を中止にする</button></div>' +
     '<div style="margin-top:8px;"><button class="sub" type="button" onclick="dashCancelClose_()">閉じる</button></div></div>' +
-    '<div class="st-div"></div><div class="st-sec">各係メニュー</div>' +
+    '<div class="st-div"></div><div class="st-sec">係メニュー</div>' +
     '<div class="menu-grid" id="staffMenuGrid">' +
     menuCard_('mc-orange', '🗓️', 'o', '予定入力', '週末・ナイターの予定', 'openPlanList()', profBadge_('配信') + roChip_('planedit'), roGreyCls_('planedit')) +
-    menuCard_('mc-orange', '✉️', 'o', '配信文作成', 'LINE用テキスト', 'openNotice()', profBadge_('配信') + roChip_('notice'), roGreyCls_('notice')) +
+    menuCard_('mc-orange', '✉️', 'o', '配信文作成', 'LINE配信文作成', 'openNotice()', profBadge_('配信') + roChip_('notice'), roGreyCls_('notice')) +
     menuCard_('mc-blue', '🚗', 'b', '配車割当', '車と役割・割振り', 'openAssignTop()', profBadge_('配車') + roChip_('assign'), roGreyCls_('assign')) +
-    menuCard_('mc-blue', '🧑‍🏫', 'b', 'スタッフ選択', '来るスタッフをグループごとに選ぶ', 'openStaffSel_()', profBadge_('配車') + roChip_('staffsel'), roGreyCls_('staffsel')) +
+    menuCard_('mc-blue', '🧑‍🏫', 'b', 'スタッフ選択', 'スタッフをグループごとに選ぶ', 'openStaffSel_()', profBadge_('配車') + roChip_('staffsel'), roGreyCls_('staffsel')) +
     menuCard_('mc-blue', '📋', 'b', '出欠ダッシュボード', '未回答・遅刻・欠席・早退をまとめて確認', 'openAttDash_()', roChip_('attdash'), roGreyCls_('attdash')) +
-    menuCard_('mc-green', '🧰', 'g', '道具リスト作成', 'リスト作成・チェック管理' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEquip()', profBadge_('道具') + roChip_('equip'), roGreyCls_('equip')) +
-    menuCard_('mc-green', '🧺', 'g', '道具テンプレート', '練習・練習試合・公式戦の品目', 'openEqTemplates_()', profBadge_('道具') + roChip_('equip'), roGreyCls_('equip')) +
-    menuCard_('mc-purple', '🤝', 'p', 'サポート割当', '期間と自動割当', 'openSupAssign()', profBadge_('サポート') + roChip_('supassign'), roGreyCls_('supassign')) +
-    menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '予約とキャンセル期日', 'openGround()', profBadge_('グランド') + roChip_('ground'), roGreyCls_('ground')) +
-    ((authUser && !isAnonUser_()) ? menuCard_('mc-purple', '📝', 'p', '係登録申請', 'やりたい係を伝える', 'openRoleReq()') : '') +
+    menuCard_('mc-green', '🧰', 'g', '道具リスト', 'リスト作成・チェック管理' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEquip()', profBadge_('道具') + roChip_('equip'), roGreyCls_('equip')) +
+    menuCard_('mc-green', '🧺', 'g', '道具リストテンプレート管理', '練習・練習試合・公式戦の品目', 'openEqTemplates_()', profBadge_('道具') + roChip_('equip'), roGreyCls_('equip')) +
+    menuCard_('mc-purple', '🤝', 'p', 'サポート割当', '申告期間作成と自動割当', 'openSupAssign()', profBadge_('サポート') + roChip_('supassign'), roGreyCls_('supassign')) +
+    menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '予約状況管理', 'openGround()', profBadge_('グランド') + roChip_('ground'), roGreyCls_('ground')) +
+    ((authUser && !isAnonUser_()) ? menuCard_('mc-purple', '📝', 'p', '係登録申請', '', 'openRoleReq()') : '') +
     '</div>' +
     '<div class="st-div"></div><div class="st-sec">管理者メニュー</div>' +
     '<div class="menu-grid">' +
-    menuCard_('mc-orange', '📚', 'b', 'マスタ管理', '確認・編集と書き出し', 'openMasters()', '', roGreyCls_('masters')) +
+    menuCard_('mc-orange', '📚', 'b', 'マスタ管理', '', 'openMasters()', '', roGreyCls_('masters')) +
     (hasRole_('admin') ? menuCard_('mc-orange', '🔑', 'o', 'アカウント管理', '申請の承認・権限と家族の登録', 'openAcctAdmin()') : '') +
-    menuCard_('mc-green', '👤', 'g', 'スタッフ専用トップ', 'スタッフ予定の入力・確認', 'openStaffArea()', '', roGreyCls_('stafftop')) +
-    (hasRole_('admin') ? menuCard_('mc-orange', '📮', 'o', 'ご意見箱', '届いた声を見る （未対応 ' + fbOpenN + '件）', 'openFeedback()') : '') +
+    menuCard_('mc-green', '👤', 'g', 'スタッフ専用ページ', 'スタッフ予定の入力・確認', 'openStaffArea()', '', roGreyCls_('stafftop')) +
+    (hasRole_('admin') ? menuCard_('mc-orange', '📮', 'o', 'ご意見箱', '（未読 ' + fbOpenN + '件）', 'openFeedback()') : '') +
     '</div>' +
     '<div class="note" style="text-align:center;margin-top:16px;">Aoba Hub ' + APP_VER_ + '</div>' +
     ((authUser && !isAnonUser_()) ? '<div style="text-align:center;margin-top:10px;"><a href="javascript:void(0)" onclick="authLogout_()" style="font-size:12px;color:#66707c;">ログアウト</a></div>' : '');
@@ -8386,7 +8427,8 @@ async function load(){
     q_(sb.from('app_profiles').select('*')),
     q_(sb.from('notice_texts').select('*').order('sort')),
     q_(sb.from('plan_templates').select('*').order('sort')),
-    q_(sb.from('ground_guides').select('*'))
+    q_(sb.from('ground_guides').select('*')),
+    q_(sb.from('support_board').select('*').order('created_at', { ascending: false }).limit(100))
   ]));
   plans = rs[0].data || [];
   meAll = { families: rs[1].data || [], players: rs[2].data || [], cars: rs[3].data || [], places: rs[4].data || [], staff: rs[9].data || [], equipment_items: rs[12].data || [], absence_contacts: rs[13].data || [], riders: rs[15].data || [], notice_texts: rs[18].data || [], plan_templates: rs[19].data || [] };
@@ -8406,6 +8448,7 @@ async function load(){
   absenceContacts = live_(rs[13].data);
   eqTpls = {}; (rs[14].data || []).forEach(function(r){ (eqTpls[r.name] = eqTpls[r.name] || {})[r.item_id] = r.qty; });
   groundGuides = {}; (rs[20].data || []).forEach(function(r){ groundGuides[r.place_name] = r; });
+  supBoard = rs[21].data || [];
   ridersM = live_(rs[15].data);
   noticeTexts = live_(rs[18].data);
   planTpls = live_(rs[19].data);
