@@ -805,6 +805,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .rp-detail .btn-row .primary { width:auto; }
   .rp-scope .hint { display:block; margin-top:8px; }
   .rp-scope input[type="number"] { width:100%; padding:11px; font-size:16px; border:1px solid #bbb; border-radius:8px; background:#fff; color:#222; height:48px; box-sizing:border-box; }
+  #view-support select, #view-support input, #view-support textarea { font-size: 16px; } /* 【301】iOSの入力ズーム防止 */
   .rp-scope .rp-leg-row { display:flex; gap:12px; }
   .rp-scope .rp-leg-row > .rp-leg-from { flex:1; min-width:0; }
   .rp-scope .rp-leg-row > .rp-leg-kmf { flex:0 0 118px; }
@@ -3894,7 +3895,7 @@ function repStatusOf_(r){ if (!r) return ''; if (r.cancelled) return 'cancelled'
 function repIsDaySupport_(date){ var list = supAssign.filter(function(a){ return a.date === date; }); if (!list.length) return true; var fid = myFamId_(); return list.some(function(a){ return a.family_id === fid; }); }
 function repCanEditDate_(date){ return repIsDaySupport_(date) || hasRole_('会計') || hasRole_('admin'); }
 function repVisible_(r){ if (repStatusOf_(r) === 'draft') return repIsDaySupport_(r.date) || hasRole_('admin'); return true; }
-function repStatusLabel_(r){ var st = repStatusOf_(r); return st === 'cancelled' ? '取り消し済み' : (st === 'draft' ? '下書き' : (st === 'checked' ? '確定（会計チェック済み）' : '提出済み')); }
+function repStatusLabel_(r){ var st = repStatusOf_(r); return st === 'cancelled' ? '取り消し済み' : (st === 'draft' ? '下書き' : (st === 'checked' ? '確定' : '提出済み')); }
 function blankRepGroup_(){
   return { places: [''], reporter: '', reporterFree: '', departure: '三角ベース駐車場', departureFree: '', vehicles: [], vias: [], route: [], legs: [], extraLegs: [], parking: [], tolls: [], notes: '', changeNote: '', changeOn: false };
 }
@@ -3904,7 +3905,7 @@ function repGroupsOf_(r){
     return {
       places: g.places || [], reporter: g.reporter || '', reporterFree: g.reporterFree || '',
       departure: g.departure || '', departureFree: g.departureFree || '',
-      route: g.route || [], vehicles: g.vehicles || [], vias: g.vias || [],
+      route: g.route || [], vehicles: g.vehicles || [], vias: (g.vias || []).map(function(v){ return typeof v === 'string' ? { name: v, after: null } : { name: v.name || '', after: (v.after == null ? null : v.after) }; }),
       legs: (g.legs || []).map(function(l){ return { from: l.from, to: l.to, distanceKm: (l.distanceKm != null ? l.distanceKm : l.km) }; }),
       extraLegs: (g.extraLegs || []).map(function(l){ return { from: l.from || '', to: l.to || '', distanceKm: (l.distanceKm != null ? l.distanceKm : '') }; }),
       parking: (g.parking || g.parkings || []).map(function(p){ return { name: (p.name != null ? p.name : (p.place || '')), unitPrice: (p.unitPrice != null ? p.unitPrice : (p.fee || '')), count: (p.count != null ? p.count : ''), cars: p.cars || [] }; }),
@@ -3940,7 +3941,12 @@ function repDerive_(gs){
 }
 function repPoints_(g){
   var dep = g.departure === '__other__' ? (g.departureFree || '') : g.departure;
-  var pts = [dep].concat((g.places || []).map(function(x){ return x.trim(); }).filter(Boolean)).concat((g.vias || []).map(function(x){ return x.trim(); }).filter(Boolean));
+  var places = (g.places || []).map(function(x){ return x.trim(); }).filter(Boolean);
+  var vias = (g.vias || []).map(function(v){ return typeof v === 'string' ? { name: v, after: null } : v; }).filter(function(v){ return (v.name || '').trim(); });
+  var pts = [dep];
+  vias.forEach(function(v){ if (v.after === 0) pts.push(v.name.trim()); });
+  places.forEach(function(pn, i){ pts.push(pn); if (i + 1 < places.length) vias.forEach(function(v){ if (v.after === i + 1) pts.push(v.name.trim()); }); });
+  vias.forEach(function(v){ if (v.after == null || v.after >= places.length) pts.push(v.name.trim()); });
   return pts.filter(Boolean);
 }
 function repRebuildLegs_(g){
@@ -4097,26 +4103,24 @@ function repDetailHtml_(r){
       (g.notes ? '<div class="note">備考：' + esc(g.notes) + '</div>' : '') +
       '<div class="note">報告者：' + esc(g.reporter === '__other__' ? (g.reporterFree || '') : (g.reporter || '')) + '</div></div>';
   }).join('') : '<p class="note">総距離 ' + r.total_distance + 'km ｜ 費用合計 ' + repYen_(r.total_cost) + '円</p>';
-  return '<div class="card rp-detail"><h3 style="margin-top:0;">報告書</h3>' + body +
-    '<p class="hint" style="margin-top:14px;">報告書テキスト（LINEなどに貼る用）</p>' +
+  return '<div class="card rp-detail"><div style="display:flex;align-items:center;gap:8px;"><h3 style="margin:0;">報告書</h3><span class="mpill ' + (r.cancelled ? 'ng' : 'ok') + '">' + esc(repStatusLabel_(r)) + '</span></div>' + body +
+    '<hr style="border:none;border-top:1px solid #e2e8f0;margin:18px 0 6px;">' +
+    '<p class="hint" style="margin-top:0;">報告書テキスト（LINEなどに貼る用）</p>' +
     '<pre class="rp-text">' + esc(repBuildText_(r)) + '</pre>' +
     '<div class="btn-row"><button type="button" class="sub" onclick="repCopyText_()">報告書テキストをコピー</button>' +
     '<button type="button" class="sub" onclick="repDetailId=\'\'; renderSupport_();">閉じる</button></div>' +
     (r.cancelled ? '<p class="msg" style="color:#b91c1c;font-weight:bold;">取り消し済み' + (r.cancel_reason ? '（理由：' + esc(r.cancel_reason) + '）' : '') + '</p>' : '') +
-    '<p class="msg" style="font-weight:bold;">状態：' + esc(repStatusLabel_(r)) + '</p>' +
-    (canEdit && !r.cancelled ? '<div class="btn-row">' +
-    (!r.cancelled && canEdit ? '<button type="button" class="sub" onclick="repEdit_(\'' + r.id + '\')">編集する</button>' : '') +
+    ((canEdit && !r.cancelled) || canAct ? '<div class="btn-row">' +
+    (canEdit && !r.cancelled ? '<button type="button" class="sub" onclick="repEdit_(\'' + r.id + '\')">編集する</button>' : '') +
     (st === 'draft' && canEdit ? '<button type="button" class="primary" onclick="repDetailSubmit_(\'' + r.id + '\')">提出する</button>' : '') +
-    '</div>' : '') +
-    (canAct ? '<div class="btn-row">' +
-    (!r.cancelled && canAct ? '<button type="button" class="sub danger" onclick="repCancelOpen=true; renderSupport_();">この報告を取り消す</button>' : '') +
+    (!r.cancelled && canAct ? '<button type="button" class="sub danger" onclick="repCancelOpen=true; renderSupport_();">報告取り消し</button>' : '') +
     (r.cancelled && canAct ? '<button type="button" class="sub" onclick="repRestore_(\'' + r.id + '\')">取り消しを戻す</button>' : '') +
     '</div>' : '') +
     (st === 'submitted' ? '<div class="btn-row"><button type="button" class="primary" onclick="repDetailCheck_(\'' + r.id + '\')">会計チェックOK（確定する）</button></div>' : '') +
     (repCancelOpen && !r.cancelled ? '<div style="margin-top:10px;"><label for="rp-cancel-reason">取り消しの理由（必須）</label>' +
       '<textarea id="rp-cancel-reason" placeholder="例：金額を間違えたので登録し直します"></textarea>' +
       '<div class="btn-row"><button type="button" class="sub danger" onclick="repDetailCancel_(\'' + r.id + '\')">取り消しを実行する</button>' +
-      '<button type="button" class="sub" onclick="repCancelOpen=false; renderSupport_();">やめる</button></div></div>' : '') +
+      '<button type="button" class="sub" onclick="repCancelOpen=false; renderSupport_();">キャンセル</button></div></div>' : '') +
     '</div>';
 }
 function repCopyText_(){
@@ -4175,7 +4179,7 @@ function renderReportList_(box){
   var doneDates = {};
   reports.forEach(function(r){ var s = repStatusOf_(r); if (s === 'submitted' || s === 'checked') doneDates[r.date] = true; });
   var seenD = {};
-  var planOpts = '<option value="">白紙から作る</option>' + plans.filter(function(pl){ if (doneDates[pl.date] || seenD[pl.date]) return false; seenD[pl.date] = true; return true; }).slice().sort(function(a, b){ return a.date < b.date ? 1 : -1; }).map(function(pl){ return '<option value="' + pl.date + '">' + dateLabel_(pl.date) + '</option>'; }).join('');
+  var planOpts = '<option value="" selected>選択してください</option><option value="blank">白紙から作る</option>' + plans.filter(function(pl){ if (doneDates[pl.date] || seenD[pl.date]) return false; seenD[pl.date] = true; return true; }).slice().sort(function(a, b){ return a.date < b.date ? 1 : -1; }).map(function(pl){ return '<option value="' + pl.date + '">' + dateLabel_(pl.date) + '</option>'; }).join('');
   var visReports = reports.filter(function(r){ return repVisible_(r); });
   var counts = { all: visReports.length, draft: 0, submitted: 0, checked: 0, cancelled: 0 };
   visReports.forEach(function(r){ counts[repStatusOf_(r)]++; });
@@ -4199,7 +4203,7 @@ function renderReportList_(box){
   var detail = repDetailId ? repDetailHtml_(repById_(repDetailId)) : '';
   // 【290】取込一覧（会計用）は活動報告画面から外した（会計は将来の専用画面で。取込データの記録自体は継続）
   box.innerHTML = '<button class="back-link" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
-    '<div class="card" style="margin-top:10px;"><p class="hint" style="margin-top:0;">報告の一覧です。新しく作るときは、予定を選ぶと配車などが入った状態で始められます。予定がない日は「白紙から作る」のままでどうぞ。</p>' +
+    '<div class="card" style="margin-top:10px;"><p class="hint" style="margin-top:0;">報告の一覧です。新しく作るときは、予定を選ぶと配車などが入った状態で始められます。予定がない日は「白紙から作る」を選んでください。</p>' +
     '<div style="display:flex;gap:8px;align-items:flex-end;"><label class="field" style="flex:1;margin:0;min-width:0;"><span>予定から作る（日付で選ぶ）</span><select id="rp-newplan">' + planOpts + '</select></label>' +
     '<button type="button" class="primary" style="width:auto;flex:none;" onclick="repNew_()">新規報告を作成</button></div></div>' +
     '<div class="card"><h3 style="margin-top:0;">報告一覧</h3>' +
@@ -4207,13 +4211,14 @@ function renderReportList_(box){
     [['all','すべて'],['draft','下書き'],['submitted','提出済み'],['checked','確定'],['cancelled','取り消し済み']].map(function(t){
       return '<button type="button" class="' + (repFilter===t[0]?'on':'') + '" onclick="repFilter=\'' + t[0] + '\'; renderSupport_();">' + t[1] + '（' + counts[t[0]] + '）</button>';
     }).join('') + '</div>' +
-    '<label class="field"><span>報告者で絞り込む</span><select onchange="repReporter=this.value; renderSupport_();"><option value="">全員</option>' +
+    '<label class="field"><span>検索（報告者で絞り込む）</span><select onchange="repReporter=this.value; renderSupport_();"><option value="">全員</option>' +
     reporters.map(function(n){ return '<option' + (repReporter===n?' selected':'') + '>' + esc(n) + '</option>'; }).join('') + '</select></label>' +
     (rows || '<p class="note">報告はまだありません</p>') + histBtn_('過去の報告も読み込む（2ヶ月より前）') + '</div>' + detail;
 }
 function repNew_(){
   var ds = document.getElementById('rp-newplan').value;
-  openReportForm(ds);
+  if (!ds) { showMsg('日付を選んでください', true); return; }
+  openReportForm(ds === 'blank' ? '' : ds);
 }
 function repDateCandidates_(){
   var seen = {}, out = [];
@@ -4321,6 +4326,9 @@ function repEdit_(id){
   var r = repById_(id); if (!r) return;
   if (!repCanEditDate_(r.date)) { showMsg('その日のサポートだけが編集できます', true); return; }
   if (r.cancelled) { alert('取り消し済みの報告は編集できません。先に「取り消しを戻す」で戻してください。'); return; }
+  var stEd = repStatusOf_(r);
+  if (stEd === 'submitted' && !confirm('この報告は「提出済み」です。編集してもいいですか？')) return;
+  if (stEd === 'checked' && !confirm('この報告は「確定」済みです。編集すると会計の取込データも合わせて更新されます。編集してもいいですか？')) return;
   repDate = r.date; repEditId = id; repGroupIdx = 0; repCalcMsg = '';
   var gs = repGroupsOf_(r);
   repGroups = gs.length ? gs : [blankRepGroup_()];
@@ -4374,7 +4382,7 @@ function repSync_(){
     var cnEl = q('.rp-changenote');
     g.changeNote = chgOn ? (cnEl ? cnEl.value : (g.changeNote || '')) : '';
   }
-  if (qa('.rp-via').length) { g.vias = []; qa('.rp-via').forEach(function(i){ if (i.value.trim()) g.vias.push(i.value); }); }
+  if (qa('.rp-via-row').length) { g.vias = []; qa('.rp-via-row').forEach(function(row){ var nm = row.querySelector('.rp-via').value; if (nm.trim()) { var af = row.querySelector('.rp-via-after').value; g.vias.push({ name: nm, after: af === '' ? null : parseInt(af, 10) }); } }); }
   if (qa('.rp-leg-km').length || g.legs.length) {
     var kms = qa('.rp-leg-km');
     g.legs.forEach(function(l, i){ if (kms[i]) l.distanceKm = kms[i].value; });
@@ -4503,8 +4511,15 @@ function renderReportForm_(box){
       '<label class="field rp-leg-kmf"><span>距離（km）</span><input type="number" step="0.1" min="0" class="rp-leg-km" value="' + esc(l.distanceKm) + '" oninput="repSync_(); repRefreshTotals_();"></label></div>';
   }).join('');
   var xlegs = repExtraLegsHtml_(g);
+  var viaPlaces = (g.places || []).map(function(x){ return x.trim(); }).filter(Boolean);
   var vias = (g.vias || []).map(function(v){
-    return '<label class="field" style="margin-bottom:6px;"><span>経由地</span><input type="text" class="rp-via" value="' + esc(v) + '"></label>';
+    var vv = typeof v === 'string' ? { name: v, after: null } : v;
+    var opts = '<option value="0"' + (vv.after === 0 ? ' selected' : '') + '>出発地のあと</option>' +
+      viaPlaces.map(function(pn, pi){ return '<option value="' + (pi + 1) + '"' + (vv.after === pi + 1 ? ' selected' : '') + '>「' + esc(pn) + '」のあと</option>'; }).join('') +
+      '<option value=""' + (vv.after == null || vv.after >= viaPlaces.length ? ' selected' : '') + '>最後の活動場所のあと</option>';
+    return '<div class="rp-via-row" style="display:flex;gap:8px;align-items:flex-end;">' +
+      '<label class="field" style="flex:1;margin-bottom:6px;"><span>経由地</span><input type="text" class="rp-via" value="' + esc(vv.name) + '"></label>' +
+      '<label class="field" style="flex:1;margin-bottom:6px;"><span>寄る位置</span><select class="rp-via-after">' + opts + '</select></label></div>';
   }).join('');
   var parkings = g.parking.map(function(x, xi){
     return '<div class="rp-park" style="border:1px solid #e2e8f0;border-radius:8px;padding:10px;margin-bottom:10px;">' +
@@ -4530,17 +4545,17 @@ function renderReportForm_(box){
     (repEditId
       ? '<label class="field"><span>活動日</span><input type="date" value="' + repDate + '" onchange="repDate=this.value;"></label>'
       : '<label class="field"><span>活動日</span><div style="display:flex;gap:8px;align-items:center;"><span style="font-weight:bold;font-size:15px;">' + dateLabel_(repDate) + '</span><button type="button" class="sub" style="flex:none;" onclick="repPickerOpen_()">変更</button></div></label>') + (repCarNote_ ? '<p class="msg" style="margin-top:8px;">' + esc(repCarNote_) + '</p>' : '') + '' +
+    repPlanSummaryHtml_(repDate) +
+    '<div style=\"width:50%;min-width:150px;\"><label for="rp-reporter">報告者</label>' +
+    '<select id="rp-reporter" style="width:100%;" onchange="repSync_(); renderSupport_();"><option value="">（候補から選ぶ）</option>' +
+    cand.map(function(n){ return '<option' + (g.reporter===n?' selected':'') + '>' + esc(n) + '</option>'; }).join('') +
+    '<option value="__other__"' + (g.reporter==='__other__'?' selected':'') + '>その他（下の欄に入力）</option></select>' +
+    (g.reporter === '__other__' ? '<input type="text" id="rp-reporter-free" placeholder="例：國弘" style="width:100%;margin-top:8px;" value="' + esc(g.reporterFree || '') + '">' : '<input type="hidden" id="rp-reporter-free" value="' + esc(g.reporterFree || '') + '">') + '</div>' +
     '<div class="rp-tabs">' + tabs + '</div>' +
     '<div class="btn-row"><button type="button" class="sub" onclick="repAddGroup_()">＋ グループを追加</button>' +
     (repGroups.length > 1 ? '<button type="button" class="sub danger" onclick="repDelGroup_()">このグループを削除</button>' : '') + '</div>' +
     '<label>活動場所</label><div>' + placeInputs + '</div>' +
     '<button type="button" class="sub" onclick="repAddPlace_()">＋ 活動場所を追加</button>' +
-    '<p class="hint">活動場所は複数追加できます。出発地と活動場所の並びで、下の「距離」の区間が自動で作られます。</p>' +
-    '<label for="rp-reporter">報告者</label>' +
-    '<select id="rp-reporter" style="max-width:260px;" onchange="repSync_(); renderSupport_();"><option value="">（候補から選ぶ）</option>' +
-    cand.map(function(n){ return '<option' + (g.reporter===n?' selected':'') + '>' + esc(n) + '</option>'; }).join('') +
-    '<option value="__other__"' + (g.reporter==='__other__'?' selected':'') + '>その他（下の欄に入力）</option></select>' +
-    (g.reporter === '__other__' ? '<input type="text" id="rp-reporter-free" placeholder="例：國弘" style="max-width:260px;margin-top:8px;" value="' + esc(g.reporterFree || '') + '">' : '<input type="hidden" id="rp-reporter-free" value="' + esc(g.reporterFree || '') + '">') +
     '<label for="rp-departure">出発地</label>' +
     '<select id="rp-departure" onchange="repSync_(); renderSupport_();">' +
     ['三角ベース駐車場', '美東小'].map(function(n){ return '<option' + (g.departure===n?' selected':'') + '>' + n + '</option>'; }).join('') +
@@ -4552,10 +4567,10 @@ function renderReportForm_(box){
     '<p><a href="' + (repPoints_(g).length >= 2 ? 'https://www.google.com/maps/dir/' + repPoints_(g).map(encodeURIComponent).join('/') : 'https://www.google.com/maps') + '" target="_blank" rel="noopener">Googleマップでルートと距離を確認する</a></p>' +
     '<div class="btn-row"><button type="button" class="sub" id="rp-calc-btn" onclick="repCalcDist_()">距離を自動計算する</button></div>' +
     '<p class="msg" id="rp-calc-msg">' + esc(repCalcMsg) + '</p>' +
-    '<p class="hint">場所マスタに座標が登録されている場所どうしで計算します。出た数字は下書きです。実際と違う区間は数字を直してください。</p>' +
+    '<p class="hint">場所マスタに登録されている場合のみ自動計算できます。それ以外は数字を修正してください。</p>' +
     '<div>' + vias + '</div>' +
     '<div class="btn-row"><button type="button" class="sub" onclick="repAddVia_()">＋ 経由地を追加</button></div>' +
-    '<p class="hint">経由地は、活動場所ではない場所に寄る場合だけ追加してください（最後の活動場所の後ろに付きます）。</p>' +
+    '<p class="hint">経由地は、活動場所ではない場所に寄る場合だけ追加してください。「寄る位置」で途中に寄ることもできます。</p>' +
     legs +
     xlegs +
     repAddLegBtnHtml_() +
@@ -4587,7 +4602,7 @@ function repRefreshTotals_(){
 function repAddPlace_(){ repSync_(); repGroups[repGroupIdx].places.push(''); renderSupport_(); }
 function repAddVehicle_(){ repSync_(); var g = repGroups[repGroupIdx]; g.changeOn = true; g.vehicles.push({ role: '', name: '', note: '変更あり', passengers: [], added: true }); renderSupport_(); }
 function repDelVehicle_(vi){ repSync_(); repGroups[repGroupIdx].vehicles.splice(vi, 1); renderSupport_(); }
-function repAddVia_(){ repSync_(); repGroups[repGroupIdx].vias.push(''); renderSupport_(); }
+function repAddVia_(){ repSync_(); repGroups[repGroupIdx].vias.push({ name: '', after: null }); renderSupport_(); }
 function repAddLeg_(){ repSync_(); var g = repGroups[repGroupIdx]; if (!g.extraLegs) g.extraLegs = []; g.extraLegs.push({ from: '', to: '', distanceKm: '' }); renderSupport_(); }
 function repDelLegEl_(el){ repSync_(); var g = repGroups[repGroupIdx]; var rows = document.querySelectorAll('.rp-xleg'); var row = el.closest('.rp-xleg'); var ix = -1; for (var i = 0; i < rows.length; i++) { if (rows[i] === row) ix = i; } if (ix >= 0 && g.extraLegs) g.extraLegs.splice(ix, 1); renderSupport_(); }
 function repExtraLegsHtml_(g){
@@ -4599,9 +4614,22 @@ function repExtraLegsHtml_(g){
       '<div class="btn-row"><button type="button" class="sub danger" onclick="repDelLegEl_(this)">この区間を削除</button></div></div>';
   }).join('');
 }
+function repPlanSummaryHtml_(ds){
+  var pl = null; plans.forEach(function(x){ if (x.date === ds) pl = x; });
+  if (!pl) return '';
+  var pgs = (groups[pl.id] || []).slice().sort(function(a, b){ return String(a.num || '') < String(b.num || '') ? -1 : 1; });
+  if (!pgs.length) return '';
+  return '<div style="margin-top:4px;">' + pgs.map(function(g, gi){
+    var cats = (g.cats || []).join('・');
+    return '<div style="display:flex;gap:8px;align-items:center;margin-top:6px;">' +
+      (pgs.length > 1 ? '<b>' + repCircled_(gi + 1) + '</b>' : '') +
+      '<span>' + esc((g.places || []).filter(Boolean).join('、') || '（場所未設定）') + '</span>' +
+      (cats ? '<span class="note" style="font-weight:bold;">' + esc(cats) + '</span>' : '') + '</div>';
+  }).join('') + '</div>';
+}
 function repAddLegBtnHtml_(){
   return '<div class="btn-row"><button type="button" class="sub" onclick="repAddLeg_()">＋ 区間を追加</button></div>' +
-    '<p class="hint">上の区間に入らない移動（帰り道など）は、区間を追加して入れてください。総距離は全部の区間の合計です。</p>';
+    '<p class="hint">復路は区間を追加して入力してください</p>';
 }
 function repAddParking_(){ repSync_(); repGroups[repGroupIdx].parking.push({ name: '', unitPrice: '', count: '', cars: [] }); renderSupport_(); }
 function repDelParking_(xi){ repSync_(); repGroups[repGroupIdx].parking.splice(xi, 1); renderSupport_(); }
