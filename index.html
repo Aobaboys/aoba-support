@@ -2255,7 +2255,7 @@ el.innerHTML = html || '<p class="note">使う車がまだありません。</p>
 async function saveRoles2_(){
 var pl = planById_(assignId); if (!pl) return;
 if (!await requireRoleP_('配車')) return;
-if (confs[pl.id]) { showMsg('先に確定を取り消してください', true); var gm = document.getElementById('am1'); if (gm) gm.textContent = '先に確定を取り消してください'; return; }
+
 var rows = [];
 document.querySelectorAll('#as-roles .role-row').forEach(function(row){
 var gsel = row.querySelector('.role-group');
@@ -2277,7 +2277,7 @@ if (dr.error) { showMsg('保存できませんでした', true); document.getEle
 var noRole = {}; rows.forEach(function(x){ if (x.role === '役割なし') noRole[x.car_id] = 1;});
 var cur = assigns[pl.id] || [];
 for (var i = 0; i < cur.length; i++) if (noRole[cur[i].car_id]) { await sb.from('assignments').delete().eq('plan_id', pl.id).eq('player_id', cur[i].player_id); delete asMap[cur[i].player_id];}
-await clearConfirm_(pl.id);
+await asReconfirm_(pl);
 await load(); openAssign(pl.id);
 var m = document.getElementById('am1'); if (m) m.textContent = '保存しました';
 showMsg('保存しました');
@@ -2380,11 +2380,12 @@ var pl = planById_(assignId); if (!pl) { box.innerHTML = ''; return;}
 if (confs[pl.id]) {
 box.innerHTML = '<div style="background:#eef7f1;border:1px solid #b5dfc6;border-radius:12px;padding:10px 12px;">' +
 '<div style="font-weight:bold;color:#2e7d32;">✅ 配車は確定済みです（保護者の画面に出ています）</div>' +
+'<div class="note" style="margin:4px 0 0;">確定したまま変更できます。保存すると、そのまま保護者に新しい確定として通知されます。</div>' +
 '<button class="sub" type="button" style="width:100%;margin-top:8px;" onclick="asUnconfirm2_()">確定を取り消す</button></div>';
 } else {
 box.innerHTML = '<div style="background:#fdf6ec;border:1px solid #f0d9ae;border-radius:12px;padding:10px 12px;">' +
 '<div style="font-weight:bold;">まだ確定していません</div>' +
-'<div class="note" style="margin:4px 0 0;">調整が終わったら確定してください。確定するまで保護者の画面に配車は出ません。役割や割り振りを保存し直すと、確定は自動で外れます。</div>' +
+'<div class="note" style="margin:4px 0 0;">調整が終わったら確定してください。確定するまで保護者の画面に配車は出ません。</div>' +
 '<button class="primary" type="button" style="width:100%;margin-top:8px;" onclick="asConfirm2_()">配車を確定する</button></div>';
 }
 }
@@ -2409,7 +2410,7 @@ renderConfirm2_(); renderStaff_();
 async function saveAssign2_(){
 if (!await requireRoleP_('配車')) return;
 var pl = planById_(assignId); if (!pl) return;
-if (confs[pl.id]) { showMsg('先に確定を取り消してください', true); var gm = document.getElementById('am2'); if (gm) gm.textContent = '先に確定を取り消してください'; return; }
+var wasConf2 = !!confs[pl.id];
 var overList = [];
 asDefs_(pl).forEach(function(d){
 if (String(d.role || '').split('・')[0] === '役割なし') return;
@@ -2425,10 +2426,10 @@ return { plan_id: pl.id, player_id: pid, car_id: asMap[pid], group_num: p? asPla
 });
 if (rows.length) { var r = await sb.from('assignments').insert(rows); if (r.error) { document.getElementById('am2').textContent = '保存できませんでした: ' + r.error.message; return;}}
 assigns[pl.id] = rows;
-await clearConfirm_(pl.id);
+await asReconfirm_(pl);
 asDirty = false;
 await load(); openAssign(pl.id);
-var m = document.getElementById('am2'); if (m) m.textContent = '割り振りを保存しました';
+var m = document.getElementById('am2'); if (m) m.textContent = wasConf2 ? '割り振りを保存しました（確定済みのまま、保護者に再通知されます）' : '割り振りを保存しました';
 showMsg('割り振りを保存しました');
 }
 function runAutoAssign2_(){
@@ -2436,7 +2437,6 @@ function runAutoAssign2_(){
 }
 async function runAutoAssignGo_(){
 var pl = planById_(assignId); if (!pl) return;
-if (confs[pl.id]) { showMsg('先に確定を取り消してください', true); return; }
 if (Object.keys(asMap).length > 0 &&!window.confirm('すでに割り振りがあります。自動で割り直すと、今の割り振り（手直し分も含む）は消えます。よろしいですか？')) return;
 var defs = asDefs_(pl);
 var gs = asGroups_(pl);
@@ -2472,9 +2472,9 @@ return { plan_id: pl.id, player_id: pid, car_id: result[pid], group_num: p? asPl
 await sb.from('assignments').delete().eq('plan_id', pl.id);
 if (rows.length) { var r = await sb.from('assignments').insert(rows); if (r.error) { openAssign(pl.id); var em = document.getElementById('am2'); if (em) em.textContent = '保存できませんでした: ' + r.error.message; return; }}
 assigns[pl.id] = rows;
-await clearConfirm_(pl.id);
+await asReconfirm_(pl);
 asDirty = false;
-renderCards2_();
+renderCards2_(); renderConfirm2_();
 var m = document.getElementById('am2');
 if (m) m.textContent = '自動で割り振って保存しました：' + rows.length + '名を割当。' + (unassigned.length? ' 席が足りず未割当：' + unassigned.join('、'): '');
 showMsg('保存しました');
@@ -2772,6 +2772,7 @@ function adPick_(i){
   adPlanId = pl.id; adFilter = ''; adPickerClose_(); renderAttDash_();
 }
 async function clearConfirm_(pid){ await sb.from('car_confirmations').delete().eq('plan_id', pid); delete confs[pid];}
+async function asReconfirm_(pl){ if (!confs[pl.id]) return; var now = new Date().toISOString(); var r = await sb.from('car_confirmations').upsert({ plan_id: pl.id, confirmed_at: now }, { onConflict: 'plan_id' }); if (!r.error) confs[pl.id] = now; }
 var gMode = 'list', gStatus = '抽選待ち';
 function openGround(){
   // 【154②】グランド予約は誰でも参照OK（ログイン不要で開ける）。編集はグランド係だけ（画面側で出し分ける）
@@ -5720,6 +5721,19 @@ function buildNotifs_(){
       out.push({ key: 'supreq:' + n.id, kind: over ? '申告・期日超過' : '申告', sup: true, period_id: pid2, time: n.created_at, text: text, sub: over ? '期日（' + dlLbl + '）を過ぎています。割当てが決まるまでは入力できます。' : '' });
     });
   }
+  if (hasRole_('配車') || hasRole_('admin')) {
+    plans.forEach(function(p){
+      if (!p.date || p.date < today || p.status === '中止') return;
+      if (!confs[p.id]) return;
+      var asg = assigns[p.id] || [];
+      if (!asg.length) return;
+      var attMap = att[p.id] || {};
+      var absN = [];
+      asg.forEach(function(a){ if (attMap[a.player_id] === '不参加') { var pp = playerById2_(a.player_id); if (pp) absN.push(pp.name); } });
+      if (!absN.length) return;
+      out.push({ key: 'carabs:' + p.id + ':' + absN.slice().sort().join(','), kind: '配車注意', carfix: p.id, time: confs[p.id], text: notifDateLbl_(p.date) + 'の配車：' + absN.join('、') + 'さんが不参加になりました', sub: '配車の見直しが必要です' });
+    });
+  }
   out.sort(function(a, b){ return a.time < b.time ? 1 : (a.time > b.time ? -1 : 0); });
   return out;
 }
@@ -5733,8 +5747,8 @@ function openNotifs_(){
   var list = buildNotifs_(); var seen = notifSeen_();
   var rows = list.map(function(n){
     var isNew = seen.indexOf(n.key) < 0;
-    var kc = (n.kind === '中止' || n.kind === '申告・期日超過') ? 'background:#fdecec;color:#b03a3a;' : (n.kind === '変更' ? 'background:#fff4e0;color:#a35b00;' : (n.kind === '申告' ? 'background:#dcebfb;color:#1d5fae;' : 'background:#e8f3ec;color:#20703c;'));
-    return '<div class="card notif-row" onclick="' + (n.sup ? "supNotifGo_(\'" + n.period_id + "\')" : "openDetail(\'" + n.pid + "\')") + '"><span class="notif-kind" style="' + kc + '">' + n.kind + '</span><div style="flex:1;min-width:0;"><div style="font-weight:' + (isNew ? '800' : '600') + ';font-size:14px;">' + esc(n.text) + '</div>' + (n.sub ? '<div style="font-size:12px;color:#5a6472;margin-top:2px;">' + esc(n.sub) + '</div>' : '') + '<div style="font-size:11px;color:#9aa7b5;margin-top:2px;">' + fmtAt_(n.time) + '</div></div>' + (isNew ? '<span class="notif-dot"></span>' : '') + '</div>';
+    var kc = (n.kind === '中止' || n.kind === '申告・期日超過') ? 'background:#fdecec;color:#b03a3a;' : ((n.kind === '変更' || n.kind === '配車注意') ? 'background:#fff4e0;color:#a35b00;' : (n.kind === '申告' ? 'background:#dcebfb;color:#1d5fae;' : 'background:#e8f3ec;color:#20703c;'));
+    return '<div class="card notif-row" onclick="' + (n.sup ? "supNotifGo_(\'" + n.period_id + "\')" : (n.carfix ? "openAssign(\'" + n.carfix + "\')" : "openDetail(\'" + n.pid + "\')")) + '"><span class="notif-kind" style="' + kc + '">' + n.kind + '</span><div style="flex:1;min-width:0;"><div style="font-weight:' + (isNew ? '800' : '600') + ';font-size:14px;">' + esc(n.text) + '</div>' + (n.sub ? '<div style="font-size:12px;color:#5a6472;margin-top:2px;">' + esc(n.sub) + '</div>' : '') + '<div style="font-size:11px;color:#9aa7b5;margin-top:2px;">' + fmtAt_(n.time) + '</div></div>' + (isNew ? '<span class="notif-dot"></span>' : '') + '</div>';
   }).join('');
   box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'pub\')">‹ チーム予定</button>' + (rows || '<div class="card"><p class="note" style="margin:0;">お知らせはまだありません。</p></div>');
   try { var all = list.map(function(n){ return n.key; }); localStorage.setItem('aoba_notif_seen_v1', JSON.stringify(all)); } catch(e) {}
