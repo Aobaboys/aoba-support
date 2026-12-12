@@ -788,6 +788,10 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .rp-tabs button.on { background:#177245; color:#fff; box-shadow:0 2px 6px rgba(23,114,69,.3); }
   .mpill.warn { background:#d9a406; color:#fff; }
   .mpill.ro { background:#eef1f5; color:#66707c; }
+  .mpill.st-draft { background:#eef1f5; color:#66707c; }
+  .mpill.st-sub { background:#dcebfb; color:#1d5fae; }
+  .mpill.st-chk { background:#dff2e3; color:#1e7d46; }
+  .mpill.st-can { background:#fbe3e3; color:#b3261e; }
   .ro-chip { font-size: 10px; font-weight: bold; padding: 2px 8px; border-radius: 99px; background: #eef1f5; color: #66707c; white-space: nowrap; }
   #passGate input[type="password"], #authDlg input[type="email"], #authDlg input[type="password"], #pinDlg input[type="password"] { width:100%; padding:11px; font-size:16px; border:1px solid #bbb; border-radius:8px; background:#fff; color:#222; height:48px; box-sizing:border-box; -webkit-appearance:none; appearance:none; }
   div.field { display:block; margin-bottom:10px; }
@@ -1085,6 +1089,7 @@ var profiles = {};
 var profileRows = []; // app_profiles の行そのもの（user_id / display_name / family_id）。項目123の家族紐づけと管理画面で使う
 var supPeriods = [], supNg = {}, supAns = {}, supAssign = [], supBreaks = [], supExtras = [], supAssignAll = null;
 var supFoldState = {};
+var supNotices = [];
 var bootLoaded = false;
 var supPeriodId = '', supDelPeriodId = '', supView = 'home', supNgSel = {}, saSel = {};
 var peId = '', peGroups = [];
@@ -3226,9 +3231,16 @@ function renderRoster_(box){
     }
     return '<tr><td class="d">' + dateHtml + '</td><td>' + cell + '</td></tr>';
   }).join('');
-  box.innerHTML = head + '<table class="sup-tbl"><tr><th>日付</th><th>サポート</th></tr>' + rows + '</table></div>';
+  box.innerHTML = head + '<table class="sup-tbl"><tr><th>日付</th><th>サポート</th></tr>' + rows + '</table>' +
+    '<div style="margin-top:12px;"><button class="primary" type="button" onclick="supRosterPdf_()">PDFを作る</button></div><div id="rosterPdfOut" style="margin-top:8px;"></div></div>';
 }
 var supAnsFilter = 'all';
+function supAllAnswered_(per){
+  if (!per) return false;
+  var ans = supAns[per.id] || {};
+  var fs = families.filter(function(f){ return !f.is_test; });
+  return fs.length > 0 && fs.every(function(f){ return !!ans[f.id]; });
+}
 function renderApply_(box){
   var per = supPeriod_();
   var fid = myFamId_();
@@ -3262,11 +3274,12 @@ function renderApply_(box){
       (done ? '<div class="mod-r2">' + (days || '<span class="note">都合の悪い日なし</span>') + '</div>' : '') + '</div>';
   });
   if (!shown) statusRows = '<p class="note">この絞り込みでは表示する家族がありません。</p>';
-  var supClosed = !!(per && per.assigned_at);
+  var supLocked = !!(per && !per.assigned_at && supAllAnswered_(per) && !hasRole_('admin') && !hasRole_('サポート'));
+  var supClosed = !!(per && per.assigned_at) || supLocked;
   box.innerHTML = '<button class="back-link" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
     '<div class="card" style="margin-top:10px;"><h2 style="margin-top:0;">⚾ サポート予定申告（都合の悪い日）</h2>' +
     '<label class="field"><span>期間</span><select onchange="supPeriodId=this.value; renderSupport_();">' + perOpts + '</select></label>' +
-    (supClosed ? '<p class="note" style="color:#b3261e;font-weight:700;">この期間の申告は締め切りました（割当が決まっています）。変更はサポート係に相談してください。</p>' : '<p class="note">その期間の土日・祝日のうち、サポート当番をできない日（都合の悪い日）をすべて選んで保存してください。できない日が無い場合は、そのまま保存してください（選んだ日は赤くなります）。</p>') +
+    (supClosed ? '<p class="note" style="color:#b3261e;font-weight:700;">' + ((per && per.assigned_at) ? 'この期間の申告は締め切りました（割当が決まっています）。変更はサポート係に相談してください。' : '全員の申告が揃ったため、この期間の申告は締め切りました。変更はサポート係に相談してください。') + '</p>' : '<p class="note">その期間の土日・祝日のうち、サポート当番をできない日（都合の悪い日）をすべて選んで保存してください。できない日が無い場合は、そのまま保存してください（選んだ日は赤くなります）。</p>') +
     (!per ? '<p class="note">申告できる期間がまだ作られていません。係が期間を作るまでお待ちください。</p>' : (supClosed ? '' : (fid ? daysHtml : '<p class="note">家族が選ばれていません。家族を選ぶと、日付が出ます。</p>'))) +
     (supClosed ? '' : '<div class="att-savebar"><button class="primary" type="button" onclick="saveNg_()">都合を保存する</button>' +
     '<p class="note" id="sm" style="margin:6px 0 0;"></p></div>') +
@@ -3292,6 +3305,7 @@ function applySupFam_(fid){ profile.familyId = fid || ''; saveProfile_(); famBar
 async function saveNg_(){
   var per = supPeriod_(); var fid = myFamId_();
   if (per && per.assigned_at) { var m0 = document.getElementById('sm'); if (m0) m0.textContent = 'この期間の申告は締め切りました'; return; }
+  if (per && supAllAnswered_(per) && !hasRole_('admin') && !hasRole_('サポート')) { var m8 = document.getElementById('sm'); if (m8) m8.textContent = '全員の申告が揃ったため締め切りました'; return; }
   var msg = document.getElementById('sm');
   if (!per || !fid) { if (msg) msg.textContent = '期間と家族を確認してください'; return; }
   var bad = [];
@@ -3416,6 +3430,7 @@ function renderSupAssign_(){
     return '<tr><td>' + esc(r.name) + '</td>' + r.cells.map(function(n){ return '<td>' + n + '</td>'; }).join('') + '<td><b>' + r.tot + '</b></td></tr>';
   }).join('');
   var saveInfo = '';
+  var snDefD = new Date(todayDs_() + 'T00:00:00'); snDefD.setDate(snDefD.getDate() + 14); var snDef = snDefD.getFullYear() + '-' + String(snDefD.getMonth() + 1).padStart(2, '0') + '-' + String(snDefD.getDate()).padStart(2, '0');
   var latestSave = null;
   supAssign.forEach(function(a){ if (dates.indexOf(a.date) >= 0 && a.updated_at && (!latestSave || a.updated_at > latestSave.updated_at)) latestSave = a; });
   if (latestSave) saveInfo = '最終保存：' + fmtAt_(latestSave.updated_at) + (latestSave.updated_by ? '（' + userName_(latestSave.updated_by) + 'さん）' : '');
@@ -3425,13 +3440,10 @@ function renderSupAssign_(){
   var delOpts = supPeriods.map(function(x){ return '<option value="' + x.id + '"' + (delPer && x.id===delPer.id?' selected':'') + '>' + esc(supPeriodLabel_(x)) + '</option>'; }).join('');
   box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
     '<div class="card support-admin" style="margin-top:10px;">' +
-    '<h3>期間を作る</h3>' +
-    '<div class="row2"><label class="field"><span>作る期間（3ヶ月）</span><select id="sa-quarter">' + quarterOpts2_() + '</select></label>' +
-    '<div class="field"><span>　</span><button class="sub" type="button" style="width:100%" onclick="createSupPeriod2_()">期間を作る</button></div></div>' +
+    '<h3>期間の作成</h3>' +
+    '<div class="row2"><label class="field"><span>期間選択</span><select id="sa-quarter">' + quarterOpts2_() + '</select></label>' +
+    '<div class="field"><span>　</span><button class="sub" type="button" style="width:100%" onclick="createSupPeriod2_()">期間の作成</button></div></div>' +
     '<p class="note">選んだ3ヶ月分の土日・祝日が対象日になります。期間を作ると、保護者が予定申告できるようになります。</p>' +
-    '<p class="note">間違って作った期間用です。入力や割当がある場合は、件数を出して確認します。</p>' +
-    '<label class="field"><span>削除する期間</span><select onchange="supDelPeriodId=this.value;">' + delOpts + '</select></label>' +
-    '<p style="margin:10px 0 0;"><button class="sub" type="button" style="color:#c0392b;" onclick="deleteSupPeriod2_()">選んでいる期間を削除する</button></p>' +
     '<div style="font-weight:700;cursor:pointer;margin-top:14px;" onclick="supFold_(this,\'breaks\')">活動休み <span>' + (supFoldState.breaks ? '\u25B4' : '\u25BE') + '</span></div>' +
     '<div style="display:' + (supFoldState.breaks ? '' : 'none') + ';margin-top:8px;">' +
     '<p class="note">活動のない期間を登録すると、その期間の日は割当ての対象日から外れます。登録した時点で、その期間に入っている割当ては消えます（消した件数は登録後に知らせます）。</p>' +
@@ -3445,17 +3457,25 @@ function renderSupAssign_(){
     '<div style="font-weight:700;cursor:pointer;margin-top:12px;" onclick="supFold_(this,\'extras\')">追加日 <span>' + (supFoldState.extras ? '\u25B4' : '\u25BE') + '</span></div>' +
     '<div style="display:' + (supFoldState.extras ? '' : 'none') + ';margin-top:8px;">' +
     '<p class="note">土日・祝日ではない日を活動日として追加すると、その日が申告と割当ての対象日になります。</p><div>' + (extras || '<p class="note">登録はありません</p>') + '</div><div class="row2"><label class="field"><span>日付</span><input type="date" id="se-date"></label><label class="field"><span>メモ（任意）</span><input type="text" id="se-memo" placeholder="例：活動日"></label></div><button class="sub" type="button" style="width:100%" onclick="addExtra_()">追加日を登録する</button><p class="note" id="sem" style="margin:6px 0 0;"></p>' +
-    '</div></div>' +
+    '</div>' +
+    '<div style="font-weight:700;cursor:pointer;margin-top:12px;" onclick="supFold_(this,\'delper\')">期間の削除 <span>' + (supFoldState.delper ? '\u25B4' : '\u25BE') + '</span></div>' +
+    '<div style="display:' + (supFoldState.delper ? '' : 'none') + ';margin-top:8px;">' +
+    '<p class="note">間違って作った期間用です。入力や割当がある場合は、件数を出して確認します。</p>' +
+    '<div style="display:flex;gap:8px;align-items:flex-end;"><label class="field" style="flex:1;margin:0;min-width:0;"><span>削除する期間</span><select onchange="supDelPeriodId=this.value;">' + delOpts + '</select></label>' +
+    '<button class="sub" type="button" style="color:#c0392b;flex:none;" onclick="deleteSupPeriod2_()">選択期間の削除</button></div></div>' +
+    '</div>' +
 
     '<div class="card support-admin">' +
     '<h3>割当て</h3>' +
-    '<label class="field"><span>対象の期間</span><select onchange="supPeriodId=this.value; saSel={}; renderSupAssign_();">' + perOpts + '</select></label>' +
-    '<button class="primary sup-auto" type="button" onclick="autoSup_()">自動で割り当てる</button>' +
+    '<div style="display:flex;gap:8px;align-items:flex-end;"><label class="field" style="flex:1;margin:0;min-width:0;"><span>対象期間</span><select onchange="supPeriodId=this.value; saSel={}; renderSupAssign_();">' + perOpts + '</select></label>' +
+    '<button class="primary sup-auto" type="button" style="flex:none;width:auto;" onclick="autoSup_()">自動割当て</button></div>' +
     '<p class="note">各日に全学年の中から2家を、都合の悪い日を避けて、回数が均等になるように選びます（44期は1日1家まで。3年生は8月末まで対象です）。すでに割当がある期間は上書きされます。</p>' +
-    '<div style="height:8px"></div>' + rowsHtml + '<div style="height:8px"></div>' +
+    '<div style="display:flex;gap:8px;align-items:flex-end;margin-top:10px;"><label class="field" style="flex:1;margin:0;min-width:0;"><span>申告お知らせの回答期日</span><input type="date" id="sn-deadline" value="' + snDef + '"></label>' +
+    '<button class="sub" type="button" style="flex:none;" onclick="postSupNotice_()">申告のお知らせを出す</button></div>' +
+    '<p class="note" id="snm" style="margin:6px 0 0;"></p>' +
+    '<div style="height:8px"></div>' + (saveInfo ? '<p class="note" style="margin:0 0 6px;">' + esc(saveInfo) + '</p>' : '') + rowsHtml + '<div style="height:8px"></div>' +
     '<div class="att-savebar"><button class="primary" type="button" onclick="saveSup_()">割当てを保存する</button></div>' +
     '<p class="note" id="sam" style="margin:6px 0 0;"></p>' +
-    (saveInfo ? '<p class="note" style="margin:4px 0 0;">' + esc(saveInfo) + '</p>' : '') +
     '<div style="display:flex;gap:8px;margin-top:8px;"><button class="sub" type="button" style="flex:1;" onclick="openSupPrint_()">PDF用一覧を表示</button><button class="sub" type="button" style="flex:1;" onclick="restoreSup_()">前の保存に戻す</button></div>' +
     '<p class="note">期間の作成・自動割当・割当ての保存は、サポート担当または配信の権限でログインしているときにできます。結果はサポート表に入り、週末予定のお知らせに載ります。</p>' +
     '</div>' +
@@ -3581,6 +3601,49 @@ function closeSupPrint_(){
   var ov = document.getElementById('supPrintOverlay');
   if (ov) { ov.classList.remove('open'); ov.innerHTML = ''; }
   document.body.classList.remove('sup-printing');
+}
+async function postSupNotice_(){
+  var per = supPeriod_(); var m = document.getElementById('snm');
+  if (!per) { if (m) m.textContent = '期間を選んでください。'; return; }
+  var dl = (document.getElementById('sn-deadline') || {}).value || '';
+  if (!dl) { if (m) m.textContent = '回答期日を選んでください。'; return; }
+  if (!window.confirm(supPeriodLabel_(per) + 'の申告のお知らせを出します。よろしいですか？')) return;
+  var r = await sb.from('support_notices').insert({ period_id: per.id, deadline: dl });
+  if (r.error) { if (m) m.textContent = '出せませんでした: ' + r.error.message; return; }
+  var nr = await sb.from('support_notices').select('*').order('created_at', { ascending: false });
+  if (!nr.error && nr.data) supNotices = nr.data;
+  if (m) m.textContent = 'お知らせを出しました（回答期日：' + dl + '）。もう一度押すと、未回答の人への再送になります。';
+}
+function supNotifGo_(pid){ supPeriodId = pid; supGo_('apply'); }
+async function supRosterPdf_(){
+  var out = document.getElementById('rosterPdfOut');
+  if (out) out.innerHTML = '<p class="note">PDFを作成中…</p>';
+  try {
+    var today = todayDs_();
+    var byDate = {};
+    supAssign.forEach(function(a){ if (a.date >= today) (byDate[a.date] = byDate[a.date] || []).push(a); });
+    var dates = Object.keys(byDate).sort();
+    if (!dates.length) { if (out) out.innerHTML = '<p class="note">これからの予定がありません。</p>'; return; }
+    var rows = [['日付', 'サポート（1人目）', 'サポート（2人目）', 'グループ指定']];
+    dates.forEach(function(ds){
+      var as = byDate[ds].slice().sort(function(x, y){ return String(x.group_num || '') < String(y.group_num || '') ? -1 : 1; });
+      var names = as.map(function(a){ var f = famById_(a.family_id); return f ? famLabel_(f) + (f.kiki ? '（' + f.kiki + '期）' : '') : ''; });
+      var gs = [];
+      as.forEach(function(a){ var g = a.group_override || a.group_num || ''; if (g && gs.indexOf(g) < 0) gs.push(g); });
+      rows.push([supFmtDate2_(ds), names[0] || '', names.slice(1).join('、'), gs.join('・')]);
+    });
+    var blob = supBuildPdf_(rows, 'サポート予定一覧');
+    var file = new File([blob], 'サポート予定一覧.pdf', { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      if (out) out.innerHTML = '';
+      await navigator.share({ files: [file] });
+    } else {
+      var url = URL.createObjectURL(blob);
+      if (out) out.innerHTML = '<p style="margin:0;"><a href="' + url + '" target="_blank" style="font-weight:bold;">PDFを開く（開いた先で共有・保存できます）</a></p>';
+    }
+  } catch(e) {
+    if (out) out.innerHTML = '<p class="note">PDFを作れませんでした。</p>';
+  }
 }
 async function supMakePdf_(){
   var per = supPeriod_(); if (!per) return;
@@ -4111,7 +4174,8 @@ function repStatusOf_(r){ if (!r) return ''; if (r.cancelled) return 'cancelled'
 function repIsDaySupport_(date){ var list = supAssign.filter(function(a){ return a.date === date; }); if (!list.length) return true; var fid = myFamId_(); return list.some(function(a){ return a.family_id === fid; }); }
 function repCanEditDate_(date){ return repIsDaySupport_(date) || hasRole_('会計') || hasRole_('admin'); }
 function repVisible_(r){ if (repStatusOf_(r) === 'draft') return repIsDaySupport_(r.date) || hasRole_('admin'); return true; }
-function repStatusLabel_(r){ var st = repStatusOf_(r); return st === 'cancelled' ? '取り消し済み' : (st === 'draft' ? '下書き' : (st === 'checked' ? '確定' : '提出済み')); }
+function repStatusLabel_(r){ var st = repStatusOf_(r); return st === 'cancelled' ? '取り消し済み' : (st === 'draft' ? '下書き' : (st === 'checked' ? '完了' : '提出済み')); }
+function repStatusCls_(r){ var st = repStatusOf_(r); return st === 'cancelled' ? 'st-can' : (st === 'draft' ? 'st-draft' : (st === 'checked' ? 'st-chk' : 'st-sub')); }
 function blankRepGroup_(){
   return { places: [''], reporter: '', reporterFree: '', departure: '三角ベース駐車場', departureFree: '', vehicles: [], vias: [], route: [], legs: [], extraLegs: [], parking: [], tolls: [], notes: '', changeNote: '', changeOn: false };
 }
@@ -4319,7 +4383,7 @@ function repDetailHtml_(r){
       (g.notes ? '<div class="note">備考：' + esc(g.notes) + '</div>' : '') +
       '<div class="note">報告者：' + esc(g.reporter === '__other__' ? (g.reporterFree || '') : (g.reporter || '')) + '</div></div>';
   }).join('') : '<p class="note">総距離 ' + r.total_distance + 'km ｜ 費用合計 ' + repYen_(r.total_cost) + '円</p>';
-  return '<div class="card rp-detail"><div style="display:flex;align-items:center;gap:8px;"><h3 style="margin:0;">報告書</h3><span class="mpill ' + (r.cancelled ? 'ng' : 'ok') + '">' + esc(repStatusLabel_(r)) + '</span></div>' + body +
+  return '<div class="card rp-detail"><div style="display:flex;align-items:center;gap:8px;"><h3 style="margin:0;">報告書</h3><span class="mpill ' + repStatusCls_(r) + '">' + esc(repStatusLabel_(r)) + '</span></div>' + body +
     '<hr style="border:none;border-top:1px solid #e2e8f0;margin:18px 0 6px;">' +
     '<p class="hint" style="margin-top:0;">報告書テキスト（LINEなどに貼る用）</p>' +
     '<pre class="rp-text">' + esc(repBuildText_(r)) + '</pre>' +
@@ -4412,7 +4476,7 @@ function renderReportList_(box){
   var rows = filtered.map(function(r){
     var dv = repDerive_(repGroupsOf_(r));
     return '<div class="mod-row" style="cursor:pointer;" onclick="repDetailId=\'' + r.id + '\'; repCancelOpen=false; renderSupport_();"><div class="mod-r1"><b>' + dateLabel_(r.date) + '</b>' +
-      '<span style="margin-left:auto;"><span class="mpill ' + (r.cancelled ? 'ng' : 'ok') + '">' + esc(repStatusLabel_(r)) + '</span></span><span class="menu-chev">›</span></div>' +
+      '<span style="margin-left:auto;"><span class="mpill ' + repStatusCls_(r) + '">' + esc(repStatusLabel_(r)) + '</span></span><span class="menu-chev">›</span></div>' +
       '<div class="note">報告者: ' + esc(dv.reporter || r.reporter_name || '') + ' ｜ 総距離 ' + r.total_distance + 'km ｜ 費用合計 ' + repYen_(r.total_cost) + '円</div></div>';
   }).join('');
   var reporters = [];
@@ -4425,7 +4489,7 @@ function renderReportList_(box){
     '<button type="button" class="primary" style="width:auto;flex:none;" onclick="repNew_()">新規報告を作成</button></div></div>' +
     '<div class="card"><h3 style="margin-top:0;">報告一覧</h3>' +
     '<div class="rp-tabs">' +
-    [['all','すべて'],['draft','下書き'],['submitted','提出済み'],['checked','確定'],['cancelled','取り消し済み']].map(function(t){
+    [['all','すべて'],['draft','下書き'],['submitted','提出済み'],['checked','完了'],['cancelled','取り消し済み']].map(function(t){
       return '<button type="button" class="' + (repFilter===t[0]?'on':'') + '" onclick="repFilter=\'' + t[0] + '\'; renderSupport_();">' + t[1] + '（' + counts[t[0]] + '）</button>';
     }).join('') + '</div>' +
     '<label class="field"><span>検索（報告者で絞り込む）</span><select onchange="repReporter=this.value; renderSupport_();"><option value="">全員</option>' +
@@ -5639,6 +5703,23 @@ function buildNotifs_(){
     var c = confs[pid]; var p = planById_(pid); if (!p || !c || !c.confirmed_at || p.date < today) return;
     if (c.confirmed_at > base) out.push({ key: 'car:' + pid + ':' + c.confirmed_at, kind: '配車', pid: pid, time: c.confirmed_at, text: notifDateLbl_(p.date) + 'の配車のお知らせが確定しました', sub: '' });
   });
+  var myFidN = (typeof myFamId_ === 'function') ? myFamId_() : null;
+  if (myFidN && typeof supNotices !== 'undefined' && supNotices.length) {
+    var latestNp = {};
+    supNotices.forEach(function(n){ if (!latestNp[n.period_id]) latestNp[n.period_id] = n; });
+    Object.keys(latestNp).forEach(function(pid2){
+      var n = latestNp[pid2];
+      var per2 = null; supPeriods.forEach(function(p){ if (p.id === pid2) per2 = p; });
+      if (!per2 || per2.assigned_at) return;
+      if ((supAns[pid2] || {})[myFidN]) return;
+      var over = today > n.deadline;
+      var dm = String(n.deadline).match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+      var dlLbl = dm ? Number(dm[2]) + '月' + Number(dm[3]) + '日' : String(n.deadline);
+      var tmpl = nText_('サポート', '申告依頼', 'サポート申告のお願い：{期間}の都合の悪い日を、{期日}までに入力してください。');
+      var text = tmpl.split('{期間}').join(supPeriodLabel_(per2)).split('{期日}').join(dlLbl);
+      out.push({ key: 'supreq:' + n.id, kind: over ? '申告・期日超過' : '申告', sup: true, period_id: pid2, time: n.created_at, text: text, sub: over ? '期日（' + dlLbl + '）を過ぎています。割当てが決まるまでは入力できます。' : '' });
+    });
+  }
   out.sort(function(a, b){ return a.time < b.time ? 1 : (a.time > b.time ? -1 : 0); });
   return out;
 }
@@ -5652,8 +5733,8 @@ function openNotifs_(){
   var list = buildNotifs_(); var seen = notifSeen_();
   var rows = list.map(function(n){
     var isNew = seen.indexOf(n.key) < 0;
-    var kc = n.kind === '中止' ? 'background:#fdecec;color:#b03a3a;' : (n.kind === '変更' ? 'background:#fff4e0;color:#a35b00;' : 'background:#e8f3ec;color:#20703c;');
-    return '<div class="card notif-row" onclick="openDetail(\'' + n.pid + '\')"><span class="notif-kind" style="' + kc + '">' + n.kind + '</span><div style="flex:1;min-width:0;"><div style="font-weight:' + (isNew ? '800' : '600') + ';font-size:14px;">' + esc(n.text) + '</div>' + (n.sub ? '<div style="font-size:12px;color:#5a6472;margin-top:2px;">' + esc(n.sub) + '</div>' : '') + '<div style="font-size:11px;color:#9aa7b5;margin-top:2px;">' + fmtAt_(n.time) + '</div></div>' + (isNew ? '<span class="notif-dot"></span>' : '') + '</div>';
+    var kc = (n.kind === '中止' || n.kind === '申告・期日超過') ? 'background:#fdecec;color:#b03a3a;' : (n.kind === '変更' ? 'background:#fff4e0;color:#a35b00;' : (n.kind === '申告' ? 'background:#dcebfb;color:#1d5fae;' : 'background:#e8f3ec;color:#20703c;'));
+    return '<div class="card notif-row" onclick="' + (n.sup ? "supNotifGo_(\'" + n.period_id + "\')" : "openDetail(\'" + n.pid + "\')") + '"><span class="notif-kind" style="' + kc + '">' + n.kind + '</span><div style="flex:1;min-width:0;"><div style="font-weight:' + (isNew ? '800' : '600') + ';font-size:14px;">' + esc(n.text) + '</div>' + (n.sub ? '<div style="font-size:12px;color:#5a6472;margin-top:2px;">' + esc(n.sub) + '</div>' : '') + '<div style="font-size:11px;color:#9aa7b5;margin-top:2px;">' + fmtAt_(n.time) + '</div></div>' + (isNew ? '<span class="notif-dot"></span>' : '') + '</div>';
   }).join('');
   box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'pub\')">‹ チーム予定</button>' + (rows || '<div class="card"><p class="note" style="margin:0;">お知らせはまだありません。</p></div>');
   try { var all = list.map(function(n){ return n.key; }); localStorage.setItem('aoba_notif_seen_v1', JSON.stringify(all)); } catch(e) {}
@@ -8581,7 +8662,8 @@ async function load(){
     q_(sb.from('plan_templates').select('*').order('sort')),
     q_(sb.from('ground_guides').select('*')),
     q_(sb.from('role_requests').select('id').eq('status', 'pending')),
-    q_(sb.from('support_extra_dates').select('*'))
+    q_(sb.from('support_extra_dates').select('*')),
+    q_(sb.from('support_notices').select('*').order('created_at', { ascending: false }))
   ]));
   plans = rs[0].data || [];
   meAll = { families: rs[1].data || [], players: rs[2].data || [], cars: rs[3].data || [], places: rs[4].data || [], staff: rs[9].data || [], equipment_items: rs[12].data || [], absence_contacts: rs[13].data || [], riders: rs[15].data || [], notice_texts: rs[18].data || [], plan_templates: rs[19].data || [] };
@@ -8595,6 +8677,7 @@ async function load(){
   if (!supPeriodId && supPeriods.length) supPeriodId = supPeriods[supPeriods.length - 1].id;
   supBreaks = rs[7].data || [];
   supExtras = rs[22].data || [];
+  supNotices = rs[23].data || [];
   staffList = live_(rs[9].data);
   staffList.sort(function(a, b){ var ka = a.role === '監督' ? 0 : 1, kb = b.role === '監督' ? 0 : 1; if (ka !== kb) return ka - kb; return (a.sort == null ? 9999 : a.sort) - (b.sort == null ? 9999 : b.sort); });
   feedback = rs[11].data || [];
