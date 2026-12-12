@@ -2360,6 +2360,13 @@ asMap[asSel] = carId;
 asSel = null; asDirty = true;
 renderCards2_();
 }
+function asRemoveAbsent_(playerId){
+if (!asMap[playerId]) return;
+delete asMap[playerId];
+if (asSel === playerId) asSel = null;
+asDirty = true;
+renderCards2_();
+}
 function renderCards2_(){
 renderConfirm2_();
 var pl = planById_(assignId); var wrap = document.getElementById('as-cards'); if (!pl ||!wrap) return;
@@ -2403,13 +2410,14 @@ var noCarNums = {}; gs.forEach(function(g){ if (g.noCar) noCarNums[g.num] = 1;})
 var att = attending_(pl.id).filter(function(p){ return!noCarNums[asPlayerGroup_(pl, p)];});
 var attIds = {}; att.forEach(function(p){ attIds[p.id] = 1;});
 var unassigned = att.filter(function(p){ return!asMap[p.id];}).map(function(p){ return p.name;});
-var absent = Object.keys(asMap).filter(function(pid){ return!attIds[pid];}).map(function(pid){ var p = playerById2_(pid); return p? p.name: pid;});
+var absentP = Object.keys(asMap).filter(function(pid){ return!attIds[pid];}).map(function(pid){ var p = playerById2_(pid); return { id: pid, name: p? p.name: pid };});
+var absent = absentP.map(function(x){ return x.name;});
 var assignedCount = att.filter(function(p){ return!!asMap[p.id];}).length;
 var html = '<h3>漏れチェック</h3>参加 ' + att.length + '名 ／ 割当済み ' + assignedCount + '名<br>';
 if (!unassigned.length &&!absent.length) html += '<span class="check-ok">漏れはありません。</span>';
 else {
 if (unassigned.length) html += '<span class="check-ng">未割当：</span>' + esc(unassigned.join('、')) + '<br>';
-if (absent.length) html += '<span class="check-ng">欠席なのに割当済み：</span>' + esc(absent.join('、')) + '<br>';
+if (absent.length) html += '<span class="check-ng">欠席なのに割当済み：</span>' + absentP.map(function(x){ return esc(x.name) + ' <button class="sub" type="button" data-pid="' + x.id + '" onclick="asRemoveAbsent_(this.dataset.pid)">割当を外す</button>'; }).join('、') + '<br>';
 }
 if (asDirty) html += '<span class="note">※ まだ保存していない変更があります。「割り振りを保存する」を押してください。</span>';
 el.innerHTML = html;
@@ -3850,7 +3858,7 @@ async function delExtra_(id){
 var peCalYm = '', peStatus = '暫定', peAfterSave = false;
 // 【191】タイトルは配信文作成画面で編集する。予定入力では下書き値（peTitleSeed）として保持だけし、保存時に plans.title へ書き戻す
 var peNight = false, peTitleSeed = '';
-var peSnapshot = '', peOpenGroupCount = 0, peDeletedGroups = 0, peBypassOnce = false, peSaving = false;
+var peSnapshot = '', peSnapshotPlan = null, peOpenGroupCount = 0, peDeletedGroups = 0, peBypassOnce = false, peSaving = false;
 function openPlanList(){ openPlanEdit(''); }
 function blankGroup_(n){
   return { num: String(n + 1), places: [''], cats: [], event: '', members: '全員', meet: '三角ベース駐車場', time: '', kind: '出発', endtime: '', end: '', schedule: '', free: '', carmemo: '' };
@@ -3871,9 +3879,15 @@ async function refreshPlans_(){
   ids.forEach(function(pid){ groups[pid] = fresh[pid] || []; });
 }
 // 【357】未保存の変更があるまま移動するときは、破棄の確認を出す
-function peSerialize_(){ return JSON.stringify({ d: (document.getElementById('pe-date') || {}).value || '', s: peStatus, n: peNight, g: peGroups }); }
+function peSerializePlan_(){ return JSON.stringify({ d: (document.getElementById('pe-date') || {}).value || '', s: peStatus, n: peNight, g: peGroups }); }
+var peSupgSel = {};
+function peSupgChange_(el){ peSupgSel[el.getAttribute('data-fid')] = el.value; }
+function peSupgChosen_(fid){ if (Object.prototype.hasOwnProperty.call(peSupgSel, fid)) return peSupgSel[fid]; var sel = document.querySelector('input[name="supg-' + fid + '"]:checked'); return sel ? sel.value : ''; }
+function peSupgPart_(){ var pl = peId ? planById_(peId) : null; if (!pl) return ''; var rows = supAssign.filter(function(a){ return a.date === pl.date; }); if (!rows.length) return ''; return rows.map(function(a){ return a.family_id + '=' + peSupgChosen_(a.family_id); }).sort().join(','); }
+function peSerialize_(){ return peSerializePlan_() + '|S:' + peSupgPart_(); }
 function peDirty_(){ if (!peSnapshot) return false; peSync_(); return peSerialize_() !== peSnapshot; }
-function peSnap_(){ peSnapshot = peSerialize_(); }
+function peSnap_(){ peSupgSel = {}; peSnapshot = peSerialize_(); peSnapshotPlan = peSerializePlan_(); }
+function pePlanDirty_(){ if (peSnapshotPlan == null) return false; peSync_(); return peSerializePlan_() !== peSnapshotPlan; }
 function openPlanEdit(pid){
   if (peBypassOnce) { peBypassOnce = false; openPlanEditNow_(pid); return true; }
   if (peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return false;
@@ -4022,11 +4036,11 @@ function renderPlanEdit_(){
       '<button type="button" class="' + (peStatus==='確定'?'on-k':'') + '" onclick="peStatus=\'確定\'; peSync_(); renderPlanEdit_();">確定</button>' +
     '</div>' +
     '<p class="note">新しい予定は「暫定」で保存し、内容が固まったら「確定」に切り替えます。「更新あり」が出るのは、確定したあとに内容が変わったときだけです。</p>' +
-    '<div class="att-savebar"><button class="primary" type="button" id="peSaveBtn" onclick="savePlan_()">予定を保存する</button></div>' +
-    '<p class="note" id="pem" style="margin:6px 0 0;"></p>' +
     // 【199】サポートのグループ割当ては配信文作成から予定入力へ移動。保存済みの予定・グループに対してだけ出す
     // （新規作成中は pl が無いので出ない。複数グループ＋その日のサポートが居る時だけ supOverrideHtml_ が中身を返す）
     (pl ? '<div id="pe-support-groups">' + supOverrideHtml_(pl) + '</div>' : '') +
+    '<div class="att-savebar"><button class="primary" type="button" id="peSaveBtn" onclick="savePlan_()">予定を保存する</button></div>' +
+    '<p class="note" id="pem" style="margin:6px 0 0;"></p>' +
     (peAfterSave ? '<div style="margin-top:14px;"><button class="primary" type="button" onclick="openNoticeFor_(\'' + peId + '\')">このまま配信文を作る</button><p class="note">保存した予定を選んだ状態で、配信文作成の画面を開きます。</p></div>' : '') +
     (pl && !peAfterSave ? '<div style="margin-top:8px;"><button class="sub" type="button" style="width:100%;" onclick="openNoticeFor_(\'' + peId + '\')">この予定の配信文を作る</button></div>' : '') +
     (pl ? '<div style="height:8px"></div><button class="danger" type="button" onclick="peDelete_()">この予定を削除する</button>' : '') +
@@ -4190,7 +4204,17 @@ async function savePlan_(){
   if (peSaving) return;
   peSaving = true;
   var btn = document.getElementById('peSaveBtn'); if (btn) btn.disabled = true;
-  try { await savePlanBody_(); }
+  try {
+    if (peId && !pePlanDirty_() && supGroupsDirty_() && (hasRole_('サポート') || hasRole_('配信') || hasRole_('admin'))) {
+      var plS = planById_(peId);
+      var okS = plS ? await saveSupGroupsFor_(plS) : false;
+      if (!okS) { peAlert_('サポートのグループの保存でエラー: ' + (supGroupsErrMsg_ || '不明なエラー')); return; }
+      peSnap_();
+      peOkPopup_('保存しました');
+      return;
+    }
+    await savePlanBody_();
+  }
   finally { peSaving = false; var b2 = document.getElementById('peSaveBtn'); if (b2) b2.disabled = false; }
 }
 async function savePlanBody_(){
@@ -4238,6 +4262,10 @@ async function savePlanBody_(){
   var updSt2 = planUpdState_(oldPlan, peStatus, changes2, new Date().toISOString());
   await sb.from('plans').update({ change_text: updSt2.changeText, upd_at: updSt2.updAt }).eq('id', pid);
   peAfterSave = true;
+  if (supGroupsDirty_() && (hasRole_('サポート') || hasRole_('配信') || hasRole_('admin'))) {
+    var okG = await saveSupGroupsFor_(planById_(pid));
+    if (!okG) { msg.textContent = 'サポートのグループの保存でエラー: ' + (supGroupsErrMsg_ || '不明なエラー'); peAlert_('サポートのグループの保存でエラー: ' + (supGroupsErrMsg_ || '不明なエラー')); return; }
+  }
   await load(); renderPlanEdit_();
   peDeletedGroups = 0; peSnap_();
   peOkPopup_('保存しました');
@@ -7530,7 +7558,8 @@ function nPickerClose_(){ var ov = document.getElementById('n-picker'); if (ov) 
 function nPickerPick_(pid){ noticePlanId = pid; noticeText = ''; noticeStatus = ''; nPickerClose_(); renderNotice_(); }
 function supOverrideHtml_(pl){
   var gs = groups[pl.id] || [];
-  if (gs.length <= 1) return '';
+  var ngs = gs.filter(function(g){ return !!g.num; });
+  if (ngs.length < 2) return '';
   var rows = supAssign.filter(function(a){ return a.date === pl.date; });
   if (!rows.length) return '';
   var html = '<h3>サポートのグループ</h3>';
@@ -7540,35 +7569,38 @@ function supOverrideHtml_(pl){
     var eff = a.group_override || derived;
     var auto = derived ? derived : 'その他';
     html += '<div style="margin:10px 0"><b>' + esc(f.name) + '</b> <span class="note">（自動：' + esc(auto) + '）</span><br>' +
-      gs.map(function(g){ return '<label style="margin-right:16px"><input type="radio" class="n-sup-radio" name="supg-' + a.family_id + '" data-fid="' + a.family_id + '" value="' + esc(g.num) + '"' + (eff === g.num ? ' checked' : '') + '> ' + esc(g.num) + '</label>'; }).join('') + '</div>';
+      ngs.map(function(g){ return '<label style="margin-right:16px"><input type="radio" onchange="peSupgChange_(this)" class="n-sup-radio" name="supg-' + a.family_id + '" data-fid="' + a.family_id + '" value="' + esc(g.num) + '"' + (eff === g.num ? ' checked' : '') + '> ' + esc(g.num) + '</label>'; }).join('') + '</div>';
   });
-  html += '<button class="sub" type="button" onclick="saveSupGroups_()">サポートのグループを保存する</button>' +
-    '<p class="note" id="supg-msg" style="margin:6px 0 0;font-weight:bold;"></p>' +
-    '<p class="note">各サポートが入るグループを1つ選んでください。選んだグループが「自動」と同じ場合は、自動のまま保存されます。保存には係ログイン（サポート担当・配信・管理者）が要ります。グループの構成を変えた時は、先に上の「予定を保存する」で予定を保存してから、ここで割り当ててください。</p>';
   return html;
 }
-function saveSupGroups_(){
-  requireAnyRole_(['サポート', '配信', 'admin'], function(){ saveSupGroupsGo_(); });
-}
-async function saveSupGroupsGo_(){
-  var pl = planById_(peId); if (!pl) return; // 【199】予定入力画面の保存済み予定が対象
+var supGroupsErrMsg_ = '';
+function supGroupsDirty_(){
+  var pl = peId ? planById_(peId) : null; if (!pl) return false;
+  if (!Object.keys(peSupgSel).length && !document.querySelector('#pe-support-groups input.n-sup-radio')) return false;
   var rows = supAssign.filter(function(a){ return a.date === pl.date; });
   for (var i = 0; i < rows.length; i++) {
     var a = rows[i];
-    var sel = document.querySelector('input[name="supg-' + a.family_id + '"]:checked');
-    var chosen = sel ? sel.value : '';
+    var eff = a.group_override || a.group_num || '';
+    if (peSupgChosen_(a.family_id) !== eff) return true;
+  }
+  return false;
+}
+async function saveSupGroupsFor_(pl){
+  supGroupsErrMsg_ = '';
+  if (!pl) return true;
+  var rows = supAssign.filter(function(a){ return a.date === pl.date; });
+  for (var i = 0; i < rows.length; i++) {
+    var a = rows[i];
+    var chosen = peSupgChosen_(a.family_id);
     var derived = a.group_num || '';
     var ov = (chosen && chosen !== derived) ? chosen : null;
     if ((a.group_override || null) !== ov) {
       var r = await sb.from('support_assignments').update({ group_override: ov }).eq('date', a.date).eq('family_id', a.family_id);
-      if (r.error) { alert('保存できませんでした: ' + r.error.message); return; }
+      if (r.error) { supGroupsErrMsg_ = r.error.message; return false; }
       a.group_override = ov;
     }
   }
-  // 【199】予定入力の未保存の編集を消さないため、全体の再読込・再描画はしない
-  // （supAssign の該当行は上で更新済みなので、配車・配信文側にもそのまま効く）
-  var sm = document.getElementById('supg-msg');
-  if (sm) { sm.textContent = 'サポートのグループを保存しました。'; sm.style.color = '#2e7d32'; }
+  return true;
 }
 function nightcarHtml_(pl){
   if (!isNightPlan_(pl)) return '';
