@@ -749,6 +749,8 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .eqreq-sec-hd { margin: 16px 2px 8px; }
   /* 【196】グループタブの「未作成」チップ（下書き=赤系／確定=青系／返却完了=緑系と区別する灰色） */
   .eq-badge.none { background: #eef1f5; color: #66707c; }
+  .eq-badge.pub { background: #dff2e3; color: #1e7d46; }
+  .pe-num { width: 11em; max-width: 100%; }
   /* 【204】時刻入力が共通の入力欄ルール（text/date/select/textarea）から漏れていてブラウザ既定の小さい見た目だった。
      日付欄と同じ寸法（幅100%・16px・高さ48px・角丸12px）に揃える。時刻入力はグランド予約フォームの3つだけ */
   input[type="time"] { width: 100%; padding: 8px 10px; font-size: 16px; border: 1px solid #d5dbe3; border-radius: 12px; background: #fff; color: #222; height: 48px; min-width: 0; }
@@ -2859,7 +2861,7 @@ function gRowHtml_(r){
   var dim = (r.status === '落選' || r.status === 'キャンセル済') ? ' style="opacity:.55;"' : '';
   return '<div class="att-pick-row ro-ok" onclick="gOpenForm_(\'' + r.id + '\')"' + dim + '>' +
     dateBlock_(r.date) +
-    '<div class="att-pick-main"><div class="att-pick-t">' + esc(r.place) + '</div><div class="att-pick-s">' + sub.join('／') + updSuffix_(r) + '</div></div>' +
+    '<div class="att-pick-main"><div class="att-pick-t">' + esc(r.place) + '</div><div class="att-pick-s">' + sub.join('／') + '</div></div>' +
     gPill_(r.status) + '</div>';
 }
 function gYmd_(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
@@ -3081,6 +3083,7 @@ function renderGroundForm_(box){
     (staffModeOn_() ? '' : '<button class="primary" type="button" onclick="gSave_()">' + (gEditId ? '更新する' : '保存する') + '</button>') +
     '<p class="note" id="gm" style="margin:6px 0 0;"></p>' +
     (gEditId && !staffModeOn_() ? '<div style="margin-top:14px;"><button class="danger" type="button" style="width:100%;" onclick="gDel_(\'' + gEditId + '\')">この予約を削除</button></div>' : '') +
+    (gEditId && r.updated_by ? '<p class=\"note\" style=\"margin:10px 0 0;\">' + esc(updText_(r)) + '</p>' : '') +
     '</div>';
   gSetStatus_(gStatus);
   if (staffModeOn_()) { box.querySelectorAll('input, select, textarea').forEach(function(el){ el.disabled = true; }); box.querySelectorAll('.stchip').forEach(function(el){ el.removeAttribute('onclick'); }); }
@@ -3910,7 +3913,7 @@ function openPlanEditNow_(pid){
     var ev = '';
     cats = cats.filter(function(c){ if (EVENTS.indexOf(c) >= 0) { ev = c; return false; } return true; });
     if (ev && cats.indexOf('球団イベント') < 0) cats.push('球団イベント');
-    return { num: (g.num || '').replace(/[①②③④⑤]/, function(m){ return String('①②③④⑤'.indexOf(m) + 1); }) || '1',
+    return { num: (g.num || '').replace(/[①②③④⑤]/, function(m){ return String('①②③④⑤'.indexOf(m) + 1); }),
       places: (g.places && g.places.length ? g.places.slice() : ['']), cats: cats, event: ev,
       members: g.members_note || '', meet: g.meet_place || '', time: tm ? tm[1] + ':' + tm[2] : (g.start_time || ''), kind: tm ? tm[3] : '出発',
       endtime: g.dissolve_time || '', end: g.dissolve_place || '', schedule: g.schedule || '', free: g.free_text || '', carmemo: g.equip_memo || '' };
@@ -3982,7 +3985,7 @@ function peGroupHtml_(g, gi){
     '<div style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px;">' + chips + '</div>' +
     (g.cats.indexOf('球団イベント') >= 0 ? '<label class="field"><span>イベントの種類</span><select class="pe-event"><option value="">（選んでください）</option>' +
       EVENTS.map(function(e){ return '<option' + (g.event===e?' selected':'') + '>' + e + '</option>'; }).join('') + '</select></label>' : '<input type="hidden" class="pe-event" value="' + esc(g.event) + '">') +
-    '<label class="field"><span>メンバー説明</span><input type="text" class="pe-members" list="memberList" placeholder="例：2年生全員・1年生全員" value="' + esc(g.members) + '"></label>' +
+    '<label class="field"><span>メンバー</span><input type="text" class="pe-members" list="memberList" placeholder="例：2年生全員・1年生全員" value="' + esc(g.members) + '"></label>' +
     '<label class="field pe-f-meet"><span>集合場所</span><input type="text" class="pe-meet" list="placeList" placeholder="例：三角ベース駐車場" value="' + esc(g.meet) + '"></label>' +
     '<div class="row2">' +
       '<label class="field"><span>時刻</span><input type="text" class="pe-time" list="timeList" placeholder="例：7:00" value="' + esc(g.time) + '"></label>' +
@@ -4068,6 +4071,8 @@ function peApplyNightFields_(){
   var tr = document.getElementById('pe-tpl-row');
   // 【200】テンプレートが0件の間は欄ごと出さない（説明だけが浮いて出ていた。機能は残し、作れば現れる）
   if (tr) tr.style.display = (night && planTpls.length) ? '' : 'none';
+  var dr = document.getElementById('pe-deadline-row');
+  if (dr) dr.style.display = night ? 'none' : '';
   document.querySelectorAll('#planEditBox .pe-f-meet, #planEditBox .pe-f-end').forEach(function(el){ el.style.display = night ? 'none' : ''; });
   document.querySelectorAll('#planEditBox .pe-f-carmemo').forEach(function(el){ el.style.display = night ? '' : 'none'; });
   var dlEl = document.getElementById('placeList');
@@ -5968,9 +5973,9 @@ var eqLists = [], eqListItems = {}, eqLChecks = {}, eqDoneMap = {}, eqCmts = {},
 var eqGkey = '', eqListId = '', eqStage = 'load', eqLocal = null, eqLocalBy = {}, eqDirty2 = false, eqActor = '', eqEdit = null, eqEditName = '';
 var eqTplSolo_ = false; // 【194】係メニューの「道具テンプレート」カードから単独で開いている印（戻り先＝係メニュー）
 function eqBadge2_(st){
-  if (st === '返却完了') return '<span class="eq-badge done">返却完了</span>';
-  if (st === '確定') return '<span class="eq-badge pub">確定</span>';
-  return '<span class="eq-badge draft">下書き</span>';
+  if (st === '返却完了') return '<span class="eq-badge done">🧰 返却完了</span>';
+  if (st === '確定') return '<span class="eq-badge pub">🧰 確定</span>';
+  return '<span class="eq-badge draft">🧰 下書き</span>';
 }
 function eqStages_(g){
   var places = (g && g.places) || [];
@@ -6126,7 +6131,7 @@ function renderEquip_(){
     grows = '<div class="card" style="margin-top:10px;">' + gs.map(function(gg){
       var k = gg.num || '';
       var gl2 = eqListFor_(pl.id, k);
-      var chip = gl2 ? eqBadge2_(gl2.state) : '<span class="eq-badge none">未作成</span>';
+      var chip = gl2 ? eqBadge2_(gl2.state) : '<span class="eq-badge none">🧰 未作成</span>';
       var btn = gl2 ? '<button class="primary" type="button" style="width:auto;flex:none;white-space:nowrap;padding:0 16px;height:38px;" onclick="eqGroupOpen_(\'' + k + '\',\'' + gl2.id + '\')">表示する</button>'
         : (staffModeOn_() ? '' : '<button class="sub" type="button" style="width:auto;flex:none;white-space:nowrap;padding:0 16px;height:38px;" onclick="eqGroupCreate_(\'' + k + '\')">作る</button>');
       return '<div class="eq-grow"><span class="eq-grow-nm">' + esc(gg.num || '') + ' ' + esc((gg.places || []).join('・')) + '</span><span class="eq-grow-sp">' + chip + btn + '</span></div>';
@@ -6177,7 +6182,7 @@ function eqMainHtml_(pl, g, list){
   // 【233】複数グループ時は上のグループ行のボタンが入口になるため、ここは案内だけにする
   if ((groups[pl.id] || []).length > 1) {
     if (!list) return '<p class="note" style="margin:0;">上のグループの「作る」から道具リストを作ります。</p>';
-    if (!eqListId || eqListId !== list.id) return '<p class="note" style="margin:0;">上のグループの「表示する」から道具リストを開きます。</p>';
+    if (!eqListId || eqListId !== list.id) return '';
   }
   if (!list) {
     var memos = (groups[pl.id] || []).filter(function(x){ return x.equip_memo; }).map(function(x){ return '<p class="note" style="margin:2px 0;">' + esc(x.num || '') + ' 道具車メモ: ' + esc(x.equip_memo) + '</p>'; }).join('');
