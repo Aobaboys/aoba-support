@@ -3536,7 +3536,7 @@ function openSupPrint_(){
   var ov = document.getElementById('supPrintOverlay'); if (!ov) return;
   var trs = dates.map(function(ds){
     var cur = saCurrent_(ds);
-    var names = cur.map(function(fid){ var f = famById_(fid); return f ? f.name : ''; });
+    var names = cur.map(function(fid){ var f = famById_(fid); return f ? famLabel_(f) + (f.kiki ? '（' + f.kiki + '期）' : '') : ''; });
     var go = '';
     supAssign.forEach(function(a){ if (a.date === ds && a.group_override) go = a.group_override; });
     return '<tr><td>' + supFmtDate2_(ds) + '</td><td>' + esc(names[0] || '') + '</td><td>' + esc(names[1] || '') + '</td><td>' + esc(go || '') + '</td></tr>';
@@ -3565,7 +3565,7 @@ async function supMakePdf_(){
     var rows = [['日付', 'サポート（1人目）', 'サポート（2人目）', 'グループ指定']];
     dates.forEach(function(ds){
       var cur = saCurrent_(ds);
-      var names = cur.map(function(fid){ var f = famById_(fid); return f ? f.name : ''; });
+      var names = cur.map(function(fid){ var f = famById_(fid); return f ? famLabel_(f) + (f.kiki ? '（' + f.kiki + '期）' : '') : ''; });
       var go = '';
       supAssign.forEach(function(a){ if (a.date === ds && a.group_override) go = a.group_override; });
       rows.push([supFmtDate2_(ds), names[0] || '', names[1] || '', go || '']);
@@ -3586,13 +3586,11 @@ async function supMakePdf_(){
 function supBuildPdf_(rows, title){
   var W = 595, H = 842, M = 40, SC = 2;
   var colX = [M, 130, 300, 470, W - M];
-  var rowH = 24, topY = M + 36;
-  var perPage = Math.floor((H - M - topY) / rowH);
-  var body = rows.slice(1);
-  var chunks = [];
-  for (var i = 0; i < body.length; i += (perPage - 1)) chunks.push(body.slice(i, i + perPage - 1));
-  if (!chunks.length) chunks.push([]);
-  var jpegs = chunks.map(function(chunk, pi){
+  var topY = M + 36;
+  var rowH = Math.min(24, Math.floor((H - M - topY) / Math.max(1, rows.length)));
+  var fsB = rowH >= 24 ? 11 : Math.max(7, Math.round(rowH * 0.46));
+  var fsH = rowH >= 24 ? 10 : Math.max(7, Math.round(rowH * 0.42));
+  var jpegs = [rows].map(function(allRows, pi){
     var cv = document.createElement('canvas');
     cv.width = W * SC; cv.height = H * SC;
     var ctx = cv.getContext('2d');
@@ -3601,16 +3599,15 @@ function supBuildPdf_(rows, title){
     ctx.fillStyle = '#14243e'; ctx.font = 'bold 15px sans-serif';
     ctx.fillText(title, M, M + 6);
     ctx.font = '10px sans-serif'; ctx.fillStyle = '#66707c';
-    ctx.fillText((pi + 1) + ' / ' + chunks.length + ' ページ', W - M - 76, M + 6);
-    var all = [rows[0]].concat(chunk);
+    var all = allRows;
     all.forEach(function(r, ri){
       var yy = topY + ri * rowH;
       if (ri === 0) { ctx.fillStyle = '#eef1f5'; ctx.fillRect(M, yy, W - 2 * M, rowH); }
       ctx.strokeStyle = '#b9c2cc'; ctx.lineWidth = 0.5;
       ctx.strokeRect(M, yy, W - 2 * M, rowH);
       for (var c = 1; c < 4; c++) { ctx.beginPath(); ctx.moveTo(colX[c], yy); ctx.lineTo(colX[c], yy + rowH); ctx.stroke(); }
-      ctx.fillStyle = '#14243e'; ctx.font = (ri === 0 ? 'bold 10px' : '11px') + ' sans-serif';
-      for (var c = 0; c < 4; c++) ctx.fillText(String(r[c] || ''), colX[c] + 5, yy + 16);
+      ctx.fillStyle = '#14243e'; ctx.font = (ri === 0 ? 'bold ' + fsH + 'px' : fsB + 'px') + ' sans-serif';
+      for (var c = 0; c < 4; c++) ctx.fillText(String(r[c] || ''), colX[c] + 5, yy + Math.round(rowH * 0.68));
     });
     return cv.toDataURL('image/jpeg', 0.92).split(',')[1];
   });
