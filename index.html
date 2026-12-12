@@ -1083,7 +1083,7 @@ var grounds = [], places = [], groundGuides = {};
 var gGuideSel = '', gGuideEdit = false;
 var profiles = {};
 var profileRows = []; // app_profiles の行そのもの（user_id / display_name / family_id）。項目123の家族紐づけと管理画面で使う
-var supPeriods = [], supNg = {}, supAns = {}, supAssign = [], supBreaks = [], supExtras = [];
+var supPeriods = [], supNg = {}, supAns = {}, supAssign = [], supBreaks = [], supExtras = [], supAssignAll = null;
 var bootLoaded = false;
 var supPeriodId = '', supDelPeriodId = '', supView = 'home', supNgSel = {}, saSel = {};
 var peId = '', peGroups = [];
@@ -3317,7 +3317,11 @@ function poolFor_(ds){
   });
   return { all: all, single: single };
 }
-function openSupAssign(){ if (!enterKakariRole_('supassign', function(){ openSupAssign(); })) return; saSel = {}; renderSupAssign_(); showView_('supassign'); window.scrollTo(0,0); }
+function openSupAssign(){ if (!enterKakariRole_('supassign', function(){ openSupAssign(); })) return; saSel = {}; renderSupAssign_(); showView_('supassign'); window.scrollTo(0,0); loadSupCounts_(); }
+async function loadSupCounts_(){
+  var r = await q_(sb.from('support_assignments').select('*').gte('date', '2027-01-01').order('date'));
+  if (r && !r.error && r.data) { supAssignAll = r.data; if (curViewKey_ === 'supassign') renderSupAssign_(); }
+}
 function saCurrent_(ds){
   if (saSel[ds] !== undefined) return saSel[ds];
   var order = {}; families.forEach(function(f, i){ order[f.id] = i; });
@@ -3378,6 +3382,19 @@ function renderSupAssign_(){
     return '<div class="pl-row"><div class="pl-name">' + esc(x.date) + (x.memo ? '<span class="gr">' + esc(x.memo) + '</span>' : '') + '</div>' +
       '<button class="sub" type="button" onclick="delExtra_(\'' + x.id + '\')">削除</button></div>';
   }).join('');
+  var cntPeriods = supPeriods.filter(function(x){ return x.start_date >= '2027-01-01'; });
+  var cntSrc = supAssignAll || supAssign;
+  var cntRows = families.filter(function(f){ return !f.is_test; }).map(function(f){
+    var cells = cntPeriods.map(function(p){
+      return cntSrc.filter(function(a){ return a.family_id === f.id && a.date >= p.start_date && a.date <= p.end_date; }).length;
+    });
+    var tot = cells.reduce(function(s, n){ return s + n; }, 0);
+    return { name: f.name, cells: cells, tot: tot };
+  }).sort(function(a, b){ return a.tot - b.tot; });
+  var cntHead = '<tr><th>家族</th>' + cntPeriods.map(function(p){ return '<th>' + esc(supPeriodLabel_(p)) + '</th>'; }).join('') + '<th>累計</th></tr>';
+  var cntBody = cntRows.map(function(r){
+    return '<tr><td>' + esc(r.name) + '</td>' + r.cells.map(function(n){ return '<td>' + n + '</td>'; }).join('') + '<td><b>' + r.tot + '</b></td></tr>';
+  }).join('');
   var saveInfo = '';
   var latestSave = null;
   supAssign.forEach(function(a){ if (dates.indexOf(a.date) >= 0 && a.updated_at && (!latestSave || a.updated_at > latestSave.updated_at)) latestSave = a; });
@@ -3416,7 +3433,8 @@ function renderSupAssign_(){
     '<label class="field"><span>メモ（任意）</span><input type="text" id="sb-memo" placeholder="例：年末年始"></label>' +
     '<button class="sub" type="button" style="width:100%" onclick="addBreak_()">活動休みを追加する</button>' +
     '<p class="note" id="sbm" style="margin:6px 0 0;"></p></div>' +
-    '<div class="card support-admin"><h3>追加日</h3><p class="note">土日・祝日ではない日を活動日として追加すると、その日が申告と割当ての対象日になります。</p><div>' + (extras || '<p class="note">登録はありません</p>') + '</div><div class="row2"><label class="field"><span>日付</span><input type="date" id="se-date"></label><label class="field"><span>メモ（任意）</span><input type="text" id="se-memo" placeholder="例：活動日"></label></div><button class="sub" type="button" style="width:100%" onclick="addExtra_()">追加日を登録する</button><p class="note" id="sem" style="margin:6px 0 0;"></p></div>';
+    '<div class="card support-admin"><h3>追加日</h3><p class="note">土日・祝日ではない日を活動日として追加すると、その日が申告と割当ての対象日になります。</p><div>' + (extras || '<p class="note">登録はありません</p>') + '</div><div class="row2"><label class="field"><span>日付</span><input type="date" id="se-date"></label><label class="field"><span>メモ（任意）</span><input type="text" id="se-memo" placeholder="例：活動日"></label></div><button class="sub" type="button" style="width:100%" onclick="addExtra_()">追加日を登録する</button><p class="note" id="sem" style="margin:6px 0 0;"></p></div>' +
+    '<div class="card support-admin"><h3>サポート回数</h3><p class="note">実データの期間（2027年1月〜3月以降）だけを数えています。2026年分は含みません。</p><div class="tablewrap"><table>' + cntHead + cntBody + '</table></div></div>';
 }
 async function createSupPeriod2_(){
   var mv = document.getElementById('sa-quarter').value;
