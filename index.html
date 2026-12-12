@@ -769,6 +769,11 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   body.staff-away main { padding-bottom: 92px; }
   #staffBackBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; background: linear-gradient(120deg, #09392d 0%, #0c4a3e 60%, #127a5f 100%); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); box-shadow: 0 -2px 10px rgba(10,20,40,.25); }
   #staffBackBar button { width: 100%; background: none; border: none; color: #fff; font-size: 16px; font-weight: bold; padding: 8px 0; cursor: pointer; }
+  #supPrintOverlay { display: none; position: fixed; inset: 0; background: #fff; z-index: 1200; overflow: auto; padding: 18px 14px 30px; }
+  #supPrintOverlay.open { display: block; }
+  #supPrintOverlay table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  #supPrintOverlay th, #supPrintOverlay td { border: 1px solid #b9c2cc; padding: 5px 7px; text-align: left; }
+  @media print { body.sup-printing > *:not(#supPrintOverlay) { display: none !important; } body.sup-printing #supPrintOverlay { position: static; overflow: visible; } #supPrintOverlay .no-print { display: none !important; } }
   .att-pcard-chg { align-self: center; }
   #view-planedit .st-toggle { background: #eef1f5; border-radius: 999px; padding: 3px; gap: 0; }
   #view-planedit .st-toggle button { flex: 1; border: none; background: transparent; border-radius: 999px; padding: 9px 0; color: #7a8494; }
@@ -966,6 +971,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   </div>
 </div>
 <div id="staffBackBar" style="display:none;"><button type="button" onclick="goStaffTop_()">スタッフ専用トップに戻る</button></div>
+<div id="supPrintOverlay"></div>
 
 <div id="passGate" style="display:none;position:fixed;inset:0;background:rgba(20,30,45,.55);z-index:200;align-items:flex-start;justify-content:center;padding:60px 16px 16px;">
   <div class="card" style="max-width:420px;width:100%;margin:0;">
@@ -3038,7 +3044,7 @@ async function gDel_(id){
 }
 function schoolYear_(ds){ var d = new Date(ds + 'T00:00:00'); return d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; }
 function gradeOf_(kiki, ds){ if (!kiki) return 0; return (schoolYear_(ds) - 2026) + 46 - kiki; }
-function supPeriod_(){ for (var i=0;i<supPeriods.length;i++) if (supPeriods[i].id === supPeriodId) return supPeriods[i]; return supPeriods[0] || null; }
+function supPeriod_(){ for (var i=0;i<supPeriods.length;i++) if (supPeriods[i].id === supPeriodId) return supPeriods[i]; return supPeriods[supPeriods.length - 1] || null; }
 function periodDates_(per){
   if (!per) return [];
   var out = [];
@@ -3302,6 +3308,7 @@ async function saveNg_(){
 function poolFor_(ds){
   var all = [], single = [];
   families.forEach(function(f){
+    if (f.is_test) return;
     var g = gradeOf_(f.kiki, ds);
     var ok = (g === 1 || g === 2) || (g === 3 && ds <= schoolYear_(ds) + '-08-31');
     if (!ok) return;
@@ -3310,7 +3317,7 @@ function poolFor_(ds){
   });
   return { all: all, single: single };
 }
-function openSupAssign(){ if (!enterKakariRole_('supassign', function(){ openSupAssign(); })) return; renderSupAssign_(); showView_('supassign'); window.scrollTo(0,0); }
+function openSupAssign(){ if (!enterKakariRole_('supassign', function(){ openSupAssign(); })) return; saSel = {}; renderSupAssign_(); showView_('supassign'); window.scrollTo(0,0); }
 function saCurrent_(ds){
   if (saSel[ds] !== undefined) return saSel[ds];
   var order = {}; families.forEach(function(f, i){ order[f.id] = i; });
@@ -3385,25 +3392,26 @@ function renderSupAssign_(){
     '<label class="field"><span>削除する期間</span><select onchange="supDelPeriodId=this.value;">' + delOpts + '</select></label>' +
     '<p style="margin:10px 0 0;"><button class="sub" type="button" style="color:#c0392b;" onclick="deleteSupPeriod2_()">選んでいる期間を削除する</button></p></div>' +
     '<div class="card support-admin">' +
-    '<h3>割り振り</h3>' +
+    '<h3>割当て</h3>' +
     '<label class="field"><span>対象の期間</span><select onchange="supPeriodId=this.value; saSel={}; renderSupAssign_();">' + perOpts + '</select></label>' +
-    '<button class="primary sup-auto" type="button" onclick="autoSup_()">自動で割り振る</button>' +
+    '<button class="primary sup-auto" type="button" onclick="autoSup_()">自動で割り当てる</button>' +
     '<p class="note">各日に全学年の中から2家を、都合の悪い日を避けて、回数が均等になるように選びます（44期は1日1家まで。3年生は8月末まで対象です）。すでに割当がある期間は上書きされます。</p>' +
     '<div style="height:8px"></div>' + rowsHtml + '<div style="height:8px"></div>' +
-    '<div class="att-savebar"><button class="primary" type="button" onclick="saveSup_()">割り振りを保存する</button></div>' +
+    '<div class="att-savebar"><button class="primary" type="button" onclick="saveSup_()">割当てを保存する</button></div>' +
     '<p class="note" id="sam" style="margin:6px 0 0;"></p>' +
-    '<p class="note">期間の作成・自動割当・割り振りの保存は、サポート担当または配信の権限でログインしているときにできます。結果はサポート表に入り、週末予定のお知らせに載ります。</p>' +
+    '<p style="margin:8px 0 0;"><button class="sub" type="button" onclick="openSupPrint_()">PDF用一覧を表示</button> <button class="sub" type="button" onclick="restoreSup_()">前の保存に戻す</button></p>' +
+    '<p class="note">期間の作成・自動割当・割当ての保存は、サポート担当または配信の権限でログインしているときにできます。結果はサポート表に入り、週末予定のお知らせに載ります。</p>' +
     '</div>' +
     '<div class="card support-admin">' +
     '<h3>活動休み</h3>' +
-    '<p class="note">活動のない期間を登録すると、その期間の日は割り振りの対象日から外れます。登録した時点で、その期間に入っている割り振りは消えます（消した件数は登録後に知らせます）。</p>' +
+    '<p class="note">活動のない期間を登録すると、その期間の日は割当ての対象日から外れます。登録した時点で、その期間に入っている割当ては消えます（消した件数は登録後に知らせます）。</p>' +
     '<div>' + (breaks || '<p class="note">登録はありません</p>') + '</div>' +
     '<div class="row2"><label class="field"><span>開始日</span><input type="date" id="sb-start"></label>' +
     '<label class="field"><span>終了日</span><input type="date" id="sb-end"></label></div>' +
     '<label class="field"><span>メモ（任意）</span><input type="text" id="sb-memo" placeholder="例：年末年始"></label>' +
     '<button class="sub" type="button" style="width:100%" onclick="addBreak_()">活動休みを追加する</button>' +
     '<p class="note" id="sbm" style="margin:6px 0 0;"></p></div>' +
-    '<div class="card support-admin"><h3>追加日</h3><p class="note">土日・祝日ではない日を活動日として追加すると、その日が申告と割り振りの対象日になります。</p><div>' + (extras || '<p class="note">登録はありません</p>') + '</div><div class="row2"><label class="field"><span>日付</span><input type="date" id="se-date"></label><label class="field"><span>メモ（任意）</span><input type="text" id="se-memo" placeholder="例：活動日"></label></div><button class="sub" type="button" style="width:100%" onclick="addExtra_()">追加日を登録する</button><p class="note" id="sem" style="margin:6px 0 0;"></p></div>';
+    '<div class="card support-admin"><h3>追加日</h3><p class="note">土日・祝日ではない日を活動日として追加すると、その日が申告と割当ての対象日になります。</p><div>' + (extras || '<p class="note">登録はありません</p>') + '</div><div class="row2"><label class="field"><span>日付</span><input type="date" id="se-date"></label><label class="field"><span>メモ（任意）</span><input type="text" id="se-memo" placeholder="例：活動日"></label></div><button class="sub" type="button" style="width:100%" onclick="addExtra_()">追加日を登録する</button><p class="note" id="sem" style="margin:6px 0 0;"></p></div>';
 }
 async function createSupPeriod2_(){
   var mv = document.getElementById('sa-quarter').value;
@@ -3456,6 +3464,7 @@ async function saveSup_(){
   if (!await requireAnyRoleP_(['サポート', '配信'])) return;
   var per = supPeriod_(); if (!per) return;
   var dates = periodDates_(per);
+  await snapshotSup_(per);
   var keep = {};
   supAssign.forEach(function(a){ keep[a.date + '|' + a.family_id] = { group_num: a.group_num, group_override: a.group_override }; });
   for (var i=0;i<dates.length;i++) await sb.from('support_assignments').delete().eq('date', dates[i]);
@@ -3469,9 +3478,61 @@ async function saveSup_(){
   document.getElementById('sam').textContent = '保存しました';
   showMsg('保存しました');
 }
+async function snapshotSup_(per){
+  try {
+    var dates = periodDates_(per);
+    var cur = supAssign.filter(function(a){ return dates.indexOf(a.date) >= 0; }).map(function(a){ return { date: a.date, family_id: a.family_id, group_num: a.group_num || null, group_override: a.group_override || null }; });
+    if (!cur.length) return;
+    await sb.from('support_assign_snapshots').insert({ period_id: per.id, rows: cur });
+  } catch (e) {}
+}
+async function restoreSup_(){
+  if (!await requireAnyRoleP_(['サポート', '配信'])) return;
+  var per = supPeriod_(); if (!per) return;
+  var msg = document.getElementById('sam');
+  var r = await sb.from('support_assign_snapshots').select('*').eq('period_id', per.id).order('taken_at', { ascending: false }).limit(1);
+  if (r.error) { if (msg) msg.textContent = '履歴を読めませんでした: ' + r.error.message; return; }
+  var snap = (r.data || [])[0];
+  if (!snap) { if (msg) msg.textContent = '戻せる保存履歴がありません。'; return; }
+  var when = String(snap.taken_at || '').slice(0, 16).replace('T', ' ');
+  if (!window.confirm('直前の保存（' + when + '）に戻します。今の割当ても履歴に残してから戻します。よろしいですか？')) return;
+  await snapshotSup_(per);
+  var dates = periodDates_(per);
+  for (var i = 0; i < dates.length; i++) await sb.from('support_assignments').delete().eq('date', dates[i]);
+  var rows = (snap.rows || []).map(function(x){ return { date: x.date, family_id: x.family_id, group_num: x.group_num || null, group_override: x.group_override || null }; });
+  if (rows.length) { var ir = await sb.from('support_assignments').insert(rows); if (ir.error) { if (msg) msg.textContent = '戻せませんでした: ' + ir.error.message; return; } }
+  saSel = {};
+  await load(); renderSupAssign_();
+  showMsg('直前の保存に戻しました');
+}
+function openSupPrint_(){
+  var per = supPeriod_(); if (!per) return;
+  var dates = periodDates_(per);
+  var ov = document.getElementById('supPrintOverlay'); if (!ov) return;
+  var trs = dates.map(function(ds){
+    var cur = saCurrent_(ds);
+    var names = cur.map(function(fid){ var f = famById_(fid); return f ? f.name : ''; });
+    var go = '';
+    supAssign.forEach(function(a){ if (a.date === ds && a.group_override) go = a.group_override; });
+    return '<tr><td>' + supFmtDate2_(ds) + '</td><td>' + esc(names[0] || '') + '</td><td>' + esc(names[1] || '') + '</td><td>' + esc(go || '') + '</td></tr>';
+  }).join('');
+  ov.innerHTML = '<h2 style="font-size:17px;margin:0 0 4px;">サポート予定一覧</h2>' +
+    '<p style="margin:0 0 10px;font-size:13px;">' + esc(supPeriodLabel_(per)) + '（画面に表示中の割当て）</p>' +
+    '<table><tr><th>日付</th><th>サポート（1人目）</th><th>サポート（2人目）</th><th>グループ指定</th></tr>' + trs + '</table>' +
+    '<div class="no-print" style="margin-top:16px;display:flex;gap:8px;"><button class="primary" type="button" style="flex:1;" onclick="window.print()">印刷／PDFで保存</button><button class="sub" type="button" style="flex:1;" onclick="closeSupPrint_()">閉じる</button></div>' +
+    '<p class="note no-print">「印刷／PDFで保存」を押して、送信先でPDF保存を選んでください。</p>';
+  ov.classList.add('open');
+  document.body.classList.add('sup-printing');
+  window.scrollTo(0, 0);
+}
+function closeSupPrint_(){
+  var ov = document.getElementById('supPrintOverlay');
+  if (ov) { ov.classList.remove('open'); ov.innerHTML = ''; }
+  document.body.classList.remove('sup-printing');
+}
 async function autoSup_(){
   var per = supPeriod_(); if (!per) return;
-  if (!window.confirm('自動で割り振ると、今の割り振りは上書きされます。よろしいですか？')) return;
+  if (!window.confirm('自動で割り当てると、今の割当ては上書きされます。よろしいですか？')) return;
   var dates = periodDates_(per);
   var counts = {}, result = {}, missing = [];
   dates.forEach(function(ds){
@@ -3497,7 +3558,7 @@ async function autoSup_(){
   var ru = await sb.from('support_periods').update({ assigned_at: new Date().toISOString() }).eq('id', per.id);
   if (!ru.error) per.assigned_at = new Date().toISOString();
   var m3 = document.getElementById('sam');
-  if (m3) m3.textContent = '自動で割り振りました。' + (missing.length ? ' 割り振れなかった日：' + missing.map(supFmtDate2_).join('、') : '');
+  if (m3) m3.textContent = '自動で割り当てました。' + (missing.length ? ' 割り当てられなかった日：' + missing.map(supFmtDate2_).join('、') : '');
 }
 async function addBreak_(){
   var st = document.getElementById('sb-start').value, en = document.getElementById('sb-end').value;
@@ -3510,7 +3571,7 @@ async function addBreak_(){
   for (var i = 0; i < dk.length; i++) await sb.from('support_assignments').delete().eq('date', dk[i]).gte('date', st).lte('date', en);
   await load(); renderSupAssign_();
   var m = document.getElementById('sbm');
-  if (m) m.textContent = '活動休みを登録しました。' + (inRange.length ? 'その期間に入っていた割り振り ' + inRange.length + '件を消しました。' : '');
+  if (m) m.textContent = '活動休みを登録しました。' + (inRange.length ? 'その期間に入っていた割当て ' + inRange.length + '件を消しました。' : '');
 }
 async function delBreak_(id){
   await sb.from('support_breaks').delete().eq('id', id);
@@ -5057,13 +5118,13 @@ function renderStaffArea_(){
     menuCard_('mc-purple', '🗓️', 'p', 'スタッフ予定入力', '自分の予定を入力', 'openStaffAvail()') +
     menuCard_('mc-green', '👥', 'g', 'スタッフ予定一覧', '参加可能なスタッフを見る', 'openStaffList()') +
     menuCard_('mc-green', '🧭', 'g', 'コーチ配置', '活動への配置を決める', 'openCoachPlace()', '<span class="ro-chip">ヘッドコーチ</span>') +
+    menuCard_('mc-purple', '📩', 'p', '道具リクエスト', '道具係へ頼みたいことを書く' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEqReq()') +
     '</div>' +
     '<div class="st-div"></div><div class="st-sec">メニュー</div>' +
     '<div class="menu-grid">' +
-    menuCard_('mc-blue', '📅', 'b', 'チーム予定', '', 'exitStaffToPub_()', '<span class="ro-chip">閲覧のみ</span>') +
+    menuCard_('mc-blue', '📅', 'b', 'チーム予定', '', 'staffPub_()', '<span class="ro-chip">閲覧のみ</span>') +
     menuCard_('mc-blue', '📋', 'b', '出欠ダッシュボード', '出欠状況を一覧で確認', 'openAttDash_()', '<span class="ro-chip">閲覧のみ</span>') +
     menuCard_('mc-orange', '🧰', 'o', '道具リスト', 'リストの確認', 'openEquip()', '<span class="ro-chip">閲覧のみ</span>') +
-    menuCard_('mc-purple', '📩', 'p', '道具リクエスト', '道具係へ頼みたいことを書く' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEqReq()') +
     menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '', 'openGround()', '<span class="ro-chip">閲覧のみ</span>') +
     '</div>' +
     '<div class="note" style="text-align:center;margin-top:12px;">Aoba Hub ' + APP_VER_ + '</div>' +
@@ -7333,6 +7394,7 @@ function staffHashClear_(){ try { if ((location.hash || '') === '#staff') histor
 function staffModeOff_(){ try { sessionStorage.removeItem('repro_staff_mode'); } catch (e) {} staffHashClear_(); staffChromeSync_(); }
 // 【167】スタッフ専用から保護者側へ戻る導線：モードを解除してから予定一覧へ
 function exitStaffToPub_(){ staffModeOff_(); tabGo('pub'); }
+function staffPub_(){ showView_('pub'); window.scrollTo(0, 0); }
 function staffChromeSync_(){ var on = staffModeOn_(); document.body.classList.toggle('staff-mode', on); var bar = document.getElementById('staffBackBar'); if (bar) { var away = on && curViewKey_ !== 'staffarea' && curViewKey_ !== 'stafflist' && curViewKey_ !== 'coachplace'; bar.style.display = away ? 'block' : 'none'; document.body.classList.toggle('staff-away', away); } famBarSync_(); }
 function goStaffTop_(){ renderStaffArea_(); showView_('staffarea'); window.scrollTo(0, 0); }
 function logoTap_(){ if (staffModeOn_()) { goStaffTop_(); return; } tabGo('pub'); }
@@ -8394,7 +8456,7 @@ async function load(){
   cars = live_(rs[3].data);
   places = live_(rs[4].data);
   supPeriods = rs[6].data || [];
-  if (!supPeriodId && supPeriods.length) supPeriodId = supPeriods[0].id;
+  if (!supPeriodId && supPeriods.length) supPeriodId = supPeriods[supPeriods.length - 1].id;
   supBreaks = rs[7].data || [];
   supExtras = rs[22].data || [];
   staffList = live_(rs[9].data);
