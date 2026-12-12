@@ -3389,9 +3389,9 @@ function renderSupAssign_(){
       return cntSrc.filter(function(a){ return a.family_id === f.id && a.date >= p.start_date && a.date <= p.end_date; }).length;
     });
     var tot = cells.reduce(function(s, n){ return s + n; }, 0);
-    return { name: f.name, cells: cells, tot: tot };
+    return { name: famLabel_(f), cells: cells, tot: tot };
   }).sort(function(a, b){ return a.tot - b.tot; });
-  var cntHead = '<tr><th>家族</th>' + cntPeriods.map(function(p){ return '<th>' + esc(supPeriodLabel_(p)) + '</th>'; }).join('') + '<th>累計</th></tr>';
+  var cntHead = '<tr><th>名前</th>' + cntPeriods.map(function(p){ return '<th>' + esc(supPeriodLabel_(p)) + '</th>'; }).join('') + '<th>累計</th></tr>';
   var cntBody = cntRows.map(function(r){
     return '<tr><td>' + esc(r.name) + '</td>' + r.cells.map(function(n){ return '<td>' + n + '</td>'; }).join('') + '<td><b>' + r.tot + '</b></td></tr>';
   }).join('');
