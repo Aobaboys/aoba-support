@@ -1398,7 +1398,7 @@ function carNoticeHtml_(pl){
         (hb.passengers ? '<div style="font-size:13px;margin-top:2px;">乗る人：' + esc(hb.passengers) + '</div>' : '') + '</div>';
     });
     carsIn.forEach(function(c){ html += carCard_(c); });
-    if (!staffCar && staffNames.length) html += '<div style="font-size:13px;margin-top:8px;">スタッフ：' + esc(staffNames.join('、')) + '</div>';
+    if (!staffCar && staffNames.length) html += '<div style="font-size:13px;margin-top:8px;">スタッフ：' + esc(staffNames.map(function(nm){ return staffLabel_(nm); }).join('、')) + '</div>';
   });
   html += '<p class="note" style="margin-top:10px;">表示は保存されている割当の内容です。変更された場合は、この画面も変わります。</p>';
   return html;
@@ -2643,7 +2643,7 @@ function ssRenderBody_(){
     html += '<div style="margin-bottom:16px;">' +
       '<div style="background:#1f5fa8;color:#fff;border-radius:8px;padding:6px 10px;font-weight:bold;">' + esc(g.label || g.num) + '</div>' +
       '<div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;">' +
-      staffList.map(function(m, si){ var on = w.members.indexOf(m.name) >= 0; return '<button type="button" class="staff-chip' + (on ? ' on' : '') + '" onclick="ssToggle_(' + gi + ',' + si + ')">' + (on ? '☑ ' : '☐ ') + esc(m.name) + '</button>'; }).join('') +
+      staffList.map(function(m, si){ var on = w.members.indexOf(m.name) >= 0; return '<button type="button" class="staff-chip' + (on ? ' on' : '') + '" onclick="ssToggle_(' + gi + ',' + si + ')">' + (on ? '☑ ' : '☐ ') + esc(staffLabel_(m.name)) + '</button>'; }).join('') +
       '</div>';
     var selVal = w.carType === 'other' ? 'other' : (w.carType === 'staff' ? 'staff:' + w.carName : '');
     html += '<label class="field"><span>スタッフ車</span><select onchange="ssCarChange_(' + gi + ', this)">' +
@@ -2765,6 +2765,22 @@ function renderAttDash_(){
   var box = document.getElementById('attDashBox'); if (!box) return;
   var pl = planById_(adPlanId);
   if (!pl) { box.innerHTML = '<p class="note">予定がありません。</p>'; return; }
+  if (staffModeOn_()) {
+    var srows = '';
+    families.forEach(function(f){
+      (players[f.id] || []).forEach(function(p){
+        var s = (att[pl.id] || {})[p.id] || '未回答';
+        var scls = s === '不参加' ? 'absent' : (s === '遅刻' ? 'late' : (s === '早退' ? 'early' : (s === '未回答' ? 'wait' : '')));
+        var sp = '<span class="att-pill ' + scls + '"' + (scls ? '' : ' style="background:#2e9e5b;"') + '>' + esc(s) + '</span>';
+        srows += '<div class="att-row"><div class="nm">' + esc(p.name) + '</div>' + sp + '</div>';
+      });
+    });
+    box.innerHTML = '<button class="back-link" type="button" onclick="openStaffArea()">‹ スタッフ専用トップ</button>' +
+      '<div style="margin-top:10px;">' + attPlanCardHtml_(pl).replace('class="att-pcard-chg">', 'class="att-pcard-chg ro-ok" onclick="adPickerOpen_()">') + '</div>' +
+      '<div class="card"><h2>選手の出欠</h2>' + (srows || '<p class="note">選手が登録されていません。</p>') + '</div>' +
+      '<div id="ad-picker" style="display:none;"><div class="att-pick-dim" onclick="adPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 4px;">予定を選ぶ</h3><p class="note" style="margin:0 0 8px;">出欠を確認する予定を選んでください</p><div id="ad-picker-list"></div></div></div>';
+    return;
+  }
   var d = adData_(pl);
   adUnansIds_ = d.unans.map(function(f){ return f.id; });
   var pct = d.total ? Math.round(d.answered / d.total * 100) : 0;
@@ -3153,13 +3169,25 @@ function myDisplayName_(){ return (authUser && profiles[authUser.id]) ? profiles
 function myStaffMatch_(){
   var dn = myDisplayName_(); if (!dn) return null;
   var hit = null;
-  staffList.filter(function(x){ return x.role === '監督' || x.role === 'コーチ'; }).forEach(function(x){
+  staffList.filter(function(x){ return x.role === '監督' || x.role === 'コーチ' || x.role === 'マネージャー'; }).forEach(function(x){
     if (hit) return;
     if (dn === x.name) { hit = x; return; }
-    var core = x.name.replace(/(監督|コーチ)$/, '');
+    var core = x.name.replace(/(監督|コーチ|マネージャー)$/, '');
     if (core && (dn === core || dn.indexOf(core) === 0)) hit = x;
   });
   return hit;
+}
+// 【377・378】スタッフ名の表示用ラベル：監督は👑、マネージャーは🌸を名前の前に付ける（表示専用。保存データ・照合キーには使わない）
+function staffLabel_(name){
+  var nm = String(name == null ? '' : name);
+  for (var i = 0; i < staffList.length; i++){
+    if (staffList[i].name === nm){
+      if (staffList[i].role === '監督') return '👑 ' + nm;
+      if (staffList[i].role === 'マネージャー') return '🌸 ' + nm;
+      return nm;
+    }
+  }
+  return nm;
 }
 // 【190】UTCのISO文字列を端末ローカル時刻（JST）で「M/D HH:MM」に整形する（文字列の切り出しはしない）
 function fmtAt_(ts){
@@ -5470,7 +5498,7 @@ function renderStaffArea_(){
     var psgT = planStaff[pl.id] || {};
     var gblocks = (groups[pl.id] || []).map(function(g){
       var names = (psgT[g.num || ''] || {}).staff_names || [];
-      var pills = names.length ? names.map(function(n){ return '<span class="mpill done">' + esc(n) + '</span>'; }).join(' ') : '<span style="color:#9aa7b5;">まだ配置なし</span>';
+      var pills = names.length ? names.map(function(n){ return '<span class="mpill done">' + esc(staffLabel_(n)) + '</span>'; }).join(' ') : '<span style="color:#9aa7b5;">まだ配置なし</span>';
       return '<div class="att-pcard-g stafftop-g">' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
         '<div style="margin:1px 0 7px 16px;">' + pills + '</div>';
     }).join('');
@@ -5522,7 +5550,18 @@ function renderStaffAvail_(){
   var backHtml = '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="openStaffArea();return false;">‹ スタッフ専用トップ</a></div>';
   // 【181】スタッフ本人でない管理者は表示専用プレビュー（対象スタッフを選んで見るだけ。操作系は出さず、保存経路にはつながない）
   var target = myStaff;
+  var preview = false;
+  if (!target && hasRole_('admin')) {
+    preview = true;
+    if (saPreviewId) { for (var pi = 0; pi < staffList.length; pi++) { if (staffList[pi].id === saPreviewId) target = staffList[pi]; } }
+  }
   if (!target) {
+    if (preview) {
+      box.innerHTML = backHtml + '<div class="card"><p class="note" style="margin:0 0 8px;">管理者プレビュー（表示専用）</p>' +
+        '<label class="field"><span>見るスタッフ</span><select onchange="saPreviewId=this.value; renderStaffAvail_();"><option value="">選択してください</option>' +
+        staffList.map(function(st){ return '<option value="' + st.id + '">' + esc(staffLabel_(st.name)) + '</option>'; }).join('') + '</select></label></div>';
+      return;
+    }
     box.innerHTML = backHtml + '<div class="card"><p class="note" style="margin:0;">このアカウントはスタッフ名簿と紐づいていません。スタッフ予定の入力はできません。管理者に連絡してください。</p></div>';
     return;
   }
@@ -5533,24 +5572,30 @@ function renderStaffAvail_(){
   var form = dates.map(function(ds, i){
     var cur = saCur_(ds);
     var past = ds < todayStr_();
-    var ro = past;
+    var ro = past || preview;
     return '<div class="sav-row"' + (past ? ' style="opacity:.55;"' : '') + '>' + dateBlock_(ds) + '<div class="sav-main">' +
       '<div class="chips sav-chips">' +
       '<span class="chip' + (cur === '参加' ? ' on' : '') + '"' + (ro ? '' : ' onclick="saSet_(\'' + ds + '\',\'参加\')"') + '>参加</span>' +
       '<span class="chip' + (cur === '不参加' ? ' on ng' : '') + '"' + (ro ? '' : ' onclick="saSet_(\'' + ds + '\',\'不参加\')"') + '>不参加</span>' +
       '</div>' +
-      '<input type="text" class="sav-memo" placeholder="メモ（任意）" value="' + esc(saMemo_(ds)) + '"' + (' oninput="saEdit[\'' + ds + '_memo\']=this.value"' + (past ? ' disabled' : '')) + '>' +
+      '<input type="text" class="sav-memo" placeholder="メモ（任意）" value="' + esc(saMemo_(ds)) + '"' + (' oninput="saEdit[\'' + ds + '_memo\']=this.value"' + (ro ? ' disabled' : '')) + '>' +
       '</div></div>';
   }).join('');
-  box.innerHTML = backHtml +
+  var pvHead = '';
+  if (preview) {
+    pvHead = '<div class="card" style="margin-bottom:10px;"><p class="note" style="margin:0 0 8px;">管理者プレビュー（表示専用）</p>' +
+      '<label class="field"><span>見るスタッフ</span><select onchange="saPreviewId=this.value; renderStaffAvail_();">' +
+      staffList.map(function(st){ return '<option value="' + st.id + '"' + (st.id === target.id ? ' selected' : '') + '>' + esc(staffLabel_(st.name)) + '</option>'; }).join('') + '</select></label></div>';
+  }
+  box.innerHTML = backHtml + pvHead +
     monthNav_(savMonth, 'savMonthNav_') +
     '<p class="note" style="margin:0 0 8px;">入力済み ' + answered + ' / ' + dates.length + '日</p>' +
-    '<div style="display:flex;gap:8px;margin-bottom:10px;">' +
+    (preview ? '' : '<div style="display:flex;gap:8px;margin-bottom:10px;">' +
     '<button class="sav-mini" type="button" style="flex:1;" onclick="savAll_(\'参加\')">全部参加にする</button>' +
-    '<button class="sav-mini" type="button" style="flex:1;" onclick="savAll_(\'\')">未入力に戻す</button></div>' +
+    '<button class="sav-mini" type="button" style="flex:1;" onclick="savAll_(\'\')">未入力に戻す</button></div>') +
     form +
-    '<div class="att-savebar"><button class="primary" type="button" onclick="saveStaffAvail_()">' + (hasSaved ? '更新する' : '保存する') + '</button>' +
-    '<p class="note" id="savm" style="margin:6px 0 0;"></p></div>';
+    (preview ? '' : '<div class="att-savebar"><button class="primary" type="button" onclick="saveStaffAvail_()">' + (hasSaved ? '更新する' : '保存する') + '</button>' +
+    '<p class="note" id="savm" style="margin:6px 0 0;"></p></div>');
 }
 function saSet_(ds, st){
   if (saCur_(ds) === st) { saEdit[ds] = ''; saEdit[ds + '_memo'] = ''; }
@@ -5656,7 +5701,7 @@ function renderCoachPlace_(){
     var k = g.num || '';
     var cur = cpWork[k] || [];
     var curHtml = cur.length ? cur.map(function(nm){
-      return canEdit ? '<button type="button" class="staff-chip on" onclick="cpToggle_(\'' + k + '\',\'' + esc(nm) + '\')">' + esc(nm) + ' ✕</button>' : '<span class="mpill done">' + esc(nm) + '</span>';
+      return canEdit ? '<button type="button" class="staff-chip on" onclick="cpToggle_(\'' + k + '\',\'' + esc(nm) + '\')">' + esc(staffLabel_(nm)) + ' ✕</button>' : '<span class="mpill done">' + esc(staffLabel_(nm)) + '</span>';
     }).join('') : '<span class="note">まだ配置していません</span>';
     return '<div class="card"><h3 style="margin-top:0;">' + esc(g.num || '') + ' ' + esc((g.places || []).join('・')) + catHtml_(g.cats) + '</h3>' +
       '<div style="display:flex;flex-wrap:wrap;gap:6px;">' + curHtml + '</div></div>';
@@ -5667,10 +5712,10 @@ function renderCoachPlace_(){
     (unassigned.length
       ? (canEdit ? '<p class="note" style="margin:0 0 4px;">「参加」と回答したコーチです。グループのボタンを押すと、そのグループに配置します。</p>' : '') +
         (canEdit
-          ? unassigned.map(function(st){ return '<div class="pool-row"><span class="nm">' + esc(st.name) + '</span><span class="btns">' + gs.map(function(g){ var k2 = g.num || ''; return '<button class="sub" type="button" onclick="cpAssign_(\'' + k2 + '\',\'' + esc(st.name) + '\')">' + (g.num ? esc(g.num) + 'に追加' : '追加する') + '</button>'; }).join('') + '</span></div>'; }).join('')
-          : '<div class="sav-pills">' + unassigned.map(function(st){ return '<span class="mpill wait">' + esc(st.name) + '</span>'; }).join('') + '</div>')
+          ? unassigned.map(function(st){ return '<div class="pool-row"><span class="nm">' + esc(staffLabel_(st.name)) + '</span><span class="btns">' + gs.map(function(g){ var k2 = g.num || ''; return '<button class="sub" type="button" onclick="cpAssign_(\'' + k2 + '\',\'' + esc(st.name) + '\')">' + (g.num ? esc(g.num) + 'に追加' : '追加する') + '</button>'; }).join('') + '</span></div>'; }).join('')
+          : '<div class="sav-pills">' + unassigned.map(function(st){ return '<span class="mpill wait">' + esc(staffLabel_(st.name)) + '</span>'; }).join('') + '</div>')
       : '<p class="note" style="margin:0;">参加のコーチは全員配置済みです。</p>') +
-    ((notPart.length || unans.length) ? '<p class="note" style="margin:8px 0 0;">' + (notPart.length ? '不参加：' + notPart.map(function(n){ return esc(n); }).join('、') : '') + (notPart.length && unans.length ? '／' : '') + (unans.length ? '未回答：' + unans.map(function(n){ return esc(n); }).join('、') : '') + '</p>' : '') + '</div>' +
+    ((notPart.length || unans.length) ? '<p class="note" style="margin:8px 0 0;">' + (notPart.length ? '不参加：' + notPart.map(function(n){ return esc(staffLabel_(n)); }).join('、') : '') + (notPart.length && unans.length ? '／' : '') + (unans.length ? '未回答：' + unans.map(function(n){ return esc(staffLabel_(n)); }).join('、') : '') + '</p>' : '') + '</div>' +
     '<div class="card"><h3 style="margin-top:0;">特記事項</h3>' +
     (canEdit
       ? '<label class="field"><span>グループをまたぐ移動など</span><textarea id="cp-memo" oninput="cpDirty=true" rows="3" placeholder="例：佐藤コーチは午後から②へ移動">' + esc(cpMemo) + '</textarea></label>'
@@ -5749,10 +5794,10 @@ function renderStaffList_(){
     var inner;
     if (parts.length) {
       var memos = parts.filter(function(p){ return !!p.memo; }).map(function(p){
-        return '<div class="sav-memo-line">' + esc(p.name) + '：' + esc(p.memo) + '</div>';
+        return '<div class="sav-memo-line">' + esc(staffLabel_(p.name)) + '：' + esc(p.memo) + '</div>';
       }).join('');
       inner = '<div class="sav-count">参加 ' + parts.length + '名</div>' +
-        '<div class="sav-pills">' + parts.map(function(p){ return '<span class="mpill done">' + esc(p.name) + '</span>'; }).join('') + '</div>' + memos;
+        '<div class="sav-pills">' + parts.map(function(p){ return '<span class="mpill done">' + esc(staffLabel_(p.name)) + '</span>'; }).join('') + '</div>' + memos;
     } else {
       inner = '<div class="sav-count" style="color:#9aa7b5;">参加の回答なし</div>';
     }
@@ -6150,11 +6195,12 @@ function renderEquip_(){
         return head + '<div style="padding:4px 2px 8px;">' + eqReqCardsHtml_(rp.id, staffModeOn_() ? 'ro' : 'kakari', 'eqinb-') + eqOrphanHtml_(rp.id) + '</div>';
       }).join('') + '</div>';
   }
+  var eqMain = eqMainHtml_(pl, g, list);
   box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
     eqPlanCardHtml_(pl) + existBand_(!!list, list ? [list] : []) +
     (gs.length > 1 ? grows : '<div class="card" style="margin-top:10px;">' + status + '</div>') +
     inbox +
-    '<div class="card" id="eqMainCard">' + eqMainHtml_(pl, g, list) + '</div>' +
+    (eqMain ? '<div class="card" id="eqMainCard">' + eqMain + '</div>' : '') +
     eqReqCardHtml_(pl) +
     '<div class="ro-ok" id="eq-picker" style="display:none;"><div class="att-pick-dim" onclick="eqPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 8px;">予定を選ぶ</h3><div id="eq-picker-list"></div></div></div>';
 }
