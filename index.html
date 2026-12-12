@@ -3892,7 +3892,7 @@ var peNight = false, peTitleSeed = '';
 var peSnapshot = '', peSnapshotPlan = null, peOpenGroupCount = 0, peDeletedGroups = 0, peBypassOnce = false, peSaving = false;
 function openPlanList(){ openPlanEdit(''); }
 function blankGroup_(n){
-  return { num: String(n + 1), places: [''], cats: [], event: '', members: '全員', meet: '三角ベース駐車場', time: '', kind: '出発', endtime: '', end: '', schedule: '', free: '', carmemo: '' };
+  return { num: '?', places: [''], cats: [], event: '', members: '全員', meet: '三角ベース駐車場', time: '', kind: '出発', endtime: '', end: '', schedule: '', free: '', carmemo: '' };
 }
 // 【361】予定入力を開く前に、予定とグループだけをサーバから取り直す（load() の plans / plan_groups と同じ条件・並び）
 async function refreshPlans_(){
@@ -3960,8 +3960,8 @@ function setPePlanFields_(pl){
   var dl = String(pl.car_deadline || '');
   var m = dl.match(/(\d{4}-\d{2}-\d{2})/);
   var de = document.getElementById('pe-dl-date'); if (de && m) de.value = m[1];
-  var mt = dl.match(/(\d{1,2}時)/);
-  var te = document.getElementById('pe-dl-time'); if (te && mt) te.value = mt[1];
+  var mt = dl.match(/(\d{1,2})時(?:(\d{1,2})分)?/);
+  var te = document.getElementById('pe-dl-time'); if (te && mt) te.value = ('0' + Number(mt[1])).slice(-2) + ':' + ('0' + Number(mt[2] || 0)).slice(-2);
 }
 function peCalNav_(delta){ peSync_(); peCalYm = shiftMonth_(peCalYm, delta); renderPlanEdit_(); }
 function peCalHtml_(){
@@ -3995,6 +3995,7 @@ function peCalPick_(ds){
   renderPlanEdit_();
   var dEl = document.getElementById('pe-date'); if (dEl) dEl.value = ds;
 }
+function peTimeVal_(s){ var m = String(s || '').match(/(\d{1,2})[:：](\d{1,2})/); return m ? ('0' + Number(m[1])).slice(-2) + ':' + ('0' + Number(m[2])).slice(-2) : ''; }
 function peGroupHtml_(g, gi){
   var placeInputs = g.places.map(function(pv, pi){
     return '<label class="field" style="margin-bottom:6px;"><input type="text" class="pe-place" list="placeList" placeholder="例：美しが丘公園G" value="' + esc(pv) + '"></label>';
@@ -4004,8 +4005,8 @@ function peGroupHtml_(g, gi){
     return '<button type="button" class="sub" style="border-radius:999px;padding:6px 13px;' + (on ? 'background:#1f5fa8;color:#fff;border-color:#1f5fa8;' : '') + '" onclick="peToggleCat_(' + gi + ',\'' + c + '\')">' + c + '</button>';
   }).join('');
   return '<div class="group-block">' +
-    '<label class="field"><span>グループ番号</span><select class="pe-num"><option value="">グループなし</option>' +
-    ['1','2','3'].map(function(n){ return '<option value="' + n + '"' + (g.num===n?' selected':'') + '>' + '①②③'[Number(n)-1] + '</option>'; }).join('') + '</select></label>' +
+    '<label class="field"><span>グループ番号</span><select class="pe-num"><option value="?"' + (g.num==='?'?' selected':'') + '>選択してください</option><option value=""' + (g.num===''?' selected':'') + '>グループなし</option>' +
+    ['1','2','3','4','5'].map(function(n){ return '<option value="' + n + '"' + (g.num===n?' selected':'') + '>' + '①②③④⑤'[Number(n)-1] + '</option>'; }).join('') + '</select></label>' +
     '<span class="note">活動場所</span><div>' + placeInputs + '</div>' +
     '<button class="sub" type="button" onclick="peAddPlace_(' + gi + ')">＋ 活動場所を追加</button>' +
     '<div style="height:8px"></div>' +
@@ -4016,11 +4017,11 @@ function peGroupHtml_(g, gi){
     '<label class="field"><span>メンバー</span><input type="text" class="pe-members" list="memberList" placeholder="例：2年生全員・1年生全員" value="' + esc(g.members) + '"></label>' +
     '<label class="field pe-f-meet"><span>集合場所</span><input type="text" class="pe-meet" list="placeList" placeholder="例：三角ベース駐車場" value="' + esc(g.meet) + '"></label>' +
     '<div class="row2">' +
-      '<label class="field"><span>時刻</span><input type="text" class="pe-time" list="timeList" placeholder="例：7:00" value="' + esc(g.time) + '"></label>' +
+      '<label class="field"><span>時刻</span><input type="time" class="pe-time" value="' + peTimeVal_(g.time) + '"></label>' +
       '<label class="field"><span>集合／出発</span><select class="pe-kind"><option' + (g.kind==='集合'?' selected':'') + '>集合</option><option' + (g.kind==='出発'?' selected':'') + '>出発</option></select></label>' +
     '</div>' +
     '<div class="row2 pe-f-end">' +
-      '<label class="field"><span>解散時刻（任意）</span><input type="text" class="pe-endtime" list="timeList" placeholder="例：15:30" value="' + esc(g.endtime) + '"></label>' +
+      '<label class="field"><span>解散時刻（任意）</span><input type="time" class="pe-endtime" value="' + peTimeVal_(g.endtime) + '"></label>' +
       '<label class="field"><span>解散場所（任意）</span><input type="text" class="pe-end" list="placeList" placeholder="例：三角ベース駐車場" value="' + esc(g.end) + '"></label>' +
     '</div>' +
     '<label class="field"><span>スケジュール本文</span><textarea class="pe-schedule" placeholder="到着・練習・試合などの流れを書きます">' + esc(g.schedule) + '</textarea></label>' +
@@ -4055,7 +4056,7 @@ function renderPlanEdit_(){
     '<div id="pe-deadline-row"><label class="field"><span>配車協力入力期限</span></label>' +
     '<div class="row2">' +
       '<label class="field"><span>日付</span><input type="date" id="pe-dl-date"></label>' +
-      '<label class="field"><span>時間</span><select id="pe-dl-time"><option value="">（選択）</option><option>9時</option><option>12時</option><option>15時</option><option>17時</option><option>18時</option><option>20時</option><option>21時</option></select></label>' +
+      '<label class="field"><span>時間</span><input type="time" id="pe-dl-time"></label>' +
     '</div></div>' +
     '<h3>グループ（同じ日に行き先が分かれる場合は複数）</h3>' +
     peGroups.map(peGroupHtml_).join('') +
@@ -4254,6 +4255,7 @@ async function savePlanBody_(){
   peSync_();
   if (peId && !window.confirm('既存の予定を上書き保存します。よろしいですか？')) return;
   var msg = document.getElementById('pem');
+  if (peGroups.some(function(g){ return g.num === '?'; })) { var numMsg = 'グループ番号を選択してください。分けない場合は「グループなし」を選んでください。'; msg.textContent = numMsg; peAlert_(numMsg); return; }
   var date = peVal_('pe-date');
   if (!date) { msg.textContent = '日付を選んでください'; peAlert_('日付を選んでください'); return; }
   var dup = null;
@@ -4261,7 +4263,7 @@ async function savePlanBody_(){
   if (dup) { msg.textContent = 'その日はすでに予定があります。カレンダーから選んで直してください'; peAlert_('その日はすでに予定があります。カレンダーから選んで直してください'); return; }
   var dlDate = peVal_('pe-dl-date'), dlTime = peVal_('pe-dl-time');
   var deadline = '';
-  if (dlDate) { var dd = new Date(dlDate + 'T00:00:00'); deadline = dlDate + (dlTime ? ' ' + dlTime : ''); }
+  if (dlDate) { var dd = new Date(dlDate + 'T00:00:00'); var dtJ = ''; if (dlTime) { var dtm = String(dlTime).match(/(\d{1,2}):(\d{2})/); dtJ = dtm ? (Number(dtm[1]) + '時' + (Number(dtm[2]) ? ('0' + Number(dtm[2])).slice(-2) + '分' : '')) : dlTime; } deadline = dlDate + (dtJ ? ' ' + dtJ : ''); }
   var oldPlan = peId ? planById_(peId) : null;
   var oldGroups = peId ? (groups[peId] || []).slice().sort(function(a, b){ return (a.sort || 0) - (b.sort || 0); }) : [];
   var row = { date: date, title: peTitleSeed, status: peStatus, car_deadline: deadline, is_night: peNight, updated_at: new Date().toISOString() };
