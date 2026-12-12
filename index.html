@@ -3123,8 +3123,7 @@ function renderSupport_(){
     seenD[a.date] = 1;
     if (planDates[a.date] && !reportSubmitted_(a.date)) unrep++;
   });
-  var cur = null;
-  supPeriods.forEach(function(p){ if (p.end_date >= today && (!cur || p.start_date < cur.start_date)) cur = p; });
+  var cur = supPeriod_();
   var declLabel = '申告', declState = '―', declCls = 'wait';
   if (cur) {
     declLabel = '申告・' + Number(cur.start_date.slice(5, 7)) + '〜' + Number(cur.end_date.slice(5, 7)) + '月分';
