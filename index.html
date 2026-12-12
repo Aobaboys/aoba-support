@@ -783,6 +783,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .rp-tabs button.on { background:#177245; color:#fff; box-shadow:0 2px 6px rgba(23,114,69,.3); }
   .mpill.warn { background:#d9a406; color:#fff; }
   .mpill.ro { background:#eef1f5; color:#66707c; }
+  .ro-chip { font-size: 10px; font-weight: bold; padding: 2px 8px; border-radius: 99px; background: #eef1f5; color: #66707c; white-space: nowrap; }
   #passGate input[type="password"], #authDlg input[type="email"], #authDlg input[type="password"], #pinDlg input[type="password"] { width:100%; padding:11px; font-size:16px; border:1px solid #bbb; border-radius:8px; background:#fff; color:#222; height:48px; box-sizing:border-box; -webkit-appearance:none; appearance:none; }
   div.field { display:block; margin-bottom:10px; }
   .dash-tile.sel { outline: 2px solid #1f5fa8; outline-offset: 1px; }
@@ -1076,7 +1077,7 @@ var grounds = [], places = [], groundGuides = {};
 var gGuideSel = '', gGuideEdit = false;
 var profiles = {};
 var profileRows = []; // app_profiles の行そのもの（user_id / display_name / family_id）。項目123の家族紐づけと管理画面で使う
-var supPeriods = [], supNg = {}, supAns = {}, supAssign = [], supBreaks = [];
+var supPeriods = [], supNg = {}, supAns = {}, supAssign = [], supBreaks = [], supExtras = [];
 var bootLoaded = false;
 var supPeriodId = '', supDelPeriodId = '', supView = 'home', supNgSel = {}, saSel = {};
 var peId = '', peGroups = [];
@@ -3046,11 +3047,12 @@ function periodDates_(per){
   while (d <= end) {
     var w = d.getDay();
     var ds = d.getFullYear() + '-' + ('0'+(d.getMonth()+1)).slice(-2) + '-' + ('0'+d.getDate()).slice(-2);
-    if (w === 0 || w === 6 || holidays_[ds]) {
-      if (!supBreaks.some(function(b){ return ds >= b.start_date && ds <= b.end_date; })) out.push(ds);
-    }
+    if (w === 0 || w === 6 || holidays_[ds]) out.push(ds);
     d.setDate(d.getDate() + 1);
   }
+  supExtras.forEach(function(x){ if (x.date >= per.start_date && x.date <= per.end_date && out.indexOf(x.date) < 0) out.push(x.date); });
+  out = out.filter(function(ds){ return !supBreaks.some(function(b){ return ds >= b.start_date && ds <= b.end_date; }); });
+  out.sort();
   return out;
 }
 function userName_(uid){ return uid ? (profiles[uid] || '係ユーザー') : ''; }
@@ -3365,6 +3367,10 @@ function renderSupAssign_(){
     return '<div class="pl-row"><div class="pl-name">' + esc(b.start_date) + ' 〜 ' + esc(b.end_date) + (b.memo ? '<span class="gr">' + esc(b.memo) + '</span>' : '') + '</div>' +
       '<button class="sub" type="button" onclick="delBreak_(\'' + b.id + '\')">削除</button></div>';
   }).join('');
+  var extras = supExtras.map(function(x){
+    return '<div class="pl-row"><div class="pl-name">' + esc(x.date) + (x.memo ? '<span class="gr">' + esc(x.memo) + '</span>' : '') + '</div>' +
+      '<button class="sub" type="button" onclick="delExtra_(\'' + x.id + '\')">削除</button></div>';
+  }).join('');
   var delPer = null;
   for (var di = 0; di < supPeriods.length; di++) if (supPeriods[di].id === supDelPeriodId) delPer = supPeriods[di];
   if (!delPer && supPeriods.length) delPer = supPeriods[supPeriods.length - 1];
@@ -3396,7 +3402,8 @@ function renderSupAssign_(){
     '<label class="field"><span>終了日</span><input type="date" id="sb-end"></label></div>' +
     '<label class="field"><span>メモ（任意）</span><input type="text" id="sb-memo" placeholder="例：年末年始"></label>' +
     '<button class="sub" type="button" style="width:100%" onclick="addBreak_()">活動休みを追加する</button>' +
-    '<p class="note" id="sbm" style="margin:6px 0 0;"></p></div>';
+    '<p class="note" id="sbm" style="margin:6px 0 0;"></p></div>' +
+    '<div class="card support-admin"><h3>追加日</h3><p class="note">土日・祝日ではない日を活動日として追加すると、その日が申告と割り振りの対象日になります。</p><div>' + (extras || '<p class="note">登録はありません</p>') + '</div><div class="row2"><label class="field"><span>日付</span><input type="date" id="se-date"></label><label class="field"><span>メモ（任意）</span><input type="text" id="se-memo" placeholder="例：活動日"></label></div><button class="sub" type="button" style="width:100%" onclick="addExtra_()">追加日を登録する</button><p class="note" id="sem" style="margin:6px 0 0;"></p></div>';
 }
 async function createSupPeriod2_(){
   var mv = document.getElementById('sa-quarter').value;
@@ -3507,6 +3514,19 @@ async function addBreak_(){
 }
 async function delBreak_(id){
   await sb.from('support_breaks').delete().eq('id', id);
+  await load(); renderSupAssign_();
+}
+async function addExtra_(){
+  var ds = document.getElementById('se-date').value;
+  if (!ds) return;
+  var r = await sb.from('support_extra_dates').insert({ date: ds, memo: document.getElementById('se-memo').value });
+  if (r.error) { alert('追加できませんでした: ' + r.error.message); return; }
+  await load(); renderSupAssign_();
+  var m = document.getElementById('sem');
+  if (m) m.textContent = '追加日を登録しました。';
+}
+async function delExtra_(id){
+  await sb.from('support_extra_dates').delete().eq('id', id);
   await load(); renderSupAssign_();
 }
 var peCalYm = '', peStatus = '暫定', peAfterSave = false;
@@ -4132,6 +4152,7 @@ function repPatchLocal_(id, patch){
 }
 async function repDetailSubmit_(id){
   var r0 = repById_(id); if (r0 && !repCanEditDate_(r0.date)) { showMsg('その日のサポートだけが提出できます', true); return; }
+  if (!window.confirm('この報告を提出します。よろしいですか？')) return;
   var r = await sb.from('reports').update({ status: '提出済み', updated_at: new Date().toISOString() }).eq('id', id);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
   repPatchLocal_(id, { status: '提出済み' });
@@ -8361,7 +8382,8 @@ async function load(){
     q_(sb.from('notice_texts').select('*').order('sort')),
     q_(sb.from('plan_templates').select('*').order('sort')),
     q_(sb.from('ground_guides').select('*')),
-    q_(sb.from('role_requests').select('id').eq('status', 'pending'))
+    q_(sb.from('role_requests').select('id').eq('status', 'pending')),
+    q_(sb.from('support_extra_dates').select('*'))
   ]));
   plans = rs[0].data || [];
   meAll = { families: rs[1].data || [], players: rs[2].data || [], cars: rs[3].data || [], places: rs[4].data || [], staff: rs[9].data || [], equipment_items: rs[12].data || [], absence_contacts: rs[13].data || [], riders: rs[15].data || [], notice_texts: rs[18].data || [], plan_templates: rs[19].data || [] };
@@ -8374,6 +8396,7 @@ async function load(){
   supPeriods = rs[6].data || [];
   if (!supPeriodId && supPeriods.length) supPeriodId = supPeriods[0].id;
   supBreaks = rs[7].data || [];
+  supExtras = rs[22].data || [];
   staffList = live_(rs[9].data);
   staffList.sort(function(a, b){ var ka = a.role === '監督' ? 0 : 1, kb = b.role === '監督' ? 0 : 1; if (ka !== kb) return ka - kb; return (a.sort == null ? 9999 : a.sort) - (b.sort == null ? 9999 : b.sort); });
   feedback = rs[11].data || [];
