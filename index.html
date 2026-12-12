@@ -3794,11 +3794,37 @@ async function delExtra_(id){
 var peCalYm = '', peStatus = '暫定', peAfterSave = false;
 // 【191】タイトルは配信文作成画面で編集する。予定入力では下書き値（peTitleSeed）として保持だけし、保存時に plans.title へ書き戻す
 var peNight = false, peTitleSeed = '';
+var peSnapshot = '', peOpenGroupCount = 0, peDeletedGroups = 0, peBypassOnce = false, peSaving = false;
 function openPlanList(){ openPlanEdit(''); }
 function blankGroup_(n){
   return { num: String(n + 1), places: [''], cats: [], event: '', members: '全員', meet: '三角ベース駐車場', time: '', kind: '出発', endtime: '', end: '', schedule: '', free: '', carmemo: '' };
 }
+// 【361】予定入力を開く前に、予定とグループだけをサーバから取り直す（load() の plans / plan_groups と同じ条件・並び）
+async function refreshPlans_(){
+  var r1 = await q_(sb.from('plans').select('*').gte('date', loadFloor_()).order('date'));
+  if (r1.error || !r1.data) return;
+  plans = mergeArr_(plans, r1.data, function(r){ return r.id; });
+  plans.sort(function(a, b){ return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
+  var ids = r1.data.map(function(p){ return p.id; });
+  if (!ids.length) return;
+  var r2 = await q_(sb.from('plan_groups').select('*').in('plan_id', ids).order('sort'));
+  if (r2.error || !r2.data) return;
+  var fresh = {};
+  r2.data.forEach(function(g){ (fresh[g.plan_id] = fresh[g.plan_id] || []).push(g); });
+  ids.forEach(function(pid){ groups[pid] = fresh[pid] || []; });
+}
+// 【357】未保存の変更があるまま移動するときは、破棄の確認を出す
+function peSerialize_(){ return JSON.stringify({ d: (document.getElementById('pe-date') || {}).value || '', s: peStatus, n: peNight, g: peGroups }); }
+function peDirty_(){ if (!peSnapshot) return false; peSync_(); return peSerialize_() !== peSnapshot; }
+function peSnap_(){ peSnapshot = peSerialize_(); }
 function openPlanEdit(pid){
+  if (peBypassOnce) { peBypassOnce = false; openPlanEditNow_(pid); return true; }
+  if (peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return false;
+  peBypassOnce = true;
+  refreshPlans_().then(function(){ openPlanEdit(pid); });
+  return true;
+}
+function openPlanEditNow_(pid){
   if (!enterKakariRole_('planedit', function(){ openPlanEdit(pid); })) return;
   var pl = pid ? planById_(pid) : null;
   peId = pl ? pl.id : '';
@@ -3821,6 +3847,9 @@ function openPlanEdit(pid){
   if (!peGroups.length) peGroups = [blankGroup_(0)];
   renderPlanEdit_(); showView_('planedit'); window.scrollTo(0,0);
   if (pl) { var dEl = document.getElementById('pe-date'); if (dEl) dEl.value = pl.date; setPePlanFields_(pl); }
+  peOpenGroupCount = pl ? (groups[pl.id] || []).length : 0;
+  peDeletedGroups = 0;
+  peSnap_();
 }
 var EVENTS = ['青葉カップ', '卒団式', '入団式', '三送会', 'スネークスデー', '体験会'];
 var PLAN_TITLES = ['活動予定のお知らせ&配車ご協力のお願い', 'ナイター練習&道具車決定のお知らせ', '予定変更のお知らせ'];
@@ -3873,7 +3902,7 @@ function peGroupHtml_(g, gi){
     return '<button type="button" class="sub" style="border-radius:999px;padding:6px 13px;' + (on ? 'background:#1f5fa8;color:#fff;border-color:#1f5fa8;' : '') + '" onclick="peToggleCat_(' + gi + ',\'' + c + '\')">' + c + '</button>';
   }).join('');
   return '<div class="group-block">' +
-    '<label class="field"><span>グループ番号</span><select class="pe-num"><option value="">（選択）</option>' +
+    '<label class="field"><span>グループ番号</span><select class="pe-num"><option value="">グループなし</option>' +
     ['1','2','3'].map(function(n){ return '<option value="' + n + '"' + (g.num===n?' selected':'') + '>' + '①②③'[Number(n)-1] + '</option>'; }).join('') + '</select></label>' +
     '<span class="note">活動場所</span><div>' + placeInputs + '</div>' +
     '<button class="sub" type="button" onclick="peAddPlace_(' + gi + ')">＋ 活動場所を追加</button>' +
@@ -3936,7 +3965,7 @@ function renderPlanEdit_(){
       '<button type="button" class="' + (peStatus==='確定'?'on-k':'') + '" onclick="peStatus=\'確定\'; peSync_(); renderPlanEdit_();">確定</button>' +
     '</div>' +
     '<p class="note">新しい予定は「暫定」で保存し、内容が固まったら「確定」に切り替えます。「更新あり」が出るのは、確定したあとに内容が変わったときだけです。</p>' +
-    '<div class="att-savebar"><button class="primary" type="button" onclick="savePlan_()">予定を保存する</button></div>' +
+    '<div class="att-savebar"><button class="primary" type="button" id="peSaveBtn" onclick="savePlan_()">予定を保存する</button></div>' +
     '<p class="note" id="pem" style="margin:6px 0 0;"></p>' +
     // 【199】サポートのグループ割当ては配信文作成から予定入力へ移動。保存済みの予定・グループに対してだけ出す
     // （新規作成中は pl が無いので出ない。複数グループ＋その日のサポートが居る時だけ supOverrideHtml_ が中身を返す）
@@ -4011,6 +4040,7 @@ function peApplyTpl_(tid){
   var t = null;
   planTpls.forEach(function(x){ if (x.id === tid) t = x; });
   if (!t) return;
+  if (peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return;
   peSync_();
   if (!peGroups.length) peGroups = [blankGroup_(0)];
   var g = peGroups[0];
@@ -4040,7 +4070,13 @@ function peDateChange_(){
   if (pl && pl.id !== peId) openPlanEdit(pl.id);
 }
 function peCopyToggle_(){ var el = document.getElementById('pe-copy-list'); if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none'; }
-function peCopy_(pid){ openPlanEdit(pid); peId = ''; peAfterSave = false; renderPlanEdit_(); var m = document.getElementById('pem'); if (m) m.textContent = 'コピーしました。日付を決めて保存してください'; }
+function peCopy_(pid){
+  if (peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return;
+  refreshPlans_().then(function(){
+    openPlanEditNow_(pid); peId = ''; peOpenGroupCount = 0; peDeletedGroups = 0; peAfterSave = false; renderPlanEdit_(); peSnap_();
+    var m = document.getElementById('pem'); if (m) m.textContent = 'コピーしました。日付を決めて保存してください';
+  });
+}
 function peVal_(id){ var el = document.getElementById(id); return el ? el.value : ''; }
 function peSync_(){
   var blocks = document.querySelectorAll('#planEditBox .group-block');
@@ -4065,15 +4101,49 @@ function peSync_(){
 function peToggleCat_(gi, c){ peSync_(); var g = peGroups[gi]; var i = g.cats.indexOf(c); if (i >= 0) g.cats.splice(i, 1); else g.cats.push(c); renderPlanEdit_(); }
 function peAddPlace_(gi){ peSync_(); peGroups[gi].places.push(''); renderPlanEdit_(); }
 function peAddGroup_(){ peSync_(); peGroups.push(blankGroup_(peGroups.length)); renderPlanEdit_(); }
-function peDelGroup_(gi){ peSync_(); peGroups.splice(gi, 1); if (!peGroups.length) peGroups = [blankGroup_(0)]; renderPlanEdit_(); }
+function peDelGroup_(gi){ peSync_(); peGroups.splice(gi, 1); peDeletedGroups++; if (!peGroups.length) peGroups = [blankGroup_(0)]; renderPlanEdit_(); }
+// 【359/360】保存結果のポップアップ（成功は自動で消える表示、停止・エラーはOKを押すまで消えない表示）
+function peOkPopup_(text){
+  var old = document.getElementById('peOkPop'); if (old) old.remove();
+  var d = document.createElement('div');
+  d.id = 'peOkPop';
+  d.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9999;pointer-events:none;background:rgba(20,39,63,.93);color:#fff;font-size:19px;font-weight:700;padding:20px 32px;border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.35);';
+  d.textContent = text;
+  document.body.appendChild(d);
+  setTimeout(function(){ var e = document.getElementById('peOkPop'); if (e) e.remove(); }, 1600);
+}
+function peAlert_(text){
+  var old = document.getElementById('peAlertPop'); if (old) old.remove();
+  var d = document.createElement('div');
+  d.id = 'peAlertPop';
+  d.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:10000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;';
+  var card = document.createElement('div');
+  card.style.cssText = 'background:#fff;border-radius:14px;padding:20px;max-width:340px;width:100%;box-shadow:0 10px 34px rgba(0,0,0,.35);';
+  var tx = document.createElement('p');
+  tx.style.cssText = 'margin:0 0 16px;font-size:15px;line-height:1.6;';
+  tx.textContent = text;
+  var b = document.createElement('button');
+  b.type = 'button'; b.className = 'primary'; b.style.cssText = 'width:100%;'; b.textContent = 'OK';
+  b.onclick = function(){ var e = document.getElementById('peAlertPop'); if (e) e.remove(); };
+  card.appendChild(tx); card.appendChild(b); d.appendChild(card);
+  document.body.appendChild(d);
+}
+// 【359】保存の二度押し防止（保存中はボタンを無効化し、処理同士の競合を防ぐ）
 async function savePlan_(){
+  if (peSaving) return;
+  peSaving = true;
+  var btn = document.getElementById('peSaveBtn'); if (btn) btn.disabled = true;
+  try { await savePlanBody_(); }
+  finally { peSaving = false; var b2 = document.getElementById('peSaveBtn'); if (b2) b2.disabled = false; }
+}
+async function savePlanBody_(){
   peSync_();
   var msg = document.getElementById('pem');
   var date = peVal_('pe-date');
-  if (!date) { msg.textContent = '日付を選んでください'; return; }
+  if (!date) { msg.textContent = '日付を選んでください'; peAlert_('日付を選んでください'); return; }
   var dup = null;
   plans.forEach(function(x){ if (x.date === date && x.id !== peId) dup = x; });
-  if (dup) { msg.textContent = 'その日はすでに予定があります。カレンダーから選んで直してください'; return; }
+  if (dup) { msg.textContent = 'その日はすでに予定があります。カレンダーから選んで直してください'; peAlert_('その日はすでに予定があります。カレンダーから選んで直してください'); return; }
   var dlDate = peVal_('pe-dl-date'), dlTime = peVal_('pe-dl-time');
   var deadline = '';
   if (dlDate) { var dd = new Date(dlDate + 'T00:00:00'); deadline = dlDate + (dlTime ? ' ' + dlTime : ''); }
@@ -4083,15 +4153,15 @@ async function savePlan_(){
   var pid = peId;
   if (pid) {
     var r = await sb.from('plans').update(row).eq('id', pid);
-    if (r.error) { msg.textContent = '保存できませんでした: ' + r.error.message; return; }
+    if (r.error) { msg.textContent = '保存できませんでした: ' + r.error.message; peAlert_('保存できませんでした: ' + r.error.message); return; }
   } else {
     var r2 = await sb.from('plans').insert(row).select().single();
-    if (r2.error) { msg.textContent = '保存できませんでした: ' + r2.error.message; return; }
+    if (r2.error) { msg.textContent = '保存できませんでした: ' + r2.error.message; peAlert_('保存できませんでした: ' + r2.error.message); return; }
     pid = r2.data.id; peId = pid;
   }
   if (pid) {
     var curCnt = ((await sb.from('plan_groups').select('id').eq('plan_id', pid)).data || []).length;
-    if (peGroups.length < curCnt) { msg.textContent = 'グループが読み込めていない可能性があるため、保存を止めました。開き直してもう一度お試しください'; return; }
+    if (peGroups.length + peDeletedGroups < curCnt) { msg.textContent = 'グループが読み込めていない可能性があるため、保存を止めました。開き直してもう一度お試しください'; peAlert_('グループが読み込めていない可能性があるため、保存を止めました。開き直してもう一度お試しください'); return; }
   }
   await sb.from('plan_groups').delete().eq('plan_id', pid);
   var grows = peGroups.map(function(g, i){
@@ -4099,20 +4169,20 @@ async function savePlan_(){
     if (g.cats.indexOf('球団イベント') >= 0) cats.push(g.event || '球団イベント');
     var tm = String(g.time || '').match(/(\d{1,2})[:：](\d{1,2})/);
     var start = tm ? Number(tm[1]) + '時' + ('0' + Number(tm[2])).slice(-2) + '分' + g.kind : (g.time || '');
-    return { plan_id: pid, num: '①②③④⑤'[Number(g.num || 1) - 1] || '', places: g.places.map(function(x){ return x.trim(); }).filter(Boolean),
+    return { plan_id: pid, num: g.num ? ('①②③④⑤'[Number(g.num) - 1] || '') : '', places: g.places.map(function(x){ return x.trim(); }).filter(Boolean),
       cats: cats, members_note: g.members, meet_place: g.meet, start_time: start, end_time: g.endtime,
       dissolve_place: g.end, dissolve_time: g.endtime, schedule: g.schedule, free_text: g.free, equip_memo: g.carmemo, sort: i + 1 };
   });
   var r3 = await sb.from('plan_groups').insert(grows);
-  if (r3.error) { msg.textContent = 'グループの保存でエラー: ' + r3.error.message; return; }
+  if (r3.error) { msg.textContent = 'グループの保存でエラー: ' + r3.error.message; peAlert_('グループの保存でエラー: ' + r3.error.message); return; }
   var newGroups = ((await sb.from('plan_groups').select('*').eq('plan_id', pid)).data || []).slice().sort(function(a, b){ return (a.sort || 0) - (b.sort || 0); });
   var changes2 = oldPlan ? planChangeLines_(oldPlan, oldGroups, row, newGroups) : [];
   var updSt2 = planUpdState_(oldPlan, peStatus, changes2, new Date().toISOString());
   await sb.from('plans').update({ change_text: updSt2.changeText, upd_at: updSt2.updAt }).eq('id', pid);
   peAfterSave = true;
   await load(); renderPlanEdit_();
-  document.getElementById('pem').textContent = '保存しました';
-  showMsg('保存しました');
+  peDeletedGroups = 0; peSnap_();
+  peOkPopup_('保存しました');
 }
 async function peDelete_(){
   if (!peId) return;
@@ -4391,8 +4461,9 @@ function repDetailHtml_(r){
     '<div class="btn-row"><button type="button" class="sub" onclick="repCopyText_()">報告書テキストをコピー</button>' +
     '<button type="button" class="sub" onclick="repDetailId=\'\'; renderSupport_();">閉じる</button></div>' +
     (r.cancelled ? '<p class="msg" style="color:#b91c1c;font-weight:bold;">取り消し済み' + (r.cancel_reason ? '（理由：' + esc(r.cancel_reason) + '）' : '') + '</p>' : '') +
+    (st === 'checked' && !r.cancelled ? '<p class="note">完了した報告は編集できません。</p>' : '') +
     ((canEdit && !r.cancelled) || canAct ? '<div class="btn-row">' +
-    (canEdit && !r.cancelled ? '<button type="button" class="sub" onclick="repEdit_(\'' + r.id + '\')">編集する</button>' : '') +
+    (canEdit && !r.cancelled && st !== 'checked' ? '<button type="button" class="sub" onclick="repEdit_(\'' + r.id + '\')">編集する</button>' : '') +
     (st === 'draft' && canEdit ? '<button type="button" class="primary" onclick="repDetailSubmit_(\'' + r.id + '\')">提出する</button>' : '') +
     (!r.cancelled && canAct ? '<button type="button" class="sub danger" onclick="repCancelOpen=true; renderSupport_();">報告取り消し</button>' : '') +
     (r.cancelled && canAct ? '<button type="button" class="sub" onclick="repRestore_(\'' + r.id + '\')">取り消しを戻す</button>' : '') +
@@ -4423,6 +4494,7 @@ async function repDetailSubmit_(id){
 }
 async function repDetailCheck_(id){
   if (!await requireRoleP_('会計')) return;
+  if (!window.confirm('この報告を会計チェックOK（確定）します。よろしいですか？')) return;
   var r = repById_(id); if (!r) return;
   var res = await sb.from('reports').update({ status: '確定', updated_at: new Date().toISOString() }).eq('id', id);
   if (res.error) { alert('エラー: ' + res.error.message); return; }
@@ -4571,6 +4643,8 @@ function repVehiclesAll_(pl){
 function openReportForm(ds){
   var nd = ds || todayDs_();
   if (!repCanEditDate_(nd)) { showMsg('その日のサポートだけが報告を作れます', true); return; }
+  var exRep351 = reportForDate_(nd);
+  if (exRep351) { showMsg('この日の報告はすでにあります', true); repDetailId = exRep351.id; supView = 'report'; renderSupport_(); window.scrollTo(0, 0); return; }
   repDate = nd;
   repEditId = '';
   repGroupIdx = 0;
@@ -4602,6 +4676,8 @@ function openReportForm(ds){
       if (mf) repGroups.forEach(function(bg){ if (!bg.reporter) bg.reporter = mf.reporter_name || mf.name; });
     }
   }
+  var myDn352 = myDisplayName_();
+  if (myDn352) repGroups.forEach(function(bg){ bg.reporter = myDn352; bg.reporterFree = ''; });
   supView = 'repform'; renderSupport_(); window.scrollTo(0,0);
 }
 function repEdit_(id){
@@ -4610,7 +4686,7 @@ function repEdit_(id){
   if (r.cancelled) { alert('取り消し済みの報告は編集できません。先に「取り消しを戻す」で戻してください。'); return; }
   var stEd = repStatusOf_(r);
   if (stEd === 'submitted' && !confirm('この報告は「提出済み」です。編集してもいいですか？')) return;
-  if (stEd === 'checked' && !confirm('この報告は「確定」済みです。編集すると会計の取込データも合わせて更新されます。編集してもいいですか？')) return;
+  if (stEd === 'checked') { alert('完了した報告は編集できません。直す場合は、会計・管理者が取り消してから作り直してください。'); return; }
   repDate = r.date; repEditId = id; repGroupIdx = 0; repCalcMsg = '';
   var gs = repGroupsOf_(r);
   repGroups = gs.length ? gs : [blankRepGroup_()];
@@ -4825,11 +4901,8 @@ function renderReportForm_(box){
   box.innerHTML = '<div class="rp-scope"><button class="back-link" type="button" onclick="supView=\'report\'; renderSupport_();">‹ 一覧に戻る</button>' +
     '<div class="card" style="margin-top:10px;"><h3 style="margin-top:0;">基本情報</h3>' +
     repPlanSummaryHtml_(repDate) +
-    '<div style=\"width:50%;min-width:150px;\"><label for="rp-reporter">報告者</label>' +
-    '<select id="rp-reporter" style="width:100%;" onchange="repSync_(); renderSupport_();"><option value="">（候補から選ぶ）</option>' +
-    cand.map(function(n){ return '<option' + (g.reporter===n?' selected':'') + '>' + esc(n) + '</option>'; }).join('') +
-    '<option value="__other__"' + (g.reporter==='__other__'?' selected':'') + '>その他（下の欄に入力）</option></select>' +
-    (g.reporter === '__other__' ? '<input type="text" id="rp-reporter-free" placeholder="例：國弘" style="width:100%;margin-top:8px;" value="' + esc(g.reporterFree || '') + '">' : '<input type="hidden" id="rp-reporter-free" value="' + esc(g.reporterFree || '') + '">') + '</div>' +
+    '<div style=\"width:50%;min-width:150px;\"><label>報告者</label>' +
+    '<div style="padding:10px 0;font-weight:700;">' + esc(g.reporter === '__other__' ? (g.reporterFree || '') : (g.reporter || myDisplayName_() || '')) + '</div></div>' +
     '<div class="rp-tabs">' + tabs + '</div>' +
     '<div class="btn-row"><button type="button" class="sub" onclick="repAddGroup_()">＋ グループを追加</button>' +
     (repGroups.length > 1 ? '<button type="button" class="sub danger" onclick="repDelGroup_()">このグループを削除</button>' : '') + '</div>' +
@@ -4921,7 +4994,9 @@ async function saveReport_(){
   var existing = repEditId ? repById_(repEditId) : reportForDate_(repDate);
   if (existing && !repEditId) { alert('その日の報告は既にあります。一覧から開いて、続きを編集してください。'); repEdit_(existing.id); return; }
   if (existing && existing.cancelled) { alert('取り消し済みの報告は編集できません。'); return; }
-  if (existing && existing.status === '確定') { if (!await requireRoleP_('会計')) return; }
+  if (existing && existing.status === '確定') { alert('完了した報告は編集できません。'); return; }
+  var otherRep351 = reportForDate_(repDate);
+  if (otherRep351 && (!existing || otherRep351.id !== existing.id)) { alert('この日の報告はすでにあります。'); return; }
   if (!repCanEditDate_(repDate)) { showMsg('その日のサポートだけが保存できます', true); return; }
   var hasPlace = repGroups.some(function(g){ return (g.places || []).some(function(p){ return String(p || '').trim() !== ''; }); });
   var msg = document.getElementById('repm');
@@ -7651,6 +7726,7 @@ function showView_(v){
   kakariReadonlySync_();
 }
 function tabGo(t){
+  if (t !== 'planedit' && curViewKey_ === 'planedit' && peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return;
   // 【167】保護者側タブへの遷移ではスタッフモードを解除する（スタッフ専用トップへは logoTap_/goStaffTop_ が担う）
   if (staffModeOn_() && ['pub', 'att', 'support', 'staff'].indexOf(t) >= 0) staffModeOff_();
   showView_(t); if (t === 'support') { supView = 'home'; renderSupport_(); } if (t === 'att') renderAtt_(); window.scrollTo(0, 0);
