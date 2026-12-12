@@ -1018,7 +1018,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 </div>
 <div id="authDlg" style="display:none;position:fixed;inset:0;background:rgba(20,30,45,.55);z-index:200;align-items:flex-start;justify-content:center;padding:60px 16px 16px;">
   <div class="card" style="max-width:420px;width:100%;margin:0;">
-    <div class="auth-band">係アカウント</div>
+    <div class="auth-band">アカウント</div>
     <h3 style="margin-top:0;" id="authDlgTitle">係ログイン</h3>
     <p class="note" id="authDlgPassHint" style="display:none;"></p>
     <p class="note" id="authDlgNote">ログインIDとパスワードを入力してください。</p>
@@ -3378,6 +3378,10 @@ function renderSupAssign_(){
     return '<div class="pl-row"><div class="pl-name">' + esc(x.date) + (x.memo ? '<span class="gr">' + esc(x.memo) + '</span>' : '') + '</div>' +
       '<button class="sub" type="button" onclick="delExtra_(\'' + x.id + '\')">削除</button></div>';
   }).join('');
+  var saveInfo = '';
+  var latestSave = null;
+  supAssign.forEach(function(a){ if (dates.indexOf(a.date) >= 0 && a.updated_at && (!latestSave || a.updated_at > latestSave.updated_at)) latestSave = a; });
+  if (latestSave) saveInfo = '最終保存：' + fmtAt_(latestSave.updated_at) + (latestSave.updated_by ? '（' + userName_(latestSave.updated_by) + 'さん）' : '');
   var delPer = null;
   for (var di = 0; di < supPeriods.length; di++) if (supPeriods[di].id === supDelPeriodId) delPer = supPeriods[di];
   if (!delPer && supPeriods.length) delPer = supPeriods[supPeriods.length - 1];
@@ -3399,6 +3403,7 @@ function renderSupAssign_(){
     '<div style="height:8px"></div>' + rowsHtml + '<div style="height:8px"></div>' +
     '<div class="att-savebar"><button class="primary" type="button" onclick="saveSup_()">割当てを保存する</button></div>' +
     '<p class="note" id="sam" style="margin:6px 0 0;"></p>' +
+    (saveInfo ? '<p class="note" style="margin:4px 0 0;">' + esc(saveInfo) + '</p>' : '') +
     '<p style="margin:8px 0 0;"><button class="sub" type="button" onclick="openSupPrint_()">PDF用一覧を表示</button> <button class="sub" type="button" onclick="restoreSup_()">前の保存に戻す</button></p>' +
     '<p class="note">期間の作成・自動割当・割当ての保存は、サポート担当または配信の権限でログインしているときにできます。結果はサポート表に入り、週末予定のお知らせに載ります。</p>' +
     '</div>' +
@@ -3460,8 +3465,9 @@ function saPick_(ds, slot, fid){
   saSel[ds] = cur.filter(function(x){ return !!x; });
   renderSupAssign_();
 }
-async function saveSup_(){
+async function saveSup_(skipConfirm){
   if (!await requireAnyRoleP_(['サポート', '配信'])) return;
+  if (!skipConfirm && !window.confirm('割当てを保存します。よろしいですか？')) return;
   var per = supPeriod_(); if (!per) return;
   var dates = periodDates_(per);
   await snapshotSup_(per);
@@ -3473,6 +3479,8 @@ async function saveSup_(){
   var msg = document.getElementById('sam');
   if (rows.length) { var r = await sb.from('support_assignments').insert(rows); if (r.error) { if (msg) msg.textContent = '保存できませんでした: ' + r.error.message; return; } }
   saSel = {};
+  var nowIso = new Date().toISOString();
+  rows.forEach(function(rw){ rw.updated_at = nowIso; rw.updated_by = authUser ? authUser.id : null; });
   supAssign = supAssign.filter(function(a){ return dates.indexOf(a.date) < 0; }).concat(rows);
   renderSupAssign_();
   document.getElementById('sam').textContent = '保存しました';
@@ -3519,8 +3527,9 @@ function openSupPrint_(){
   ov.innerHTML = '<h2 style="font-size:17px;margin:0 0 4px;">サポート予定一覧</h2>' +
     '<p style="margin:0 0 10px;font-size:13px;">' + esc(supPeriodLabel_(per)) + '（画面に表示中の割当て）</p>' +
     '<table><tr><th>日付</th><th>サポート（1人目）</th><th>サポート（2人目）</th><th>グループ指定</th></tr>' + trs + '</table>' +
-    '<div class="no-print" style="margin-top:16px;display:flex;gap:8px;"><button class="primary" type="button" style="flex:1;" onclick="window.print()">印刷／PDFで保存</button><button class="sub" type="button" style="flex:1;" onclick="closeSupPrint_()">閉じる</button></div>' +
-    '<p class="note no-print">「印刷／PDFで保存」を押して、送信先でPDF保存を選んでください。</p>';
+    '<div class="no-print" style="margin-top:16px;display:flex;gap:8px;"><button class="primary" type="button" style="flex:1;" onclick="supMakePdf_()">PDFを作る</button><button class="sub" type="button" style="flex:1;" onclick="closeSupPrint_()">閉じる</button></div>' +
+    '<div id="supPdfOut" class="no-print" style="margin-top:10px;"></div>' +
+    '<p class="note no-print">「PDFを作る」を押すと共有画面が出ます。保存先や印刷を選んでください。</p>';
   ov.classList.add('open');
   document.body.classList.add('sup-printing');
   window.scrollTo(0, 0);
@@ -3529,6 +3538,94 @@ function closeSupPrint_(){
   var ov = document.getElementById('supPrintOverlay');
   if (ov) { ov.classList.remove('open'); ov.innerHTML = ''; }
   document.body.classList.remove('sup-printing');
+}
+async function supMakePdf_(){
+  var per = supPeriod_(); if (!per) return;
+  var out = document.getElementById('supPdfOut');
+  if (out) out.innerHTML = '<p class="note">PDFを作成中…</p>';
+  try {
+    var dates = periodDates_(per);
+    var rows = [['日付', 'サポート（1人目）', 'サポート（2人目）', 'グループ指定']];
+    dates.forEach(function(ds){
+      var cur = saCurrent_(ds);
+      var names = cur.map(function(fid){ var f = famById_(fid); return f ? f.name : ''; });
+      var go = '';
+      supAssign.forEach(function(a){ if (a.date === ds && a.group_override) go = a.group_override; });
+      rows.push([supFmtDate2_(ds), names[0] || '', names[1] || '', go || '']);
+    });
+    var blob = supBuildPdf_(rows, 'サポート予定一覧（' + supPeriodLabel_(per) + '）');
+    var file = new File([blob], 'サポート予定一覧.pdf', { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      if (out) out.innerHTML = '';
+      await navigator.share({ files: [file] });
+    } else {
+      var url = URL.createObjectURL(blob);
+      if (out) out.innerHTML = '<p style="margin:0;"><a href="' + url + '" target="_blank" style="font-weight:bold;">PDFを開く（開いた先で共有・保存できます）</a></p>';
+    }
+  } catch (e) {
+    if (out) out.innerHTML = (e && e.name === 'AbortError') ? '' : '<p class="note">PDFを作れませんでした。</p>';
+  }
+}
+function supBuildPdf_(rows, title){
+  var W = 595, H = 842, M = 40, SC = 2;
+  var colX = [M, 130, 300, 470, W - M];
+  var rowH = 24, topY = M + 36;
+  var perPage = Math.floor((H - M - topY) / rowH);
+  var body = rows.slice(1);
+  var chunks = [];
+  for (var i = 0; i < body.length; i += (perPage - 1)) chunks.push(body.slice(i, i + perPage - 1));
+  if (!chunks.length) chunks.push([]);
+  var jpegs = chunks.map(function(chunk, pi){
+    var cv = document.createElement('canvas');
+    cv.width = W * SC; cv.height = H * SC;
+    var ctx = cv.getContext('2d');
+    ctx.scale(SC, SC);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#14243e'; ctx.font = 'bold 15px sans-serif';
+    ctx.fillText(title, M, M + 6);
+    ctx.font = '10px sans-serif'; ctx.fillStyle = '#66707c';
+    ctx.fillText((pi + 1) + ' / ' + chunks.length + ' ページ', W - M - 76, M + 6);
+    var all = [rows[0]].concat(chunk);
+    all.forEach(function(r, ri){
+      var yy = topY + ri * rowH;
+      if (ri === 0) { ctx.fillStyle = '#eef1f5'; ctx.fillRect(M, yy, W - 2 * M, rowH); }
+      ctx.strokeStyle = '#b9c2cc'; ctx.lineWidth = 0.5;
+      ctx.strokeRect(M, yy, W - 2 * M, rowH);
+      for (var c = 1; c < 4; c++) { ctx.beginPath(); ctx.moveTo(colX[c], yy); ctx.lineTo(colX[c], yy + rowH); ctx.stroke(); }
+      ctx.fillStyle = '#14243e'; ctx.font = (ri === 0 ? 'bold 10px' : '11px') + ' sans-serif';
+      for (var c = 0; c < 4; c++) ctx.fillText(String(r[c] || ''), colX[c] + 5, yy + 16);
+    });
+    return cv.toDataURL('image/jpeg', 0.92).split(',')[1];
+  });
+  var enc = new TextEncoder();
+  var parts = [], offsets = [], size = 0;
+  function pushStr(s){ var b = enc.encode(s); parts.push(b); size += b.length; }
+  function pushBytes(b){ parts.push(b); size += b.length; }
+  var nP = jpegs.length;
+  var pageObjs = [], contObjs = [], imgObjs = [];
+  for (var p = 0; p < nP; p++) { pageObjs.push(3 + p * 3); contObjs.push(4 + p * 3); imgObjs.push(5 + p * 3); }
+  pushStr('%PDF-1.4\n');
+  offsets[1] = size; pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+  offsets[2] = size; pushStr('2 0 obj\n<< /Type /Pages /Kids [' + pageObjs.map(function(n){ return n + ' 0 R'; }).join(' ') + '] /Count ' + nP + ' >>\nendobj\n');
+  jpegs.forEach(function(b64, p){
+    offsets[pageObjs[p]] = size;
+    pushStr(pageObjs[p] + ' 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /XObject << /Im' + p + ' ' + imgObjs[p] + ' 0 R >> >> /Contents ' + contObjs[p] + ' 0 R >>\nendobj\n');
+    var stream = 'q\n' + W + ' 0 0 ' + H + ' 0 0 cm\n/Im' + p + ' Do\nQ\n';
+    offsets[contObjs[p]] = size;
+    pushStr(contObjs[p] + ' 0 obj\n<< /Length ' + stream.length + ' >>\nstream\n' + stream + 'endstream\nendobj\n');
+    var bin = atob(b64); var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    offsets[imgObjs[p]] = size;
+    pushStr(imgObjs[p] + ' 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + (W * SC) + ' /Height ' + (H * SC) + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + bytes.length + ' >>\nstream\n');
+    pushBytes(bytes);
+    pushStr('\nendstream\nendobj\n');
+  });
+  var xrefPos = size;
+  var maxObj = 2 + nP * 3;
+  var xref = 'xref\n0 ' + (maxObj + 1) + '\n0000000000 65535 f \n';
+  for (var o = 1; o <= maxObj; o++) xref += String(offsets[o]).padStart(10, '0') + ' 00000 n \n';
+  pushStr(xref + 'trailer\n<< /Size ' + (maxObj + 1) + ' /Root 1 0 R >>\nstartxref\n' + xrefPos + '\n%%EOF');
+  return new Blob(parts, { type: 'application/pdf' });
 }
 async function autoSup_(){
   var per = supPeriod_(); if (!per) return;
@@ -3554,7 +3651,7 @@ async function autoSup_(){
     if (picks.length < 2) missing.push(ds);
   });
   saSel = result;
-  await saveSup_();
+  await saveSup_(true);
   var ru = await sb.from('support_periods').update({ assigned_at: new Date().toISOString() }).eq('id', per.id);
   if (!ru.error) per.assigned_at = new Date().toISOString();
   var m3 = document.getElementById('sam');
