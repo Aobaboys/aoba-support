@@ -1728,7 +1728,7 @@ function supDist_(pl){
     var key = gs.length === 1 ? gs[0].num : (a.group_override || a.group_num || '');
     var ok = false;
     gs.forEach(function(g){ if (g.num === key) ok = true; });
-    if (key && ok) (byNum[key] = byNum[key] || []).push(f.name);
+    if (ok && (key || gs.length === 1)) (byNum[key] = byNum[key] || []).push(f.name);
     else rest.push(f.name);
   });
   return { byNum: byNum, rest: rest };
@@ -2203,7 +2203,7 @@ var sup = asSupportFams_(pl);
 var cands = families.filter(function(f){ return sup[f.id];}).map(function(f){ return f.name;});
 var dsel =!def.driver? '': (cands.indexOf(def.driver) >= 0? def.driver: '__other__');
 var dopts = '<option value="">（使わない・未定）</option>' + cands.map(function(nm){ return '<option value="' + esc(nm) + '"' + (nm === dsel? ' selected': '') + '>' + esc(nm) + '</option>';}).join('') + '<option value="__other__"' + (dsel === '__other__'? ' selected': '') + '>その他（下の欄に入力）</option>';
-var gopts = '<option value="">（なし）</option>' + gs.filter(function(g){ return g.num!== '';}).map(function(g){ return '<option value="' + esc(g.num) + '"' + (g.num === (def.group || '')? ' selected': '') + '>' + esc(g.num) + '</option>';}).join('');
+var gopts = '<option value="">グループなし</option>' + gs.filter(function(g){ return !!g.num;}).map(function(g){ return '<option value="' + esc(g.num) + '"' + (g.num === (def.group || '')? ' selected': '') + '>' + esc(g.num) + '</option>';}).join('');
 return '<div class="role-row" data-car="' + c.id + '">' +
 '<div class="role-pair">' +
 '<div><div class="cap">役割</div><select class="role-sel" onchange="asCaptureDefs_()">' + roleOpts + '</select></div>' +
@@ -3809,6 +3809,7 @@ async function refreshPlans_(){
   if (!ids.length) return;
   var r2 = await q_(sb.from('plan_groups').select('*').in('plan_id', ids).order('sort'));
   if (r2.error || !r2.data) return;
+  normGrpRows_(r2.data, 'num');
   var fresh = {};
   r2.data.forEach(function(g){ (fresh[g.plan_id] = fresh[g.plan_id] || []).push(g); });
   ids.forEach(function(pid){ groups[pid] = fresh[pid] || []; });
@@ -8698,7 +8699,16 @@ async function fetchPlanData_(ids){
   }
   return d;
 }
+var nullGrpN = 0;
+function normGrpRows_(rows, field){
+  (rows || []).forEach(function(r){ if (r[field] == null) { nullGrpN++; r[field] = ''; } });
+}
 function applyData_(d){
+  normGrpRows_(d.groups, 'num');
+  normGrpRows_(d.assigns, 'group_num');
+  normGrpRows_(d.planCars, 'group_num');
+  normGrpRows_(d.planStaff, 'group_num');
+  normGrpRows_(d.eqLists, 'group_num');
   if (d.plans) { plans = mergeArr_(plans, d.plans, function(r){ return r.id; }); plans.sort(function(a, b){ return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); }); }
   if (d.groups) d.groups.forEach(function(g){ var a = (groups[g.plan_id] = groups[g.plan_id] || []); if (!a.some(function(x){ return x.id === g.id; })) a.push(g); });
   if (d.att) d.att.forEach(function(r){ (att[r.plan_id] = att[r.plan_id] || {})[r.player_id] = r.status; });
@@ -8800,6 +8810,7 @@ async function load(){
   bootLoaded = true;
   var fbF = document.getElementById('fbFab'); if (fbF) fbF.style.display = 'flex';
   render(); renderSupport_();
+  if (nullGrpN > 0 && myRoles && myRoles.length && !sessionStorage.getItem('aoba_nullgrp_alerted')) { sessionStorage.setItem('aoba_nullgrp_alerted', '1'); window.alert('グループ番号が未設定のデータが ' + nullGrpN + ' 件ありました。表示は「グループなし」として扱っています。'); }
   maybeShowFamPicker_();
   if (staffEntryWanted_()) {
     var staffIv_ = setInterval(function(){ if (authReady_) { clearInterval(staffIv_); openStaffArea(); } }, 300);
