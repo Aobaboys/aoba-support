@@ -1084,6 +1084,7 @@ var gGuideSel = '', gGuideEdit = false;
 var profiles = {};
 var profileRows = []; // app_profiles の行そのもの（user_id / display_name / family_id）。項目123の家族紐づけと管理画面で使う
 var supPeriods = [], supNg = {}, supAns = {}, supAssign = [], supBreaks = [], supExtras = [], supAssignAll = null;
+var supFoldState = {};
 var bootLoaded = false;
 var supPeriodId = '', supDelPeriodId = '', supView = 'home', supNgSel = {}, saSel = {};
 var peId = '', peGroups = [];
@@ -2304,8 +2305,13 @@ renderCards2_();
 }
 function asCarTap_(carId){
 if (!asSel) return;
-if (carId === 'UNASSIGNED') delete asMap[asSel];
-else asMap[asSel] = carId;
+if (carId === 'UNASSIGNED') { delete asMap[asSel]; asSel = null; asDirty = true; renderCards2_(); return; }
+if (asMap[asSel] === carId) { asSel = null; renderCards2_(); return; }
+var plA = planById_(assignId);
+var defA = null; if (plA) asDefs_(plA).forEach(function(d){ if (d.carId === carId) defA = d; });
+var capA = defA ? asCapOf_(defA) : 0;
+if (capA > 0 && asPlayersIn_(carId).length >= capA) { showMsg('その車は定員いっぱいです（' + capA + '名）', true); return; }
+asMap[asSel] = carId;
 asSel = null; asDirty = true;
 renderCards2_();
 }
@@ -2399,6 +2405,14 @@ async function saveAssign2_(){
 if (!await requireRoleP_('配車')) return;
 var pl = planById_(assignId); if (!pl) return;
 if (confs[pl.id]) { showMsg('先に確定を取り消してください', true); var gm = document.getElementById('am2'); if (gm) gm.textContent = '先に確定を取り消してください'; return; }
+var overList = [];
+asDefs_(pl).forEach(function(d){
+if (String(d.role || '').split('・')[0] === '役割なし') return;
+var cap = asCapOf_(d); if (!(cap > 0)) return;
+var n = asPlayersIn_(d.carId).length;
+if (n > cap) overList.push(carDispName_(d.car) + '（' + n + '/' + cap + '名）');
+});
+if (overList.length) { showMsg('定員オーバーの車があります：' + overList.join('、'), true); var em2 = document.getElementById('am2'); if (em2) em2.textContent = '定員オーバーの車があります：' + overList.join('、'); return; }
 await sb.from('assignments').delete().eq('plan_id', pl.id);
 var rows = Object.keys(asMap).map(function(pid){
 var p = playerById2_(pid);
@@ -3349,6 +3363,13 @@ function quarterOpts2_(){
   }
   return opts;
 }
+function supFold_(el, key){
+  var b = el.nextElementSibling; if (!b) return;
+  var open = b.style.display !== 'none';
+  b.style.display = open ? 'none' : '';
+  supFoldState[key] = !open;
+  var sp = el.querySelector('span'); if (sp) sp.textContent = open ? '\u25BE' : '\u25B4';
+}
 function renderSupAssign_(){
   var box = document.getElementById('supAssignBox'); if (!box) return;
   var per = supPeriod_();
@@ -3365,7 +3386,7 @@ function renderSupAssign_(){
         var body = '';
         [[3, '3年生'], [2, '2年生'], [1, '1年生']].forEach(function(pair){
           var arr = byGrade[pair[0]];
-          if (arr.length) body += '<optgroup label="' + pair[1] + '">' + arr.map(function(fid){ var f = famById_(fid); return '<option value="' + fid + '"' + (cur[slot]===fid?' selected':'') + '>' + esc(f ? f.name : '') + '</option>'; }).join('') + '</optgroup>';
+          if (arr.length) body += '<optgroup label="' + pair[1] + '">' + arr.map(function(fid){ var f = famById_(fid); return '<option value="' + fid + '"' + (cur[slot]===fid?' selected':'') + '>' + esc(f ? famLabel_(f) : '') + '</option>'; }).join('') + '</optgroup>';
         });
         return '<select onchange="saPick_(\'' + ds + '\',' + slot + ',this.value)"><option value="">（なし）</option>' + body + '</select>';
       });
@@ -3410,7 +3431,22 @@ function renderSupAssign_(){
     '<p class="note">選んだ3ヶ月分の土日・祝日が対象日になります。期間を作ると、保護者が予定申告できるようになります。</p>' +
     '<p class="note">間違って作った期間用です。入力や割当がある場合は、件数を出して確認します。</p>' +
     '<label class="field"><span>削除する期間</span><select onchange="supDelPeriodId=this.value;">' + delOpts + '</select></label>' +
-    '<p style="margin:10px 0 0;"><button class="sub" type="button" style="color:#c0392b;" onclick="deleteSupPeriod2_()">選んでいる期間を削除する</button></p></div>' +
+    '<p style="margin:10px 0 0;"><button class="sub" type="button" style="color:#c0392b;" onclick="deleteSupPeriod2_()">選んでいる期間を削除する</button></p>' +
+    '<div style="font-weight:700;cursor:pointer;margin-top:14px;" onclick="supFold_(this,\'breaks\')">活動休み <span>' + (supFoldState.breaks ? '\u25B4' : '\u25BE') + '</span></div>' +
+    '<div style="display:' + (supFoldState.breaks ? '' : 'none') + ';margin-top:8px;">' +
+    '<p class="note">活動のない期間を登録すると、その期間の日は割当ての対象日から外れます。登録した時点で、その期間に入っている割当ては消えます（消した件数は登録後に知らせます）。</p>' +
+    '<div>' + (breaks || '<p class="note">登録はありません</p>') + '</div>' +
+    '<div class="row2"><label class="field"><span>開始日</span><input type="date" id="sb-start"></label>' +
+    '<label class="field"><span>終了日</span><input type="date" id="sb-end"></label></div>' +
+    '<label class="field"><span>メモ（任意）</span><input type="text" id="sb-memo" placeholder="例：年末年始"></label>' +
+    '<button class="sub" type="button" style="width:100%" onclick="addBreak_()">活動休みを追加する</button>' +
+    '<p class="note" id="sbm" style="margin:6px 0 0;"></p>' +
+    '</div>' +
+    '<div style="font-weight:700;cursor:pointer;margin-top:12px;" onclick="supFold_(this,\'extras\')">追加日 <span>' + (supFoldState.extras ? '\u25B4' : '\u25BE') + '</span></div>' +
+    '<div style="display:' + (supFoldState.extras ? '' : 'none') + ';margin-top:8px;">' +
+    '<p class="note">土日・祝日ではない日を活動日として追加すると、その日が申告と割当ての対象日になります。</p><div>' + (extras || '<p class="note">登録はありません</p>') + '</div><div class="row2"><label class="field"><span>日付</span><input type="date" id="se-date"></label><label class="field"><span>メモ（任意）</span><input type="text" id="se-memo" placeholder="例：活動日"></label></div><button class="sub" type="button" style="width:100%" onclick="addExtra_()">追加日を登録する</button><p class="note" id="sem" style="margin:6px 0 0;"></p>' +
+    '</div></div>' +
+
     '<div class="card support-admin">' +
     '<h3>割当て</h3>' +
     '<label class="field"><span>対象の期間</span><select onchange="supPeriodId=this.value; saSel={}; renderSupAssign_();">' + perOpts + '</select></label>' +
@@ -3420,19 +3456,9 @@ function renderSupAssign_(){
     '<div class="att-savebar"><button class="primary" type="button" onclick="saveSup_()">割当てを保存する</button></div>' +
     '<p class="note" id="sam" style="margin:6px 0 0;"></p>' +
     (saveInfo ? '<p class="note" style="margin:4px 0 0;">' + esc(saveInfo) + '</p>' : '') +
-    '<p style="margin:8px 0 0;"><button class="sub" type="button" onclick="openSupPrint_()">PDF用一覧を表示</button> <button class="sub" type="button" onclick="restoreSup_()">前の保存に戻す</button></p>' +
+    '<div style="display:flex;gap:8px;margin-top:8px;"><button class="sub" type="button" style="flex:1;" onclick="openSupPrint_()">PDF用一覧を表示</button><button class="sub" type="button" style="flex:1;" onclick="restoreSup_()">前の保存に戻す</button></div>' +
     '<p class="note">期間の作成・自動割当・割当ての保存は、サポート担当または配信の権限でログインしているときにできます。結果はサポート表に入り、週末予定のお知らせに載ります。</p>' +
     '</div>' +
-    '<div class="card support-admin">' +
-    '<h3>活動休み</h3>' +
-    '<p class="note">活動のない期間を登録すると、その期間の日は割当ての対象日から外れます。登録した時点で、その期間に入っている割当ては消えます（消した件数は登録後に知らせます）。</p>' +
-    '<div>' + (breaks || '<p class="note">登録はありません</p>') + '</div>' +
-    '<div class="row2"><label class="field"><span>開始日</span><input type="date" id="sb-start"></label>' +
-    '<label class="field"><span>終了日</span><input type="date" id="sb-end"></label></div>' +
-    '<label class="field"><span>メモ（任意）</span><input type="text" id="sb-memo" placeholder="例：年末年始"></label>' +
-    '<button class="sub" type="button" style="width:100%" onclick="addBreak_()">活動休みを追加する</button>' +
-    '<p class="note" id="sbm" style="margin:6px 0 0;"></p></div>' +
-    '<div class="card support-admin"><h3>追加日</h3><p class="note">土日・祝日ではない日を活動日として追加すると、その日が申告と割当ての対象日になります。</p><div>' + (extras || '<p class="note">登録はありません</p>') + '</div><div class="row2"><label class="field"><span>日付</span><input type="date" id="se-date"></label><label class="field"><span>メモ（任意）</span><input type="text" id="se-memo" placeholder="例：活動日"></label></div><button class="sub" type="button" style="width:100%" onclick="addExtra_()">追加日を登録する</button><p class="note" id="sem" style="margin:6px 0 0;"></p></div>' +
     '<div class="card support-admin"><h3>サポート回数</h3><p class="note">実データの期間（2027年1月〜3月以降）だけを数えています。2026年分は含みません。</p><div class="tablewrap"><table>' + cntHead + cntBody + '</table></div></div>';
 }
 async function createSupPeriod2_(){
@@ -5210,16 +5236,15 @@ function renderStaffArea_(){
   var box = document.getElementById('staffAreaBox'); if (!box) return;
   var upcoming = dashPlans_();
   var top = upcoming.map(function(pl){
-    var names = [];
     var psgT = planStaff[pl.id] || {};
-    Object.keys(psgT).forEach(function(k){ ((psgT[k] || {}).staff_names || []).forEach(function(n){ if (names.indexOf(n) < 0) names.push(n); }); });
-    var pills = names.length ? names.map(function(n){ return '<span class="mpill done">' + esc(n) + '</span>'; }).join(' ') : '<span style="color:#9aa7b5;">まだ配置なし</span>';
-    var glines = (groups[pl.id] || []).map(function(g){
-      return '<div class="att-pcard-g stafftop-g">' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>';
+    var gblocks = (groups[pl.id] || []).map(function(g){
+      var names = (psgT[g.num || ''] || {}).staff_names || [];
+      var pills = names.length ? names.map(function(n){ return '<span class="mpill done">' + esc(n) + '</span>'; }).join(' ') : '<span style="color:#9aa7b5;">まだ配置なし</span>';
+      return '<div class="att-pcard-g stafftop-g">' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
+        '<div style="margin:1px 0 7px 16px;">' + pills + '</div>';
     }).join('');
     return '<div class="card" style="margin-bottom:10px;"><div style="display:flex;gap:12px;">' + dateBlock_(pl.date) +
-      '<div style="flex:1;min-width:0;">' + statusBadge_(pl.status) + glines +
-      '<div style="font-size:13px;margin-top:4px;"><span style="color:#5a6472;">参加スタッフ：</span>' + pills + '</div></div></div></div>';
+      '<div style="flex:1;min-width:0;">' + statusBadge_(pl.status) + gblocks + '</div></div></div>';
   }).join('');
   var eqOpen = eqOpenCount_();
   // 【161】大きな名前カードは廃止（ユーザ名はヘッダーのエンブレム下に出る）
