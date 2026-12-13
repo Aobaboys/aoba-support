@@ -3831,18 +3831,23 @@ async function autoSup_(){
   if (!window.confirm('自動で割り当てると、今の割当ては上書きされます。よろしいですか？')) return;
   var dates = periodDates_(per);
   var counts = {}, result = {}, missing = [];
-  dates.forEach(function(ds){
+  dates.forEach(function(ds, di){
     var pool = poolFor_(ds);
     var singleSet = {}; pool.single.forEach(function(fid){ singleSet[fid] = 1; });
     var cands = pool.all.filter(function(fid){ return (((supNg[per.id] || {})[fid] || []).indexOf(ds) < 0); });
+    // 【386】前日と連続する日は、前日に割当てた家族を（他に候補がいる場合）避ける
+    var prevSet = [];
+    if (di > 0 && (new Date(ds + 'T00:00:00Z') - new Date(dates[di - 1] + 'T00:00:00Z')) === 86400000) prevSet = result[dates[di - 1]] || [];
     var picks = [];
     for (var slot = 0; slot < 2; slot++) {
       var singleUsed = picks.some(function(x){ return !!singleSet[x]; });
       var avail = cands.filter(function(fid){ return picks.indexOf(fid) < 0 && !(singleUsed && singleSet[fid]); });
       if (!avail.length) break;
+      var elig = avail.filter(function(fid){ return prevSet.indexOf(fid) < 0; });
+      var draw = elig.length ? elig : avail;
       var min = null;
-      avail.forEach(function(fid){ var c = counts[fid] || 0; if (min === null || c < min) min = c; });
-      var tied = avail.filter(function(fid){ return (counts[fid] || 0) === min; });
+      draw.forEach(function(fid){ var c = counts[fid] || 0; if (min === null || c < min) min = c; });
+      var tied = draw.filter(function(fid){ return (counts[fid] || 0) === min; });
       var pick = tied[Math.floor(Math.random() * tied.length)];
       picks.push(pick); counts[pick] = (counts[pick] || 0) + 1;
     }
