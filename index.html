@@ -2113,6 +2113,7 @@ function bySec2_(a, b){ return asSectionOf2_(a) - asSectionOf2_(b);}
 function asCapOf_(def){ return roleCap_(def.car, String(def.role || '').split('・')[0]);}
 function asPlayersIn_(carId){ return Object.keys(asMap).filter(function(pid){ return asMap[pid] === carId;});}
 function playerById2_(pid){ var out = null; Object.keys(players).forEach(function(f){ (players[f] || []).forEach(function(p){ if (p.id === pid) out = p;});}); return out;}
+function asBack_(){ if (asDirty && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; showView_('staff'); }
 function openAssign(pid){
 if (assignId && pid !== assignId && asDirty && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return;
 if (!enterKakariRole_('assign', function(){ openAssign(pid); })) return;
@@ -2203,7 +2204,7 @@ function renderAssign_(){
 var box = document.getElementById('assignBox'); if (!box) return;
 var pl = planById_(assignId); if (!pl) { box.innerHTML = ''; return;}
 var night = isNightPlan_(pl);
-box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+box.innerHTML = '<button class="back-link" type="button" onclick="asBack_()">‹ 係メニュー</button>' +
 '<div style="margin-top:10px;">' + asPlanCardHtml_(pl) + '</div>' +
 (night? '': asBandHtml_(pl)) +
 (night? '<div style="background:#eef4fb;border:1px solid #b9cfea;border-radius:8px;padding:10px 12px;margin-top:10px;font-size:14px;">この予定は平日ナイターのため、配車割当はありません（道具車のみ）。道具車の立候補は出欠で集まります。</div>': '') +
@@ -2575,16 +2576,33 @@ function asStaffCarText2_(gi, v){
 var pl = planById_(assignId); var g = asGroups_(pl)[gi];
 asStaffWork[g.num].carText = v;
 }
+// 【S-3】plan_staffの保存は「既存行は更新・新しい行は挿入・余った行だけ削除」。途中で失敗しても既存の配置は消えない
+async function psWritePlanStaff_(plId, rows){
+var existing = planStaff[plId] || {};
+var newKeys = {};
+rows.forEach(function(r){ newKeys[r.group_num] = 1; });
+for (var i = 0; i < rows.length; i++){
+var row = rows[i], k = row.group_num;
+var r1 = existing[k] ? await sb.from('plan_staff').update(row).eq('plan_id', plId).eq('group_num', k) : await sb.from('plan_staff').insert(row);
+if (r1.error) return r1.error;
+}
+var stale = Object.keys(existing).filter(function(k){ return !newKeys[k]; });
+for (var j = 0; j < stale.length; j++){
+var r2 = await sb.from('plan_staff').delete().eq('plan_id', plId).eq('group_num', stale[j]);
+if (r2.error) return r2.error;
+}
+return null;
+}
 async function saveStaff2_(){
 var pl = planById_(assignId); if (!pl) return;
 var keepMemoA = ''; var psgA = planStaff[pl.id] || {};
 Object.keys(psgA).forEach(function(k){ if (!keepMemoA && psgA[k] && psgA[k].memo) keepMemoA = psgA[k].memo; });
-await sb.from('plan_staff').delete().eq('plan_id', pl.id);
 var rows = (groups[pl.id] || []).map(function(g){
 var w = asStaffWork[g.num] || { members: [], carType: '', carName: '', carText: ''};
 return { plan_id: pl.id, group_num: g.num, staff_names: w.members, car_type: w.carType, car_name: w.carName, car_text: w.carText, memo: keepMemoA, updated_at: new Date().toISOString()};
 });
-if (rows.length) { var r = await sb.from('plan_staff').insert(rows); if (r.error) { document.getElementById('am4').textContent = '保存できませんでした: ' + r.error.message; return;}}
+var werr2 = await psWritePlanStaff_(pl.id, rows);
+if (werr2) { document.getElementById('am4').textContent = '保存できませんでした: ' + werr2.message; return; }
 await load(); openAssign(pl.id);
 var m = document.getElementById('am4'); if (m) m.textContent = '保存しました';
 }
@@ -2614,11 +2632,12 @@ function openStaffSelNow_(){
   ssPlanId = pl.id; ssLoadWork_();
   renderStaffSel_(); showView_('staffsel'); window.scrollTo(0, 0);
 }
+function ssBack_(){ if (ssDirty && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; showView_('staff'); }
 function renderStaffSel_(){
   var box = document.getElementById('staffselBox'); if (!box) return;
   var pl = planById_(ssPlanId);
   if (!pl) { box.innerHTML = '<p class="note">予定がありません。</p>'; return; }
-  box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+  box.innerHTML = '<button class="back-link" type="button" onclick="ssBack_()">‹ 係メニュー</button>' +
     // 【202】外側の白い .card で二重に包むと余白分だけ狭くなり活動概要（公式戦・練習）が次の行に落ちるため、
     // 出欠画面と同じく予定カードを単体で置く（出欠画面の表示が正）
     '<div style="margin-top:10px;">' + asPlanCardHtml_(pl) + '</div>' +
@@ -2687,12 +2706,12 @@ async function ssSave_(){
   if (Object.keys(planStaff[pl.id] || {}).length && !window.confirm('既存のデータを上書きします。よろしいですか？')) return;
   var keepMemoS = ''; var psgS = planStaff[pl.id] || {};
   Object.keys(psgS).forEach(function(k){ if (!keepMemoS && psgS[k] && psgS[k].memo) keepMemoS = psgS[k].memo; });
-  await sb.from('plan_staff').delete().eq('plan_id', pl.id);
   var rows = (groups[pl.id] || []).map(function(g){
     var w = asStaffWork[g.num || ''] || { members: [], carType: '', carName: '', carText: '' };
     return { plan_id: pl.id, group_num: g.num || '', staff_names: w.members, car_type: w.carType, car_name: w.carName, car_text: w.carText, memo: keepMemoS, updated_at: new Date().toISOString() };
   });
-  if (rows.length) { var r = await sb.from('plan_staff').insert(rows); if (r.error) { var em = document.getElementById('ssm'); if (em) em.textContent = '保存できませんでした: ' + r.error.message; return; } }
+  var werrS = await psWritePlanStaff_(pl.id, rows);
+  if (werrS) { var em = document.getElementById('ssm'); if (em) em.textContent = '保存できませんでした: ' + werrS.message; return; }
   await load(); ssLoadWork_(); renderStaffSel_();
   var m = document.getElementById('ssm'); if (m) m.textContent = '保存しました';
 showMsg('保存しました');
@@ -3726,7 +3745,7 @@ async function postSupNotice_(){
   if (!nr.error && nr.data) supNotices = nr.data;
   if (m) m.textContent = 'お知らせを出しました（回答期日：' + dl + '）。もう一度押すと、未回答の人への再送になります。';
 }
-function supNotifGo_(pid){ supPeriodId = pid; supGo_('apply'); }
+function supNotifGo_(pid){ supPeriodId = pid; tabGo('support'); supGo_('apply'); }
 async function supRosterPdf_(){
   var out = document.getElementById('rosterPdfOut');
   if (out) out.innerHTML = '<p class="note">PDFを作成中…</p>';
@@ -3938,6 +3957,7 @@ function peSupgChosen_(fid){ if (Object.prototype.hasOwnProperty.call(peSupgSel,
 function peSupgPart_(){ var pl = peId ? planById_(peId) : null; if (!pl) return ''; var rows = supAssign.filter(function(a){ return a.date === pl.date; }); if (!rows.length) return ''; return rows.map(function(a){ return a.family_id + '=' + peSupgChosen_(a.family_id); }).sort().join(','); }
 function peSerialize_(){ return peSerializePlan_() + '|S:' + peSupgPart_(); }
 function peDirty_(){ if (!peSnapshot) return false; peSync_(); return peSerialize_() !== peSnapshot; }
+function peBack_(){ if (peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; showView_('staff'); }
 function peSnap_(){ peSupgSel = {}; peSnapshot = peSerialize_(); peSnapshotPlan = peSerializePlan_(); }
 function pePlanDirty_(){ if (peSnapshotPlan == null) return false; peSync_(); return peSerializePlan_() !== peSnapshotPlan; }
 function openPlanEdit(pid){
@@ -4055,7 +4075,7 @@ function renderPlanEdit_(){
   var box = document.getElementById('planEditBox'); if (!box) return;
   var pl = peId ? planById_(peId) : null;
   var pastPlans = plans.filter(function(x){ return x.date < todayDs_(); });
-  box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+  box.innerHTML = '<button class="back-link" type="button" onclick="peBack_()">‹ 係メニュー</button>' +
     '<div class="card plan-admin" style="margin-top:10px;">' +
     '<h2 style="margin-top:0;">' + (pl ? '予定を直す' : '予定を作る') + '</h2>' +
     peCalHtml_() +
@@ -4830,7 +4850,7 @@ function openReportForm(ds){
   }
   var myDn352 = myDisplayName_();
   if (myDn352) repGroups.forEach(function(bg){ bg.reporter = myDn352; bg.reporterFree = ''; });
-  supView = 'repform'; renderSupport_(); window.scrollTo(0,0);
+  supView = 'repform'; renderSupport_(); window.scrollTo(0,0); repSnap_();
 }
 function repEdit_(id){
   var r = repById_(id); if (!r) return;
@@ -4846,7 +4866,7 @@ function repEdit_(id){
   if (plE) { var pgs = groups[plE.id] || []; repGroups.forEach(function(g, i){ var empty = !(g.places || []).some(function(p){ return String(p || '').trim() !== ''; }); if (empty && pgs[i] && pgs[i].places && pgs[i].places.length) g.places = pgs[i].places.slice(); }); }
   repCarNote_ = '';
   repGroups.forEach(function(g){ if (!g.departure && !g.route.length) g.departure = '三角ベース駐車場'; repRebuildLegs_(g); });
-  supView = 'repform'; renderSupport_(); window.scrollTo(0,0);
+  supView = 'repform'; renderSupport_(); window.scrollTo(0,0); repSnap_();
 }
 function repSync_(){
   var g = repGroups[repGroupIdx]; if (!g) return;
@@ -4959,6 +4979,11 @@ function repTargetCarsHtml_(g, selected, cls){
     return '<label class="check" style="margin-right:10px;"><input type="checkbox" class="' + cls + '" value="' + esc(n) + '"' + (selected.indexOf(n) >= 0 ? ' checked' : '') + '> ' + esc(n) + '</label>';
   }).join('');
 }
+var repSnapshot = null;
+function repSerialize_(){ repSync_(); return JSON.stringify(repGroups); }
+function repDirty_(){ if (repSnapshot == null) return false; return repSerialize_() !== repSnapshot; }
+function repSnap_(){ repSnapshot = repSerialize_(); }
+function repBack_(){ if (repDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; supView = 'report'; renderSupport_(); }
 function renderReportForm_(box){
   var g = repGroups[repGroupIdx] || blankRepGroup_();
   repRebuildLegs_(g);
@@ -5071,7 +5096,7 @@ function renderReportForm_(box){
       '<div><span class="hint">対象車</span><div>' + repTargetCarsHtml_(g, x.cars || [], 'rp-toll-car') + '</div></div>' +
       '<div class="btn-row"><button type="button" class="sub danger" onclick="repDelToll_(' + xi + ')">削除</button></div></div>';
   }).join('');
-  box.innerHTML = '<div class="rp-scope"><button class="back-link" type="button" onclick="supView=\'report\'; renderSupport_();">‹ 一覧に戻る</button>' +
+  box.innerHTML = '<div class="rp-scope"><button class="back-link" type="button" onclick="repBack_()">‹ 一覧に戻る</button>' +
     '<div class="card" style="margin-top:10px;"><h3 style="margin-top:0;">基本情報</h3>' +
     repPlanSummaryHtml_(repDate) +
     '<div style=\"width:50%;min-width:150px;\"><label>報告者</label>' +
@@ -5191,6 +5216,7 @@ async function saveReport_(){
   else if (res.data) { reports.push(res.data); }
   if (existing && existing.status === '確定') { var rr = repById_(existing.id); if (rr) await repUpsertImport_(rr); }
   showMsg('保存しました');
+  repSnapshot = null;
   repDetailId = savedId;
   repEditId = '';
   supView = 'report'; renderSupport_();
@@ -5668,6 +5694,9 @@ async function saveStaffAvail_(){
   var msg = document.getElementById('savm');
   if (!saStaffId) { if (msg) msg.textContent = '名前を選んでください'; return; }
   var dates = monthDates_(savMonth);
+  var dateSet = {}; dates.forEach(function(ds){ dateSet[ds] = 1; });
+  Object.keys(saEdit).forEach(function(k){ dateSet[k.slice(0, 10)] = 1; });
+  dates = Object.keys(dateSet).sort();
   var rows = [], dels = [];
   dates.forEach(function(ds){
     var saved = (staffAvail[saStaffId] || {})[ds] || {};
@@ -5739,6 +5768,7 @@ function cpPlanCardHtml_(pl){
     '<div class="att-pcard-main">' + (badge ? '<div style="margin-bottom:2px;">' + badge + '</div>' : '') + gl + '</div>' +
     '<button type="button" class="att-pcard-chg" onclick="cpPickerOpen_()">変更</button></div>';
 }
+function cpBack_(){ if (cpDirty && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; openStaffArea(); }
 function renderCoachPlace_(){
   var box = document.getElementById('coachPlaceBox'); if (!box) return;
   var pl = planById_(cpPlanId);
@@ -5764,7 +5794,7 @@ function renderCoachPlace_(){
     return '<div class="card"><h3 style="margin-top:0;">' + esc(g.num || '') + ' ' + esc((g.places || []).join('・')) + catHtml_(g.cats) + '</h3>' +
       '<div style="display:flex;flex-wrap:wrap;gap:6px;">' + curHtml + '</div></div>';
   }).join('');
-  box.innerHTML = '<button class="back-link" type="button" onclick="openStaffArea()">‹ スタッフ専用トップ</button>' +
+  box.innerHTML = '<button class="back-link" type="button" onclick="cpBack_()">‹ スタッフ専用トップ</button>' +
     cpPlanCardHtml_(pl) + psBandHtml_(pl.id) + gcards +
     '<div class="card"><h3 style="margin-top:0;">参加可能なコーチ</h3>' +
     (unassigned.length
@@ -5822,15 +5852,12 @@ async function cpSave_(){
   var psg = planStaff[cpPlanId] || {};
   var memoEl = document.getElementById('cp-memo');
   var memoVal = memoEl ? memoEl.value : cpMemo;
-  await sb.from('plan_staff').delete().eq('plan_id', pl.id);
   var rows = (groups[pl.id] || []).map(function(g){
     var r = psg[g.num || ''] || {};
     return { plan_id: pl.id, group_num: g.num, staff_names: cpWork[g.num || ''] || [], car_type: r.car_type || '', car_name: r.car_name || '', car_text: r.car_text || '', memo: memoVal, updated_at: new Date().toISOString() };
   });
-  if (rows.length) {
-    var r2 = await sb.from('plan_staff').insert(rows);
-    if (r2.error) { var m = document.getElementById('cpm'); if (m) m.textContent = '保存できませんでした: ' + r2.error.message; return; }
-  }
+  var werrC = await psWritePlanStaff_(pl.id, rows);
+  if (werrC) { var m = document.getElementById('cpm'); if (m) m.textContent = '保存できませんでした: ' + werrC.message; return; }
   await load(); cpLoadWork_(); renderCoachPlace_();
   var m2 = document.getElementById('cpm'); if (m2) m2.textContent = '保存しました';
   showMsg('保存しました');
@@ -7159,7 +7186,7 @@ function copyDcText_(){
   if (navigator.clipboard) navigator.clipboard.writeText(ta.value);
 }
 function openAttFor_(pid){ curAtt = pid; tabGo('att'); }
-function openNoticeFor_(pid){ if (!enterKakariRole_('notice', function(){ openNoticeFor_(pid); })) return; noticePlanId = pid; renderNotice_(); showView_('notice'); window.scrollTo(0,0); }
+function openNoticeFor_(pid){ if (curViewKey_ === 'planedit' && peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; if (!enterKakariRole_('notice', function(){ openNoticeFor_(pid); })) return; noticePlanId = pid; renderNotice_(); showView_('notice'); window.scrollTo(0,0); }
 function menuCard_(cls, icon, icCls, title, sub, onclick, badge, cardCls){
   // 【185】チップはタイトル横の inline ではなく、カード右上の .menu-card-chips に置いて全カードで位置を統一する
   var chips = (badge || '').replace(/^\s+/, '');
@@ -7945,6 +7972,10 @@ function showView_(v){
 function tabGo(t){
   if (t !== 'planedit' && curViewKey_ === 'planedit' && peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return;
   if (t !== 'att' && curViewKey_ === 'att' && Object.keys(attDirtyPlans).length && !window.confirm('出欠の未保存の変更があります。移動すると入力は保持されません。移動しますか？')) return;
+  if (t !== 'assign' && curViewKey_ === 'assign' && asDirty && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return;
+  if (t !== 'staffsel' && curViewKey_ === 'staffsel' && ssDirty && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return;
+  if (t !== 'coachplace' && curViewKey_ === 'coachplace' && cpDirty && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return;
+  if (curViewKey_ === 'support' && supView === 'repform' && repDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return;
   // 【167】保護者側タブへの遷移ではスタッフモードを解除する（スタッフ専用トップへは logoTap_/goStaffTop_ が担う）
   if (staffModeOn_() && ['pub', 'att', 'support', 'staff'].indexOf(t) >= 0) staffModeOff_();
   showView_(t); if (t === 'support') { supView = 'home'; renderSupport_(); } if (t === 'att') refreshPlans_().then(function(){ renderAtt_(); }); window.scrollTo(0, 0);
