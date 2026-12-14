@@ -4131,7 +4131,7 @@ function renderPlanEdit_(){
     // 【198】ナイターのチェックは日付と同じ行に（191で足した独立した1行を廃止）
     '<div style="display:flex;gap:12px;align-items:flex-end;">' +
     '<label class="field" style="flex:0 0 45%;min-width:0;"><span>日付</span><input type="date" id="pe-date" onchange="peDateChange_()"></label>' +
-    '<label style="flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;height:48px;margin-bottom:10px;"><input type="checkbox" id="pe-night" style="width:22px;height:22px;flex:none;"' + (peNight ? ' checked' : '') + ' onchange="peNightChange_()"> ナイター</label></div>' +
+    '<label style="flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;height:48px;margin-bottom:10px;"><input type="checkbox" id="pe-night" style="width:22px;height:22px;flex:none;"' + (peNight ? ' checked' : '') + ' onchange="peNightChange_()"> 平日</label></div>' +
     '<div style="display:flex;gap:8px;margin:2px 0 10px;">' +
       '<button class="sub" type="button" style="flex:1;" onclick="openPlanEdit(\'\')">入力を消して新規にする</button>' +
       '<button class="sub" type="button" style="flex:1;" onclick="peCopyToggle_()">過去の予定をコピー</button>' +
@@ -5319,7 +5319,7 @@ function meRows_(tab){
   if (tab === '選手') { var pOrd = {}; families.slice().sort(famCmp_).forEach(function(f, i){ pOrd[f.id] = i; }); return live.slice().sort(function(a, b){ var oa = pOrd[a.family_id] != null ? pOrd[a.family_id] : 9999, ob = pOrd[b.family_id] != null ? pOrd[b.family_id] : 9999; if (oa !== ob) return oa - ob; return String(a.name || '').localeCompare(String(b.name || ''), 'ja'); }).map(function(p){ var f = famById_(p.family_id); return { id: p.id, t: p.name, s: [(f ? f.name : '?'), gradeLabel2_(pGrade_(p)), p.note || ''].filter(Boolean).join('・') }; }); }
   if (tab === '車') { var cOrd = {}; families.slice().sort(famCmp_).forEach(function(f, i){ cOrd[f.id] = i; }); return live.slice().sort(function(a, b){ var oa = a.is_team_car ? -1 : (cOrd[a.family_id] != null ? cOrd[a.family_id] : 9999), ob = b.is_team_car ? -1 : (cOrd[b.family_id] != null ? cOrd[b.family_id] : 9999); if (oa !== ob) return oa - ob; return String(a.label || '').localeCompare(String(b.label || ''), 'ja'); }).map(function(c){ var f = c.family_id ? famById_(c.family_id) : null; return { id: c.id, t: c.label, s: [(c.is_team_car ? 'チーム車' : (f ? f.name : '')), '定員' + (c.capacity_players != null ? c.capacity_players : '—') + '／道具時' + (c.capacity_players_equip != null ? c.capacity_players_equip : '—'), c.drivers ? '運転できる人：' + c.drivers : ''].filter(Boolean).join(' ') }; }); }
   if (tab === '同乗者') return live.map(function(x){ var f = famById_(x.family_id); return { id: x.id, t: (f ? f.name : '?') + '家 ' + (x.name || ''), s: (x.relation || '') + (x.usually ? '・普段同乗：' + x.usually : '') }; });
-  if (tab === '場所') return live.map(function(x){ return { id: x.id, t: x.name, s: (x.address || '') + ((x.lat == null || x.lng == null) ? '・座標未取得（報告の距離計算ができません）' : '') + (x.reservable ? '・予約対象' : '') + (x.night_ok ? '・ナイター可' : '') }; });
+  if (tab === '場所') return live.map(function(x){ return { id: x.id, t: x.name, s: (x.address || '') + ((x.lat == null || x.lng == null) ? '・座標未取得（報告の距離計算ができません）' : '') + (x.reservable ? '・予約対象' : '') + (x.night_ok ? '・ナイター可' : '') + (x.sort != null ? '・並び順' + x.sort : '') }; });
   if (tab === '文面') return live.map(function(x){ return { id: x.id, t: (x.kubun || '') + '・' + (x.item || ''), s: String(x.body || '').slice(0, 40) }; });
   if (tab === '係・連絡先') return live.map(function(x){ return { id: x.id, t: x.name || '', s: [(x.kubun || ''), x.target || '', x.contact || ''].filter(Boolean).join('・') }; });
   if (tab === '道具') return live.map(function(x){ return { id: x.id, t: x.name, s: [(x.qty_default != null ? '標準' + x.qty_default : ''), x.note || ''].filter(Boolean).join('・') }; });
@@ -5475,6 +5475,7 @@ function meFormHtml_(){
       '<p class="note" id="meGeoMsg" style="margin:4px 0 0;"></p>' +
       '<label class="field"><span>予約対象（グランド予約の候補に出す）</span><select id="me-res"><option value=""' + (r && r.reservable ? '' : ' selected') + '>対象外</option><option value="1"' + (r && r.reservable ? ' selected' : '') + '>対象</option></select></label>' +
       '<label class="field"><span>ナイター可（ナイターのとき場所候補に出す）</span><select id="me-night"><option value=""' + (r && r.night_ok ? '' : ' selected') + '>不可</option><option value="1"' + (r && r.night_ok ? ' selected' : '') + '>可</option></select></label>' +
+      '<label class="field"><span>並び順（小さい順に並びます。空欄なら名前順の後ろ）</span><input type="number" id="me-sort" value="' + (r && r.sort != null ? r.sort : '') + '"></label>' +
       '<label class="field"><span>注意事項</span><textarea id="me-note2" rows="3">' + esc(r ? (r.note || '') : '') + '</textarea></label>' +
       '<label class="field"><span>写真（Google Driveの共有URLを1行に1つ）</span><textarea id="me-photo" rows="2">' + esc(r ? (r.photo_url || '') : '') + '</textarea></label>' +
       '<label class="field"><span>備考</span><input type="text" id="me-note" value="' + esc(r ? (r.memo || '') : '') + '"></label>';
@@ -5542,7 +5543,7 @@ async function meSave_(){
   else if (meTab === '選手') { var n2 = meVal_('me-name').trim(); if (!meNeed_(n2, '名前')) return; obj = { family_id: meVal_('me-fam'), name: n2, kiki: meNum_('me-kiki'), note: meVal_('me-note') }; }
   else if (meTab === '車') { var l = meVal_('me-model').trim(); if (!meNeed_(l, '車種')) return; var fid = meVal_('me-fam'); var curCar = meEditId ? meRecord_(meEditId) : null; obj = { family_id: fid || null, is_team_car: !fid, label: l, model: l, driver: curCar ? (curCar.driver || '') : '', capacity_total: curCar ? (curCar.capacity_total != null ? curCar.capacity_total : null) : null, capacity_players: meNum_('me-capp'), capacity_players_equip: meNum_('me-cappe'), can_equip: meVal_('me-caneq') || null, drivers: meVal_('me-drivers') || null, note: meVal_('me-note') }; }
   else if (meTab === '同乗者') { obj = { family_id: meVal_('me-fam'), relation: meVal_('me-relation'), name: meVal_('me-name'), usually: meVal_('me-usually') || null, note: meVal_('me-note') }; }
-  else if (meTab === '場所') { var n3 = meVal_('me-name').trim(); if (!meNeed_(n3, '場所名')) return; var latV = parseFloat(meVal_('me-lat')); var lngV = parseFloat(meVal_('me-lng')); obj = { name: n3, aliases: meVal_('me-aliases'), reservable: meVal_('me-res') === '1', night_ok: meVal_('me-night') === '1', address: meVal_('me-address'), lat: isNaN(latV) ? null : latV, lng: isNaN(lngV) ? null : lngV, note: meVal_('me-note2'), photo_url: meVal_('me-photo'), memo: meVal_('me-note') }; }
+  else if (meTab === '場所') { var n3 = meVal_('me-name').trim(); if (!meNeed_(n3, '場所名')) return; var latV = parseFloat(meVal_('me-lat')); var lngV = parseFloat(meVal_('me-lng')); var sortV = parseInt(meVal_('me-sort'), 10); obj = { name: n3, aliases: meVal_('me-aliases'), reservable: meVal_('me-res') === '1', night_ok: meVal_('me-night') === '1', sort: isNaN(sortV) ? null : sortV, address: meVal_('me-address'), lat: isNaN(latV) ? null : latV, lng: isNaN(lngV) ? null : lngV, note: meVal_('me-note2'), photo_url: meVal_('me-photo'), memo: meVal_('me-note') }; }
   else if (meTab === '文面') { obj = { kubun: meVal_('me-kubun'), item: meVal_('me-item'), body: meVal_('me-body'), note: meVal_('me-note') }; }
   else if (meTab === '係・連絡先') { var n6 = meVal_('me-name').trim(); if (!meNeed_(n6, '名前')) return; obj = { kubun: meVal_('me-kubun'), target: meVal_('me-target'), name: n6, contact: meVal_('me-contact'), note: meVal_('me-note') }; }
   else if (meTab === '道具') { var n4 = meVal_('me-name').trim(); if (!meNeed_(n4, '品目名')) return; obj = { name: n4, qty_default: meNum_('me-qty') || 1, note: meVal_('me-note') }; }
@@ -9054,7 +9055,7 @@ async function load(){
     q_(sb.from('families').select('*').order('name')),
     q_(sb.from('players').select('*').order('grade', { ascending: false })),
     q_(sb.from('cars').select('*')),
-    q_(sb.from('places').select('*').order('name')),
+    q_(sb.from('places').select('*').order('sort', { ascending: true, nullsFirst: false }).order('name')),
     q_(sb.from('ground_reservations').select('*').gte('date', loadFloor).order('date')),
     q_(sb.from('support_periods').select('*').order('start_date')),
     q_(sb.from('support_breaks').select('*')),
