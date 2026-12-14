@@ -5317,9 +5317,9 @@ function meRows_(tab){
   var live = meSrc_(tab).filter(function(r){ return !r.deleted_at; });
   if (tab === '家族') return live.sort(famCmp_).map(function(f){ return { id: f.id, t: f.name + 'さん', s: [f.kiki ? f.kiki + '期' : '', f.reporter_name ? '報告者：' + f.reporter_name : '', f.note || ''].filter(Boolean).join('・') }; });
   if (tab === '選手') { var pOrd = {}; families.slice().sort(famCmp_).forEach(function(f, i){ pOrd[f.id] = i; }); return live.slice().sort(function(a, b){ var oa = pOrd[a.family_id] != null ? pOrd[a.family_id] : 9999, ob = pOrd[b.family_id] != null ? pOrd[b.family_id] : 9999; if (oa !== ob) return oa - ob; return String(a.name || '').localeCompare(String(b.name || ''), 'ja'); }).map(function(p){ var f = famById_(p.family_id); return { id: p.id, t: p.name, s: [(f ? f.name : '?'), gradeLabel2_(pGrade_(p)), p.note || ''].filter(Boolean).join('・') }; }); }
-  if (tab === '車') { var cOrd = {}; families.slice().sort(famCmp_).forEach(function(f, i){ cOrd[f.id] = i; }); return live.slice().sort(function(a, b){ var oa = a.is_team_car ? -1 : (cOrd[a.family_id] != null ? cOrd[a.family_id] : 9999), ob = b.is_team_car ? -1 : (cOrd[b.family_id] != null ? cOrd[b.family_id] : 9999); if (oa !== ob) return oa - ob; return String(a.label || '').localeCompare(String(b.label || ''), 'ja'); }).map(function(c){ var f = c.family_id ? famById_(c.family_id) : null; return { id: c.id, t: c.label, s: [(c.is_team_car ? 'チーム車' : (f ? f.name : '')), '定員' + (c.capacity_players != null ? c.capacity_players : '—') + '／道具時' + (c.capacity_players_equip != null ? c.capacity_players_equip : '—'), c.drivers ? '運転できる人：' + c.drivers : ''].filter(Boolean).join(' ') }; }); }
+  if (tab === '車') { var cOrd = {}; families.slice().sort(famCmp_).forEach(function(f, i){ cOrd[f.id] = i; }); return live.slice().sort(function(a, b){ var oa = a.is_team_car ? -1 : (cOrd[a.family_id] != null ? cOrd[a.family_id] : 9999), ob = b.is_team_car ? -1 : (cOrd[b.family_id] != null ? cOrd[b.family_id] : 9999); if (oa !== ob) return oa - ob; return String(a.label || '').localeCompare(String(b.label || ''), 'ja'); }).map(function(c){ var f = c.family_id ? famById_(c.family_id) : null; return { id: c.id, t: (c.is_team_car ? 'チーム車' : (f ? famLabel_(f) : c.label)), s: [c.label, '定員' + (c.capacity_players != null ? c.capacity_players : '—') + '／道具時' + (c.capacity_players_equip != null ? c.capacity_players_equip : '—'), c.drivers ? '運転できる人：' + c.drivers : ''].filter(Boolean).join(' ') }; }); }
   if (tab === '同乗者') return live.map(function(x){ var f = famById_(x.family_id); return { id: x.id, t: (f ? f.name : '?') + '家 ' + (x.name || ''), s: (x.relation || '') + (x.usually ? '・普段同乗：' + x.usually : '') }; });
-  if (tab === '場所') return live.map(function(x){ return { id: x.id, t: x.name, s: (x.address || '') + ((x.lat == null || x.lng == null) ? '・座標未取得（報告の距離計算ができません）' : '') + (x.reservable ? '・予約対象' : '') + (x.night_ok ? '・ナイター可' : '') + (x.sort != null ? '・並び順' + x.sort : '') }; });
+  if (tab === '場所') return live.map(function(x){ return { id: x.id, t: x.name, s: (x.address || '') + ((x.lat == null || x.lng == null) ? '・座標未取得（報告の距離計算ができません）' : '') + (x.reservable ? '・予約対象' : '') + (x.night_ok ? '・ナイター可' : '') }; });
   if (tab === '文面') return live.map(function(x){ return { id: x.id, t: (x.kubun || '') + '・' + (x.item || ''), s: String(x.body || '').slice(0, 40) }; });
   if (tab === '係・連絡先') return live.map(function(x){ return { id: x.id, t: x.name || '', s: [(x.kubun || ''), x.target || '', x.contact || ''].filter(Boolean).join('・') }; });
   if (tab === '道具') return live.map(function(x){ return { id: x.id, t: x.name, s: [(x.qty_default != null ? '標準' + x.qty_default : ''), x.note || ''].filter(Boolean).join('・') }; });
@@ -5371,7 +5371,7 @@ function renderMasters_(){
     (meTab === 'サポート表'
       ? '<p class="note" style="margin:10px 0 6px;">サポート表マスタ（見るだけ）です。割り振りの変更はサポート割当の画面でしてください。</p><div id="meList" style="margin-top:6px;"></div>'
       : '<input type="text" id="meFilter" placeholder="キーワードで絞り込み（名前・住所など）" oninput="meRenderList_(true)" style="width:100%;height:44px;padding:0 10px;font-size:16px;border:1px solid #bbb;border-radius:8px;margin-top:10px;">' +
-        '<button class="sub" type="button" style="width:100%;margin-top:10px;" onclick="meOpenForm_(null)">＋ 新規追加</button>' +
+        '<button class="primary" type="button" style="width:100%;margin-top:10px;" onclick="meOpenForm_(null)">＋ 新規追加</button>' +
         '<div id="meList" style="margin-top:6px;"></div>') +
     '</div>' +
     '<div class="card"><h2 style="margin:0;">🗑 削除済みの管理 <button class="sub" type="button" style="height:32px;font-size:12px;padding:0 10px;float:right;" onclick="meDelOpen=!meDelOpen; renderMasters_();">' + (meDelOpen ? '削除済みの管理を閉じる' : '削除済みの管理を開く') + '</button></h2>' +
@@ -5409,10 +5409,20 @@ function meRenderList_(keepForm){
   var parts = [];
   if (meNewOpen) parts.push(meFormHtml_());
   if (!rows.length) parts.push('<p class="note">' + (kw ? '「' + esc(kw) + '」に一致するデータがありません。' : 'データがありません。') + '</p>');
-  rows.forEach(function(r){
-    parts.push('<div class="me-row' + (meEditId === r.id ? ' sel' : '') + '" onclick="meOpenForm_(\'' + r.id + '\')">' +
-      '<div style="font-weight:bold;">' + esc(r.t) + '</div>' +
-      (r.s ? '<div style="font-size:12px;color:#666;">' + esc(r.s) + '</div>' : '') + '</div>');
+  var sortable401 = (meTab === '場所' || meTab === '道具') && !kw;
+  rows.forEach(function(r, ri){
+    if (sortable401) {
+      var opts401 = '';
+      for (var oi = 1; oi <= rows.length; oi++) opts401 += '<option value="' + oi + '"' + (oi === ri + 1 ? ' selected' : '') + '>' + oi + '</option>';
+      parts.push('<div class="me-row' + (meEditId === r.id ? ' sel' : '') + '" onclick="meOpenForm_(\'' + r.id + '\')">' +
+        '<div style="display:flex;align-items:flex-start;gap:8px;"><div style="flex:1;min-width:0;"><div style="font-weight:bold;">' + esc(r.t) + '</div>' +
+        (r.s ? '<div style="font-size:12px;color:#666;">' + esc(r.s) + '</div>' : '') + '</div>' +
+        '<label style="flex:none;display:flex;align-items:center;gap:4px;font-size:12px;color:#46617c;font-weight:700;">並び順<select data-mid="' + r.id + '" style="height:36px;font-size:16px;border:1px solid #bbb;border-radius:8px;background:#fff;" onclick="event.stopPropagation()" onchange="meSortMove_(this)">' + opts401 + '</select></label></div></div>');
+    } else {
+      parts.push('<div class="me-row' + (meEditId === r.id ? ' sel' : '') + '" onclick="meOpenForm_(\'' + r.id + '\')">' +
+        '<div style="font-weight:bold;">' + esc(r.t) + '</div>' +
+        (r.s ? '<div style="font-size:12px;color:#666;">' + esc(r.s) + '</div>' : '') + '</div>');
+    }
     if (meEditId === r.id) parts.push(meFormHtml_());
   });
   box.innerHTML = grid2 ? '<div class="me-grid2">' + parts.join('') + '</div>' : parts.join('');
@@ -5422,6 +5432,24 @@ function meRecord_(id){
   var src = meSrc_(meTab);
   for (var i = 0; i < src.length; i++) if (src[i].id === id) return src[i];
   return null;
+}
+async function meSortMove_(sel){
+  if (!await requireRoleP_('admin')) { meRenderList_(); return; }
+  var id = sel.getAttribute('data-mid');
+  var pos = parseInt(sel.value, 10);
+  var tbl = ME_TABLE2[meTab];
+  var cmp401 = function(a, b){ var sa = a.sort == null ? 99999 : a.sort, sb2 = b.sort == null ? 99999 : b.sort; if (sa !== sb2) return sa - sb2; return String(a.name || '').localeCompare(String(b.name || ''), 'ja'); };
+  var arr = (meAll[tbl] || []).filter(function(x){ return !x.deleted_at; }).sort(cmp401);
+  var idx = -1; arr.forEach(function(x, i){ if (x.id === id) idx = i; });
+  if (idx < 0 || pos === idx + 1 || pos < 1 || pos > arr.length) { meRenderList_(); return; }
+  var it = arr.splice(idx, 1)[0]; arr.splice(pos - 1, 0, it);
+  var bad = null;
+  for (var i = 0; i < arr.length; i++) { if (arr[i].sort !== i + 1) { arr[i].sort = i + 1; var rr = await sb.from(tbl).update({ sort: i + 1 }).eq('id', arr[i].id); if (rr.error) { bad = rr.error; break; } } }
+  var del401 = (meAll[tbl] || []).filter(function(x){ return !!x.deleted_at; });
+  meAll[tbl] = arr.concat(del401);
+  if (bad) { alert('並び順を保存できませんでした: ' + bad.message); await load(); renderMasters_(); return; }
+  if (meTab === '場所' && typeof places !== 'undefined') { var mp = {}; arr.forEach(function(x){ mp[x.id] = x.sort; }); places.forEach(function(p){ if (mp[p.id] != null) p.sort = mp[p.id]; }); places.sort(cmp401); }
+  meRenderList_();
 }
 function meOpenForm_(id){
   if (meFormDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return;
@@ -5473,9 +5501,8 @@ function meFormHtml_(){
       '<label class="field" style="flex:1;min-width:0;"><span>経度</span><input type="text" id="me-lng" value="' + (r && r.lng != null ? r.lng : '') + '"></label></div>' +
       '<div class="btn-row"><button type="button" class="sub" onclick="meGeocode_()">座標を取得する（住所または場所名で検索）</button></div>' +
       '<p class="note" id="meGeoMsg" style="margin:4px 0 0;"></p>' +
-      '<label class="field"><span>予約対象（グランド予約の候補に出す）</span><select id="me-res"><option value=""' + (r && r.reservable ? '' : ' selected') + '>対象外</option><option value="1"' + (r && r.reservable ? ' selected' : '') + '>対象</option></select></label>' +
-      '<label class="field"><span>ナイター可（ナイターのとき場所候補に出す）</span><select id="me-night"><option value=""' + (r && r.night_ok ? '' : ' selected') + '>不可</option><option value="1"' + (r && r.night_ok ? ' selected' : '') + '>可</option></select></label>' +
-      '<label class="field"><span>並び順（小さい順に並びます。空欄なら名前順の後ろ）</span><input type="number" id="me-sort" value="' + (r && r.sort != null ? r.sort : '') + '"></label>' +
+      '<div style="display:flex;gap:8px;"><label class="field" style="flex:1;min-width:0;"><span>予約対象</span><select id="me-res"><option value=""' + (r && r.reservable ? '' : ' selected') + '>対象外</option><option value="1"' + (r && r.reservable ? ' selected' : '') + '>対象</option></select></label>' +
+      '<label class="field" style="flex:1;min-width:0;"><span>ナイター可</span><select id="me-night"><option value=""' + (r && r.night_ok ? '' : ' selected') + '>不可</option><option value="1"' + (r && r.night_ok ? ' selected' : '') + '>可</option></select></label></div>' +
       '<label class="field"><span>注意事項</span><textarea id="me-note2" rows="3">' + esc(r ? (r.note || '') : '') + '</textarea></label>' +
       '<label class="field"><span>写真（Google Driveの共有URLを1行に1つ）</span><textarea id="me-photo" rows="2">' + esc(r ? (r.photo_url || '') : '') + '</textarea></label>' +
       '<label class="field"><span>備考</span><input type="text" id="me-note" value="' + esc(r ? (r.memo || '') : '') + '"></label>';
@@ -5512,7 +5539,7 @@ function meFormHtml_(){
       '<label class="field"><span>スタッフ車対象</span>' + sel('me-cartarget', ['', '対象外'], r ? r.car_target : '') + '</label>' +
       '<label class="field"><span>備考</span><input type="text" id="me-note" value="' + esc(r ? (r.note || '') : '') + '"></label>';
   }
-  h += '<div style="display:flex;gap:8px;margin:10px 0;"><button class="primary" type="button" style="flex:1;" onclick="meSave_()">' + (r ? '保存する' : '追加する') + '</button>' +
+  h += '<div style="display:flex;gap:8px;margin:10px 0;"><button class="primary" type="button" style="flex:1;" onclick="meSave_()">' + (r ? '更新する' : '追加する') + '</button>' +
     (r ? '<button class="danger" type="button" style="flex:1;" onclick="meDelete_()">削除する</button>' : '') + '</div>' +
     '<p class="note" style="margin:6px 0 0;">削除は「削除済み」に入り、あとから復元できます（完全な削除は「削除済みの管理」から）。</p>' +
     '<p class="note" id="meMsg" style="margin:6px 0 0;"></p></div>';
@@ -5543,10 +5570,10 @@ async function meSave_(){
   else if (meTab === '選手') { var n2 = meVal_('me-name').trim(); if (!meNeed_(n2, '名前')) return; obj = { family_id: meVal_('me-fam'), name: n2, kiki: meNum_('me-kiki'), note: meVal_('me-note') }; }
   else if (meTab === '車') { var l = meVal_('me-model').trim(); if (!meNeed_(l, '車種')) return; var fid = meVal_('me-fam'); var curCar = meEditId ? meRecord_(meEditId) : null; obj = { family_id: fid || null, is_team_car: !fid, label: l, model: l, driver: curCar ? (curCar.driver || '') : '', capacity_total: curCar ? (curCar.capacity_total != null ? curCar.capacity_total : null) : null, capacity_players: meNum_('me-capp'), capacity_players_equip: meNum_('me-cappe'), can_equip: meVal_('me-caneq') || null, drivers: meVal_('me-drivers') || null, note: meVal_('me-note') }; }
   else if (meTab === '同乗者') { obj = { family_id: meVal_('me-fam'), relation: meVal_('me-relation'), name: meVal_('me-name'), usually: meVal_('me-usually') || null, note: meVal_('me-note') }; }
-  else if (meTab === '場所') { var n3 = meVal_('me-name').trim(); if (!meNeed_(n3, '場所名')) return; var latV = parseFloat(meVal_('me-lat')); var lngV = parseFloat(meVal_('me-lng')); var sortV = parseInt(meVal_('me-sort'), 10); obj = { name: n3, aliases: meVal_('me-aliases'), reservable: meVal_('me-res') === '1', night_ok: meVal_('me-night') === '1', sort: isNaN(sortV) ? null : sortV, address: meVal_('me-address'), lat: isNaN(latV) ? null : latV, lng: isNaN(lngV) ? null : lngV, note: meVal_('me-note2'), photo_url: meVal_('me-photo'), memo: meVal_('me-note') }; }
+  else if (meTab === '場所') { var n3 = meVal_('me-name').trim(); if (!meNeed_(n3, '場所名')) return; var latV = parseFloat(meVal_('me-lat')); var lngV = parseFloat(meVal_('me-lng')); obj = { name: n3, aliases: meVal_('me-aliases'), reservable: meVal_('me-res') === '1', night_ok: meVal_('me-night') === '1', address: meVal_('me-address'), lat: isNaN(latV) ? null : latV, lng: isNaN(lngV) ? null : lngV, note: meVal_('me-note2'), photo_url: meVal_('me-photo'), memo: meVal_('me-note') }; if (!meEditId) { var mxp = 0; (meAll['places'] || []).forEach(function(x){ if (x.sort != null && x.sort > mxp) mxp = x.sort; }); obj.sort = mxp + 1; } }
   else if (meTab === '文面') { obj = { kubun: meVal_('me-kubun'), item: meVal_('me-item'), body: meVal_('me-body'), note: meVal_('me-note') }; }
   else if (meTab === '係・連絡先') { var n6 = meVal_('me-name').trim(); if (!meNeed_(n6, '名前')) return; obj = { kubun: meVal_('me-kubun'), target: meVal_('me-target'), name: n6, contact: meVal_('me-contact'), note: meVal_('me-note') }; }
-  else if (meTab === '道具') { var n4 = meVal_('me-name').trim(); if (!meNeed_(n4, '品目名')) return; obj = { name: n4, qty_default: meNum_('me-qty') || 1, note: meVal_('me-note') }; }
+  else if (meTab === '道具') { var n4 = meVal_('me-name').trim(); if (!meNeed_(n4, '品目名')) return; obj = { name: n4, qty_default: meNum_('me-qty') || 1, note: meVal_('me-note') }; if (!meEditId) { var mxe = 0; (meAll['equipment_items'] || []).forEach(function(x){ if (x.sort != null && x.sort > mxe) mxe = x.sort; }); obj.sort = mxe + 1; } }
   else if (meTab === 'テンプレート') { var n7 = meVal_('me-name').trim(); if (!meNeed_(n7, 'テンプレート名')) return; obj = { name: n7, title: meVal_('me-title'), place: meVal_('me-place'), meet_text: meVal_('me-meet'), dissolve_time: meVal_('me-dtime'), dissolve_place: meVal_('me-dplace'), members_note: meVal_('me-members'), schedule: meVal_('me-schedule'), free_text: meVal_('me-free'), equip_memo: meVal_('me-carmemo'), note: meVal_('me-note') }; }
   else { var n5 = meVal_('me-name').trim(); if (!meNeed_(n5, '名前')) return; obj = { name: n5, car_target: meVal_('me-cartarget') || null, note: meVal_('me-note'), role: meVal_('me-role') || null }; }
   var tbl = ME_TABLE2[meTab];
