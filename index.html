@@ -862,7 +862,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 
   <section id="view-pub" class="view active">
     <div class="card">
-      <h2>📅 予定一覧</h2>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;"><h2 style="margin:0;">📅 予定一覧</h2><span id="pubNewBtn"></span></div>
       <div id="pubList"><p class="note">読み込み中…</p></div>
     </div>
     <div class="card" id="pubContactCard" style="display:none;">
@@ -1274,6 +1274,8 @@ function famBarSync_(){
 }
 function renderPubList_(){
   var el = document.getElementById('pubList'); if (!el) return;
+  var nb = document.getElementById('pubNewBtn');
+  if (nb) nb.innerHTML = hasRole_('配信') ? '<button class="primary" type="button" style="width:auto;height:auto;padding:8px 14px;font-size:14px;border-radius:999px;flex:none;" onclick="openPlanEdit(\'\')">＋ 新規作成</button>' : '';
   el.innerHTML = pubListHtml_() + histBtn_('過去の予定も読み込む（2ヶ月より前）');
   renderPubContacts_();
 }
