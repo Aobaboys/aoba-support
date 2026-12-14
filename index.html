@@ -844,6 +844,12 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .gcal .gd .n { font-weight:700; }
   .gcal .gd.sun .n { color:#c0392b; } .gcal .gd.sat .n { color:#2f6fb2; }
   .gcal .gd .dot { font-size:10px; color:#2f6fb2; }
+  /* 【397】場所ドロップダウン */
+  .pe-dd-wrap { position:relative; display:block; }
+  .pe-dd-wrap input { padding-right:40px; }
+  .pe-dd-btn { position:absolute; right:4px; top:50%; transform:translateY(-50%); width:34px; height:34px; border:none; background:transparent; font-size:15px; color:#1f5fa8; padding:0; }
+  .pe-dd-panel { position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:80; background:#fff; border:1px solid #bbb; border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.18); max-height:240px; overflow:auto; padding:4px; }
+  .pe-dd-row { display:block; width:100%; text-align:left; padding:11px 10px; border:none; background:#fff; font-size:16px; border-radius:8px; color:#222; }
 </style>
 </head>
 <body>
@@ -4079,7 +4085,7 @@ function peCalPick_(ds){
 function peTimeVal_(s){ var m = String(s || '').match(/(\d{1,2})[:：](\d{1,2})/); return m ? ('0' + Number(m[1])).slice(-2) + ':' + ('0' + Number(m[2])).slice(-2) : ''; }
 function peGroupHtml_(g, gi){
   var placeInputs = g.places.map(function(pv, pi){
-    return '<label class="field" style="margin-bottom:6px;"><input type="text" class="pe-place" list="placeList" placeholder="例：美しが丘公園G" value="' + esc(pv) + '"></label>';
+    return '<label class="field" style="margin-bottom:6px;"><span class="pe-dd-wrap"><input type="text" class="pe-place" placeholder="例：美しが丘公園G" value="' + esc(pv) + '">' + peDdBtn_() + peDdPanel_() + '</span></label>';
   }).join('');
   var chips = CATS.map(function(c){
     var on = g.cats.indexOf(c) >= 0;
@@ -4096,14 +4102,14 @@ function peGroupHtml_(g, gi){
     (g.cats.indexOf('球団イベント') >= 0 ? '<label class="field"><span>イベントの種類</span><select class="pe-event"><option value="">（選んでください）</option>' +
       EVENTS.map(function(e){ return '<option' + (g.event===e?' selected':'') + '>' + e + '</option>'; }).join('') + '</select></label>' : '<input type="hidden" class="pe-event" value="' + esc(g.event) + '">') +
     '<label class="field"><span>メンバー</span><input type="text" class="pe-members" list="memberList" placeholder="例：2年生全員・1年生全員" value="' + esc(g.members) + '"></label>' +
-    '<label class="field pe-f-meet"><span>集合場所</span><input type="text" class="pe-meet" list="placeList" placeholder="例：三角ベース駐車場" value="' + esc(g.meet) + '"></label>' +
+    '<label class="field pe-f-meet"><span>集合場所</span><span class="pe-dd-wrap"><input type="text" class="pe-meet" placeholder="例：三角ベース駐車場" value="' + esc(g.meet) + '">' + peDdBtn_() + peDdPanel_() + '</span></label>' +
     '<div class="row2">' +
       '<label class="field"><span>時刻</span><input type="time" class="pe-time" value="' + peTimeVal_(g.time) + '"></label>' +
       '<label class="field"><span>集合／出発</span><select class="pe-kind"><option' + (g.kind==='集合'?' selected':'') + '>集合</option><option' + (g.kind==='出発'?' selected':'') + '>出発</option></select></label>' +
     '</div>' +
     '<div class="row2 pe-f-end">' +
       '<label class="field"><span>解散時刻（任意）</span><input type="time" class="pe-endtime" value="' + peTimeVal_(g.endtime) + '"></label>' +
-      '<label class="field"><span>解散場所（任意）</span><input type="text" class="pe-end" list="placeList" placeholder="例：三角ベース駐車場" value="' + esc(g.end) + '"></label>' +
+      '<label class="field"><span>解散場所（任意）</span><span class="pe-dd-wrap"><input type="text" class="pe-end" placeholder="例：三角ベース駐車場" value="' + esc(g.end) + '">' + peDdBtn_() + peDdPanel_() + '</span></label>' +
     '</div>' +
     '<label class="field"><span>スケジュール本文</span><textarea class="pe-schedule" placeholder="到着・練習・試合などの流れを書きます">' + esc(g.schedule) + '</textarea></label>' +
     '<label class="field"><span>自由記入（ナイター文の※書きなど）</span><textarea class="pe-free" placeholder="その回だけの注意書きを書きます">' + esc(g.free) + '</textarea></label>' +
@@ -4287,6 +4293,14 @@ function peSync_(){
     g.carmemo = b.querySelector('.pe-car').value;
   });
 }
+function peDdBtn_(){ return '<button type="button" class="pe-dd-btn" onclick="peDdToggle_(this)">&#9662;</button>'; }
+function peDdPanel_(){
+  return '<span class="pe-dd-panel" style="display:none;">' + places.map(function(x){ return '<button type="button" class="pe-dd-row" onclick="peDdPick_(this)">' + esc(x.name) + '</button>'; }).join('') + '</span>';
+}
+function peDdCloseAll_(){ document.querySelectorAll('.pe-dd-panel').forEach(function(p){ p.style.display = 'none'; }); }
+function peDdToggle_(btn){ var w = btn.closest('.pe-dd-wrap'); var p = w ? w.querySelector('.pe-dd-panel') : null; if (!p) return; var open = p.style.display !== 'none'; peDdCloseAll_(); p.style.display = open ? 'none' : 'block'; }
+function peDdPick_(row){ var w = row.closest('.pe-dd-wrap'); var inp = w ? w.querySelector('input') : null; if (inp) inp.value = row.textContent; peDdCloseAll_(); }
+document.addEventListener('click', function(e){ if (e.target && typeof e.target.closest === 'function' && !e.target.closest('.pe-dd-wrap')) peDdCloseAll_(); });
 function peToggleCat_(gi, c){ peSync_(); var g = peGroups[gi]; var i = g.cats.indexOf(c); if (i >= 0) g.cats.splice(i, 1); else g.cats.push(c); renderPlanEdit_(); }
 function peAddPlace_(gi){ peSync_(); peGroups[gi].places.push(''); renderPlanEdit_(); }
 function peAddGroup_(){ peSync_(); peGroups.push(blankGroup_(peGroups.length)); renderPlanEdit_(); }
