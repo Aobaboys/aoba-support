@@ -754,6 +754,10 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   /* 【204】時刻入力が共通の入力欄ルール（text/date/select/textarea）から漏れていてブラウザ既定の小さい見た目だった。
      日付欄と同じ寸法（幅100%・16px・高さ48px・角丸12px）に揃える。時刻入力はグランド予約フォームの3つだけ */
   input[type="time"] { width: 100%; padding: 8px 10px; font-size: 16px; border: 1px solid #d5dbe3; border-radius: 12px; background: #fff; color: #222; height: 48px; min-width: 0; }
+  /* 【390】iOS Safari は appearance 未指定の date/time 欄を固有サイズで描き、高さ指定を無視して隣に重なる。グランド画面だけに効いていた iOS 調整を全画面に広げる */
+  input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: none; text-align: left; }
+  input[type="date"]::-webkit-date-and-time-value, input[type="time"]::-webkit-date-and-time-value { margin: 0; text-align: left; }
+  input[type="date"]::-webkit-calendar-picker-indicator, input[type="time"]::-webkit-calendar-picker-indicator { margin: 0; padding: 0; }
   #gf-date { max-width: 100%; } /* 【204】本番CSSの max-width:50%（日付が単独行だった頃の指定）が1行化で日付欄を半分に潰すため解除 */
   .me-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .me-grid2 .me-row { margin-bottom: 0; }
@@ -5347,8 +5351,8 @@ function renderMasters_(){
     (meTab === 'サポート表'
       ? '<p class="note" style="margin:10px 0 6px;">サポート表マスタ（見るだけ）です。割り振りの変更はサポート割当の画面でしてください。</p><div id="meList" style="margin-top:6px;"></div>'
       : '<input type="text" id="meFilter" placeholder="キーワードで絞り込み（名前・住所など）" oninput="meRenderList_()" style="width:100%;height:44px;padding:0 10px;font-size:16px;border:1px solid #bbb;border-radius:8px;margin-top:10px;">' +
-        '<div id="meList" style="margin-top:6px;"></div>' +
-        '<button class="sub" type="button" style="width:100%;margin-top:12px;" onclick="meOpenForm_(null)">＋ 新規追加</button>') +
+        '<button class="sub" type="button" style="width:100%;margin-top:10px;" onclick="meOpenForm_(null)">＋ 新規追加</button>' +
+        '<div id="meList" style="margin-top:6px;"></div>') +
     '</div>' +
     '<div class="card"><h2 style="margin:0;">🗑 削除済みの管理 <button class="sub" type="button" style="height:32px;font-size:12px;padding:0 10px;float:right;" onclick="meDelOpen=!meDelOpen; renderMasters_();">' + (meDelOpen ? '削除済みの管理を閉じる' : '削除済みの管理を開く') + '</button></h2>' +
     (meDelOpen ? (delRows.length ? delRows.map(function(d){
