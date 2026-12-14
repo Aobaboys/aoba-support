@@ -5356,7 +5356,7 @@ function renderMasters_(){
     '<div class="ro-ok" style="display:flex;flex-wrap:wrap;gap:6px;">' + ME_TABS2.map(function(t){ return '<button type="button" class="me-chip' + (meTab === t ? ' active' : '') + '" onclick="meTabGo_(\'' + t + '\')">' + t + '</button>'; }).join('') + '</div>' +
     (meTab === 'サポート表'
       ? '<p class="note" style="margin:10px 0 6px;">サポート表マスタ（見るだけ）です。割り振りの変更はサポート割当の画面でしてください。</p><div id="meList" style="margin-top:6px;"></div>'
-      : '<input type="text" id="meFilter" placeholder="キーワードで絞り込み（名前・住所など）" oninput="meRenderList_()" style="width:100%;height:44px;padding:0 10px;font-size:16px;border:1px solid #bbb;border-radius:8px;margin-top:10px;">' +
+      : '<input type="text" id="meFilter" placeholder="キーワードで絞り込み（名前・住所など）" oninput="meRenderList_(true)" style="width:100%;height:44px;padding:0 10px;font-size:16px;border:1px solid #bbb;border-radius:8px;margin-top:10px;">' +
         '<button class="sub" type="button" style="width:100%;margin-top:10px;" onclick="meOpenForm_(null)">＋ 新規追加</button>' +
         '<div id="meList" style="margin-top:6px;"></div>') +
     '</div>' +
@@ -5371,8 +5371,11 @@ function renderMasters_(){
   meRenderList_();
   meSnapTake_();
 }
-function meRenderList_(){
+function meRenderList_(keepForm){
   var box = document.getElementById('meList'); if (!box) return;
+  // 【394】絞り込みの再描画で開いているフォームの入力が消えないよう、値を保持して戻す
+  var keep394 = null;
+  if (keepForm) { var f0 = box.querySelector('.me-form-inline'); if (f0) { keep394 = {}; f0.querySelectorAll('input, select, textarea').forEach(function(el){ if (el.id) keep394[el.id] = el.value; }); } }
   if (meTab === 'サポート表') {
     var rows = supAssign.slice().sort(function(a, b){ return a.date < b.date ? -1 : 1; });
     if (!rows.length) { box.innerHTML = '<p class="note">データがありません。</p>'; return; }
@@ -5399,6 +5402,7 @@ function meRenderList_(){
     if (meEditId === r.id) parts.push(meFormHtml_());
   });
   box.innerHTML = grid2 ? '<div class="me-grid2">' + parts.join('') + '</div>' : parts.join('');
+  if (keep394) { var f1 = box.querySelector('.me-form-inline'); if (f1) f1.querySelectorAll('input, select, textarea').forEach(function(el){ if (el.id && keep394[el.id] !== undefined) el.value = keep394[el.id]; }); }
 }
 function meRecord_(id){
   var src = meSrc_(meTab);
@@ -6301,6 +6305,9 @@ function eqPickerClose_(){ var b = document.getElementById('eq-picker'); if (b) 
 function eqPickerPick_(pid){ eqPickerClose_(); eqSelectPlan2_(pid); }
 function renderEquip_(){
   var box = document.getElementById('equipBox'); if (!box) return;
+  // 【395】再描画で書きかけコメントが消えないよう、値を保持して末尾で戻す
+  var ci395 = document.getElementById('eqCmtInput');
+  var eqCmtKeep395 = ci395 ? ci395.value : null;
   // 【194】係メニューから単独で開いたテンプレ編集：予定カード等は出さず、戻り先は係メニュー
   if (eqTplSolo_ && eqEdit && eqEdit.mode === 'tpl') {
     box.innerHTML = '<button class="back-link" type="button" onclick="eqTplSoloClose_()">‹ 係メニュー</button>' +
@@ -6350,6 +6357,8 @@ function renderEquip_(){
     (eqMain ? '<div class="card" id="eqMainCard">' + eqMain + '</div>' : '') +
     eqReqCardHtml_(pl) +
     '<div class="ro-ok" id="eq-picker" style="display:none;"><div class="att-pick-dim" onclick="eqPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 8px;">予定を選ぶ</h3><div id="eq-picker-list"></div></div></div>';
+  var cj395 = document.getElementById('eqCmtInput');
+  if (cj395 && eqCmtKeep395) cj395.value = eqCmtKeep395;
 }
 function eqPlanCardHtml_(pl){
   var gl = (groups[pl.id] || []).map(function(g){
@@ -6551,6 +6560,7 @@ async function eqPostComment2_(){
   if (!text) return;
   var r = await sb.from('eq_comments').insert({ list_id: list.id, stage: eqStage, by_name: actor, text: text });
   if (r.error) { alert('保存できませんでした: ' + r.error.message); return; }
+  if (inp) inp.value = ''; // 【395】投稿済みの文を再描画後の欄に戻さない
   await load();
   renderEquip_();
 }
