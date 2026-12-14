@@ -825,6 +825,14 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .rp-scope .rp-leg-row { display:flex; gap:12px; }
   .rp-scope .rp-leg-row > .rp-leg-from { flex:1; min-width:0; }
   .rp-scope .rp-leg-row > .rp-leg-kmf { flex:0 0 118px; }
+  .rp-scope .itin { display:grid; grid-template-columns:1fr 92px; column-gap:10px; }
+  .rp-scope .itin-head { grid-column:1 / -1; font-weight:800; font-size:13.5px; color:#14273f; background:#eef4fb; border-radius:8px; padding:7px 10px; margin:12px 0 4px; }
+  .rp-scope .itin-head.first { margin-top:2px; }
+  .rp-scope .itin-place { grid-column:1; padding:4px 2px; align-self:center; }
+  .rp-scope .itin-place input { width:100%; box-sizing:border-box; }
+  .rp-scope .itin-km { grid-column:2; align-self:center; display:flex; align-items:center; gap:4px; }
+  .rp-scope .itin-km input[type="number"] { width:64px; flex:none; font-size:19px; font-weight:700; text-align:right; padding:9px 6px; height:auto; }
+  .rp-scope .itin-km span { font-size:12.5px; color:#5b6b7f; }
   #rp-picker { position:fixed; inset:0; z-index:999; }
   #rp-picker .att-pick-dim { position:absolute; inset:0; background:rgba(20,28,40,.45); }
   .pl-row { display:flex; align-items:center; gap:8px; padding:9px 0; border-bottom:1px solid #e3ebf3; }
@@ -3272,7 +3280,7 @@ function updSuffix_(row){
 function myFamId_(){ if (profile.familyId) return profile.familyId; try { return localStorage.getItem('repro_family_id') || ''; } catch(e){ return ''; } }
 function famById_(fid){ for (var i=0;i<families.length;i++) if (families[i].id === fid) return families[i]; return null; }
 function dateLabel_(ds){ var d = new Date(ds + 'T00:00:00'); return (d.getMonth()+1) + '/' + d.getDate() + '（' + WEEKDAYS[d.getDay()] + '）'; }
-function supGo_(v){ supView = v; renderSupport_(); window.scrollTo(0,0); }
+function supGo_(v){ clearMsg_(); supView = v; renderSupport_(); window.scrollTo(0,0); }
 function renderSupport_(){
   var box = document.getElementById('supportBox'); if (!box) return;
   if (curViewKey_ === 'support') {
@@ -4232,6 +4240,12 @@ function showMsg(text, isErr){
   m.style.display = 'block';
   window.scrollTo(0, 0);
 }
+function clearMsg_(){
+  var m = document.getElementById('msg');
+  if (!m) return;
+  m.textContent = '';
+  m.style.display = 'none';
+}
 function peApplyTpl_(tid){
   var t = null;
   planTpls.forEach(function(x){ if (x.id === tid) t = x; });
@@ -4384,7 +4398,8 @@ async function savePlanBody_(){
     var curCnt = ((await sb.from('plan_groups').select('id').eq('plan_id', pid)).data || []).length;
     if (peGroups.length + peDeletedGroups < curCnt) { msg.textContent = 'グループが読み込めていない可能性があるため、保存を止めました。開き直してもう一度お試しください'; peAlert_('グループが読み込めていない可能性があるため、保存を止めました。開き直してもう一度お試しください'); return; }
   }
-  await sb.from('plan_groups').delete().eq('plan_id', pid);
+  var rd = await sb.from('plan_groups').delete().eq('plan_id', pid);
+  if (rd.error) { msg.textContent = 'グループの保存でエラー: ' + rd.error.message; peAlert_('グループの保存でエラー: ' + rd.error.message); return; }
   var grows = peGroups.map(function(g, i){
     var cats = CATS.filter(function(c){ return c !== '球団イベント' && g.cats.indexOf(c) >= 0; });
     if (g.cats.indexOf('球団イベント') >= 0) cats.push(g.event || '球団イベント');
@@ -4397,6 +4412,7 @@ async function savePlanBody_(){
   var r3 = await sb.from('plan_groups').insert(grows);
   if (r3.error) { msg.textContent = 'グループの保存でエラー: ' + r3.error.message; peAlert_('グループの保存でエラー: ' + r3.error.message); return; }
   var newGroups = ((await sb.from('plan_groups').select('*').eq('plan_id', pid)).data || []).slice().sort(function(a, b){ return (a.sort || 0) - (b.sort || 0); });
+  if (newGroups.length !== grows.length) { msg.textContent = 'グループの保存結果が一致しませんでした。開き直して確認してください'; peAlert_('グループの保存結果が一致しませんでした。開き直して確認してください'); return; }
   var changes2 = oldPlan ? planChangeLines_(oldPlan, oldGroups, row, newGroups) : [];
   var updSt2 = planUpdState_(oldPlan, peStatus, changes2, new Date().toISOString());
   await sb.from('plans').update({ change_text: updSt2.changeText, upd_at: updSt2.updAt }).eq('id', pid);
@@ -4499,21 +4515,26 @@ function repGroupTotals_(g){
   var t = 0; (g.tolls || []).forEach(function(x){ t += repNum_(x.unitPrice) * repNum_(x.count); });
   return { distance: Math.round(d * 10) / 10, parking: p, toll: t, fee: p + t };
 }
+function repReturnKm_(g){
+  var legs = g.legs || [];
+  var dep = legs.length ? legs[0].from : '';
+  if (dep) { for (var i = legs.length - 1; i >= 0; i--) { if (legs[i].to === dep) return repNum_(legs[i].distanceKm); } }
+  var all = legs.concat(g.extraLegs || []);
+  return all.length ? repNum_(all[all.length - 1].distanceKm) : 0;
+}
+function repDhCarTotal_(g, d){
+  var t = repGroupTotals_(g);
+  return Math.round((t.distance - repReturnKm_(g) + repNum_(d.km)) * 10) / 10;
+}
 function repDirectHomeLines_(g){
   var dh = (g.directHome || []).filter(function(d){ return d && d.name && repNum_(d.km) > 0; });
   if (!dh.length) return [];
-  var t = repGroupTotals_(g);
-  var allLegs = (g.legs || []).concat(g.extraLegs || []);
-  var lastKm = allLegs.length ? repNum_(allLegs[allLegs.length - 1].distanceKm) : 0;
-  return dh.map(function(d){ var tot = Math.round((t.distance - lastKm + repNum_(d.km)) * 10) / 10; return d.name + '...' + repNum_(d.km) + 'km（総距離 ' + tot + 'km）'; });
+  return dh.map(function(d){ return d.name + '...' + repNum_(d.km) + 'km（総距離 ' + repDhCarTotal_(g, d) + 'km）'; });
 }
 function repDhTotal_(g){
   var dh = (g.directHome || []).filter(function(d){ return d && d.name && repNum_(d.km) > 0; });
   if (!dh.length) return 0;
-  var t = repGroupTotals_(g);
-  var allLegs = (g.legs || []).concat(g.extraLegs || []);
-  var lastKm = allLegs.length ? repNum_(allLegs[allLegs.length - 1].distanceKm) : 0;
-  var s = 0; dh.forEach(function(d){ s += t.distance - lastKm + repNum_(d.km); });
+  var s = 0; dh.forEach(function(d){ s += repDhCarTotal_(g, d); });
   return Math.round(s * 10) / 10;
 }
 function repDayTotals_(gs){
@@ -4550,11 +4571,66 @@ function repRebuildLegs_(g){
   (g.legs || []).forEach(function(l){ old[l.from + '→' + l.to] = l.distanceKm; });
   var hist = {};
   reports.forEach(function(r){ repGroupsOf_(r).forEach(function(gg){ (gg.legs || []).forEach(function(l){ if (l.distanceKm !== '' && l.distanceKm != null) hist[l.from + '→' + l.to] = l.distanceKm; }); }); });
-  g.legs = [];
-  for (var i = 0; i + 1 < pts.length; i++) {
-    var k = pts[i] + '→' + pts[i + 1];
-    g.legs.push({ from: pts[i], to: pts[i + 1], distanceKm: (old[k] != null && old[k] !== '') ? old[k] : (hist[k] != null ? hist[k] : '') });
+  var full = pts.slice();
+  if (pts.length >= 2 && pts[pts.length - 1] !== pts[0]) {
+    full.push(pts[0]);
+    var rk = pts[pts.length - 1] + '→' + pts[0];
+    if ((old[rk] == null || old[rk] === '') && (g.extraLegs || []).length) {
+      var keepX = [];
+      (g.extraLegs || []).forEach(function(x){
+        if (x.from === pts[pts.length - 1] && x.to === pts[0] && (old[rk] == null || old[rk] === '')) { old[rk] = x.distanceKm; }
+        else keepX.push(x);
+      });
+      g.extraLegs = keepX;
+    }
   }
+  g.legs = [];
+  for (var i = 0; i + 1 < full.length; i++) {
+    var k = full[i] + '→' + full[i + 1];
+    g.legs.push({ from: full[i], to: full[i + 1], distanceKm: (old[k] != null && old[k] !== '') ? old[k] : (hist[k] != null ? hist[k] : '') });
+  }
+}
+function repPointSrcs_(g){
+  var dep = g.departure === '__other__' ? (g.departureFree || '') : g.departure;
+  var out = [{ name: dep, src: 'dep' }];
+  var placesRaw = (g.places || []).map(function(x){ return x.trim(); });
+  var placeIdx = [];
+  placesRaw.forEach(function(pn, i){ if (pn) placeIdx.push(i); });
+  var vias = (g.vias || []).map(function(v, vi){ return { v: (typeof v === 'string' ? { name: v, after: null } : v), vi: vi }; }).filter(function(o){ return (o.v.name || '').trim(); });
+  vias.forEach(function(o){ if (o.v.after === 0) out.push({ name: o.v.name.trim(), src: 'via:' + o.vi }); });
+  placeIdx.forEach(function(pi, k){
+    out.push({ name: placesRaw[pi], src: 'place:' + pi });
+    if (k + 1 < placeIdx.length) vias.forEach(function(o){ if (o.v.after === k + 1) out.push({ name: o.v.name.trim(), src: 'via:' + o.vi }); });
+  });
+  vias.forEach(function(o){ if (o.v.after == null || o.v.after >= placeIdx.length) out.push({ name: o.v.name.trim(), src: 'via:' + o.vi }); });
+  return out.filter(function(o){ return o.name; });
+}
+function repItinMirror_(inp){
+  var k = inp.getAttribute('data-src'); if (!k) return;
+  document.querySelectorAll('.rp-itin-place').forEach(function(o){ if (o !== inp && o.getAttribute('data-src') === k) o.value = inp.value; });
+}
+function repItineraryHtml_(g){
+  var srcs = repPointSrcs_(g);
+  if (srcs.length < 2) return '<p class="note">出発地と活動場所を入れると、ここに行程が出ます。</p>';
+  var legs = g.legs || [];
+  var placeCell = function(o, row){
+    return '<div class="itin-place" style="grid-row:' + row + ';"><input type="text" class="rp-itin-place" data-src="' + o.src + '" value="' + esc(o.name) + '" oninput="repItinMirror_(this)"></div>';
+  };
+  var kmCell = function(li, row){
+    var l = legs[li] || { distanceKm: '' };
+    return '<div class="itin-km" style="grid-row:' + row + ' / span 2;"><input type="number" step="0.1" min="0" class="rp-leg-km" value="' + esc(l.distanceKm != null ? l.distanceKm : '') + '" oninput="repSync_(); repRefreshTotals_();"><span>km</span></div>';
+  };
+  var h = '<div class="itin">';
+  h += '<div class="itin-head first" style="grid-row:1;">往路</div>';
+  srcs.forEach(function(o, i){ h += placeCell(o, 2 + i); });
+  for (var i = 0; i + 1 < srcs.length; i++) h += kmCell(i, 2 + i);
+  var rHead = 2 + srcs.length;
+  h += '<div class="itin-head" style="grid-row:' + rHead + ';">復路</div>';
+  h += placeCell(srcs[srcs.length - 1], rHead + 1);
+  h += placeCell(srcs[0], rHead + 2);
+  h += kmCell(srcs.length - 1, rHead + 1);
+  h += '</div>';
+  return h;
 }
 var repCalcMsg = '';
 async function repCalcDist_(){
@@ -4563,19 +4639,26 @@ async function repCalcDist_(){
   var names = repPoints_(g);
   var btn = document.getElementById('rp-calc-btn');
   if (names.length < 2) { repCalcMsg = '計算できませんでした：出発地と活動場所が必要です。'; renderSupport_(); return; }
+  if (names[names.length - 1] !== names[0]) names = names.concat([names[0]]);
+  if (btn) { btn.disabled = true; btn.textContent = '計算中…'; }
   var unresolved = [];
-  var coords = names.map(function(n){
+  var geoUsed = false;
+  var coords = [];
+  for (var ci = 0; ci < names.length; ci++) {
+    var n = names[ci];
     var p = places.filter(function(x){ return x.name === n; })[0];
-    if (p && p.lat != null && p.lng != null) return [p.lng, p.lat];
+    if (!p) p = places.filter(function(x){ return x.aliases && x.aliases.split(/[、,・／/]/).map(function(a){ return a.trim(); }).indexOf(n) >= 0; })[0];
+    if (p && p.lat != null && p.lng != null) { coords.push([p.lng, p.lat]); continue; }
+    var gc = await geoFetch_((p && p.address) ? p.address : n);
+    if (gc) { coords.push(gc); geoUsed = true; continue; }
     unresolved.push(n);
-    return null;
-  });
+    coords.push(null);
+  }
   if (unresolved.length) {
     repCalcMsg = '計算できませんでした。場所マスタに登録がない場所があります：' + unresolved.join('、');
     renderSupport_();
     return;
   }
-  if (btn) { btn.disabled = true; btn.textContent = '計算中…'; }
   try {
     var url = 'https://router.project-osrm.org/route/v1/driving/' + coords.map(function(c){ return c[0] + ',' + c[1]; }).join(';') + '?overview=false&steps=false';
     var res = await fetch(url);
@@ -4584,7 +4667,7 @@ async function repCalcDist_(){
     var legsKm = js.routes[0].legs.map(function(l){ return Math.round(l.distance / 100) / 10; });
     var total = Math.round(legsKm.reduce(function(a, b){ return a + b; }, 0) * 10) / 10;
     g.legs.forEach(function(l, i){ if (legsKm[i] != null) l.distanceKm = legsKm[i]; });
-    repCalcMsg = '自動計算しました（合計 ' + total + ' km）。実際と違う区間は数字を直してください。';
+    repCalcMsg = '自動計算しました（合計 ' + total + ' km）。実際と違う区間は数字を直してください。' + (geoUsed ? '（マスタに座標がない場所は、名前・住所の検索で計算しました）' : '');
   } catch (e) {
     repCalcMsg = '計算できませんでした：' + (e && e.message ? e.message : e);
   }
@@ -4887,6 +4970,7 @@ function repVehiclesAll_(pl){
   return out;
 }
 function openReportForm(ds){
+  clearMsg_();
   var nd = ds || todayDs_();
   if (!repCanEditDate_(nd)) { showMsg('その日のサポートだけが報告を作れます', true); return; }
   var exRep351 = reportForDate_(nd);
@@ -4927,6 +5011,7 @@ function openReportForm(ds){
   supView = 'repform'; renderSupport_(); window.scrollTo(0,0); repSnap_();
 }
 function repEdit_(id){
+  clearMsg_();
   var r = repById_(id); if (!r) return;
   if (!repCanEditDate_(r.date)) { showMsg('その日のサポートだけが編集できます', true); return; }
   if (r.cancelled) { alert('取り消し済みの報告は編集できません。先に「取り消しを戻す」で戻してください。'); return; }
@@ -4987,6 +5072,27 @@ function repSync_(){
     g.changeNote = chgOn ? (cnEl ? cnEl.value : (g.changeNote || '')) : '';
   }
   if (qa('.rp-via-row').length) { g.vias = []; qa('.rp-via-row').forEach(function(row){ var nm = row.querySelector('.rp-via').value; if (nm.trim()) { var af = row.querySelector('.rp-via-after').value; g.vias.push({ name: nm, after: af === '' ? null : parseInt(af, 10) }); } }); }
+  if (qa('.rp-itin-place').length) {
+    qa('.rp-itin-place').forEach(function(inp){
+      var k = inp.getAttribute('data-src'); var v = inp.value;
+      if (k === 'dep') {
+        if (v === '三角ベース駐車場' || v === '美東小') { g.departure = v; g.departureFree = ''; }
+        else { g.departure = '__other__'; g.departureFree = v; }
+      } else if (k && k.indexOf('place:') === 0) {
+        g.places[Number(k.slice(6))] = v;
+      } else if (k && k.indexOf('via:') === 0) {
+        var vi = Number(k.slice(4));
+        if (g.vias[vi] != null) { if (typeof g.vias[vi] === 'string') g.vias[vi] = { name: v, after: null }; else g.vias[vi].name = v; }
+      }
+    });
+    var pts2 = repPoints_(g);
+    var full2 = pts2.slice();
+    if (pts2.length >= 2 && pts2[pts2.length - 1] !== pts2[0]) full2.push(pts2[0]);
+    var nl = [];
+    for (var li = 0; li + 1 < full2.length; li++) nl.push({ from: full2[li], to: full2[li + 1], distanceKm: (g.legs[li] ? g.legs[li].distanceKm : '') });
+    g.legs = nl;
+    g.route = pts2.slice();
+  }
   if (qa('.rp-leg-km').length || g.legs.length) {
     var kms = qa('.rp-leg-km');
     g.legs.forEach(function(l, i){ if (kms[i]) l.distanceKm = kms[i].value; });
@@ -5045,6 +5151,9 @@ function repVehicleNames_(g){
   var names = [];
   (g.vehicles || []).forEach(function(v){ var n = repDispName_(v); if (n && names.indexOf(n) < 0) names.push(n); });
   return names;
+}
+function repDhCarNames_(g){
+  return repVehicleNames_(g).filter(function(n){ return n !== 'チーム道具車'; });
 }
 function repTargetCarsHtml_(g, selected, cls){
   var names = repVehicleNames_(g);
@@ -5121,20 +5230,18 @@ function renderReportForm_(box){
     '<label class="check" style="margin-top:10px;"><input type="checkbox" class="rp-change"' + (g.changeOn ? ' checked' : '') + ' onchange="repSync_(); renderSupport_();"> 変更あり</label>' +
     (g.changeOn ? '<label class="field" style="margin-top:8px;"><span>変更内容</span><input type="text" class="rp-changenote" value="' + esc(g.changeNote || '') + '" oninput="repSync_();"></label>' + addedRows +
     '<div class="btn-row"><button type="button" class="sub" onclick="repAddVehicle_()">＋ 車を追加</button></div>' : '');
-  var legs = g.legs.map(function(l){
-    return '<div class="rp-leg-row"><div class="field rp-leg-from"><span>区間</span><div style="padding:10px 0;">' + esc(l.from) + ' → ' + esc(l.to) + '</div></div>' +
-      '<label class="field rp-leg-kmf"><span>距離（km）</span><input type="number" step="0.1" min="0" class="rp-leg-km" value="' + esc(l.distanceKm) + '" oninput="repSync_(); repRefreshTotals_();"></label></div>';
-  }).join('');
+  var legs = repItineraryHtml_(g);
   var xlegs = repExtraLegsHtml_(g);
-  var dhCarNames = repVehicleNames_(g);
-  var dhAllLegs = (g.legs || []).concat(g.extraLegs || []);
-  var dhFrom = dhAllLegs.length ? (dhAllLegs[dhAllLegs.length - 1].from || '') : ((g.places || []).filter(Boolean).pop() || '');
+  var dhCarNames = repDhCarNames_(g);
+  var dhLegsOnly = g.legs || [];
+  var dhFrom = dhLegsOnly.length ? (dhLegsOnly[dhLegsOnly.length - 1].from || '') : ((g.places || []).filter(Boolean).pop() || '');
   var dhRows = (g.directHome || []).map(function(d, di){
     var opts = dhCarNames.slice(); if (d.name && opts.indexOf(d.name) < 0) opts.push(d.name);
     return '<div class="rp-dh" style="display:flex;gap:8px;align-items:flex-end;margin-top:8px;">' +
       '<label class="field" style="flex:1;margin:0;"><span>車</span><select class="rp-dh-car">' + opts.map(function(n){ return '<option' + (n === d.name ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></label>' +
-      '<label class="field" style="width:110px;margin:0;"><span>距離（km）</span><input type="number" step="0.1" min="0" class="rp-dh-km" value="' + esc(d.km != null ? d.km : '') + '"></label>' +
-      '<button type="button" class="sub danger" style="flex:none;" onclick="repDelDirectHome_(' + di + ')">外す</button></div>';
+      '<label class="field" style="width:110px;margin:0;"><span>距離（km）</span><input type="number" step="0.1" min="0" class="rp-dh-km" value="' + esc(d.km != null ? d.km : '') + '" oninput="repSync_(); repRefreshTotals_();"></label>' +
+      '<button type="button" class="sub danger" style="flex:none;" onclick="repDelDirectHome_(' + di + ')">外す</button></div>' +
+      (d.name ? '<div class="hint" style="margin:2px 0 0;">この車の総距離 <span class="rp-dh-tot" data-di="' + di + '">' + repDhCarTotal_(g, d) + '</span> km</div>' : '');
   }).join('');
   var dhHtml = '<div id="rp-dh-box" style="border:1.5px solid #f0b269;background:#fff7ef;border-radius:16px;padding:12px;margin-top:12px;">' +
     '<div style="font-weight:800;color:#8a4b00;">直帰する車</div>' +
@@ -5191,7 +5298,7 @@ function renderReportForm_(box){
     '<p><a href="' + (repPoints_(g).length >= 2 ? 'https://www.google.com/maps/dir/' + repPoints_(g).map(encodeURIComponent).join('/') : 'https://www.google.com/maps') + '" target="_blank" rel="noopener">Googleマップでルートと距離を確認する</a></p>' +
     '<div class="btn-row"><button type="button" class="sub" id="rp-calc-btn" onclick="repCalcDist_()">距離を自動計算する</button></div>' +
     '<p class="msg" id="rp-calc-msg">' + esc(repCalcMsg) + '</p>' +
-    '<p class="hint">場所マスタに登録されている場合のみ自動計算できます。それ以外は数字を修正してください。</p>' +
+    '<p class="hint">場所マスタに座標があるか、名前・住所で検索できれば自動計算できます。それ以外は数字を修正してください。</p>' +
     '<div>' + vias + '</div>' +
     '<div class="btn-row"><button type="button" class="sub" onclick="repAddVia_()">＋ 経由地を追加</button></div>' +
     '<p class="hint">経由地は、活動場所ではない場所に寄る場合だけ追加してください。「寄る位置」で途中に寄ることもできます。</p>' +
@@ -5220,6 +5327,8 @@ function renderReportForm_(box){
 }
 function repRefreshTotals_(){
   var t = repGroupTotals_(repGroups[repGroupIdx] || blankRepGroup_()), day = repTotals_();
+  var gNow = repGroups[repGroupIdx];
+  if (gNow) document.querySelectorAll('.rp-dh-tot').forEach(function(el){ var d = (gNow.directHome || [])[Number(el.getAttribute('data-di'))]; if (d) el.textContent = repDhCarTotal_(gNow, d); });
   var set = function(id, v){ var el = document.getElementById(id); if (el) el.textContent = v; };
   set('rp-tot-km', t.distance); set('rp-tot-park', repYen_(t.parking)); set('rp-tot-toll', repYen_(t.toll)); set('rp-tot-cost', repYen_(t.fee));
   set('rp-tot-dh', repDhTotal_(repGroups[repGroupIdx] || blankRepGroup_())); set('rp-day-km', day.distance); set('rp-day-dh', day.directHome); set('rp-day-cost', repYen_(day.fee));
@@ -5229,7 +5338,7 @@ function repAddVehicle_(){ repSync_(); var g = repGroups[repGroupIdx]; g.changeO
 function repDelVehicle_(vi){ repSync_(); repGroups[repGroupIdx].vehicles.splice(vi, 1); renderSupport_(); }
 function repAddVia_(){ repSync_(); repGroups[repGroupIdx].vias.push({ name: '', after: null }); renderSupport_(); }
 function repAddLeg_(){ repSync_(); var g = repGroups[repGroupIdx]; if (!g.extraLegs) g.extraLegs = []; g.extraLegs.push({ from: '', to: '', distanceKm: '' }); renderSupport_(); }
-function repAddDirectHome_(){ repSync_(); var g = repGroups[repGroupIdx]; if (!g.directHome) g.directHome = []; var names = repVehicleNames_(g); g.directHome.push({ name: names.length ? names[0] : '', km: '' }); renderSupport_(); }
+function repAddDirectHome_(){ repSync_(); var g = repGroups[repGroupIdx]; if (!g.directHome) g.directHome = []; var names = repDhCarNames_(g); g.directHome.push({ name: names.length ? names[0] : '', km: '' }); renderSupport_(); }
 function repDelDirectHome_(di){ repSync_(); var g = repGroups[repGroupIdx]; if (g.directHome) g.directHome.splice(di, 1); renderSupport_(); }
 function repDelLegEl_(el){ repSync_(); var g = repGroups[repGroupIdx]; var rows = document.querySelectorAll('.rp-xleg'); var row = el.closest('.rp-xleg'); var ix = -1; for (var i = 0; i < rows.length; i++) { if (rows[i] === row) ix = i; } if (ix >= 0 && g.extraLegs) g.extraLegs.splice(ix, 1); renderSupport_(); }
 function repExtraLegsHtml_(g){
@@ -5257,7 +5366,7 @@ function repPlanSummaryHtml_(ds){
 }
 function repAddLegBtnHtml_(){
   return '<div class="btn-row"><button type="button" class="sub" onclick="repAddLeg_()">＋ 区間を追加</button></div>' +
-    '<p class="hint">復路は区間を追加して入力してください</p>';
+    '<p class="hint">行程にない区間がある場合だけ追加してください</p>';
 }
 function repAddParking_(){ repSync_(); repGroups[repGroupIdx].parking.push({ name: '', unitPrice: '', count: '', cars: [] }); renderSupport_(); }
 function repDelParking_(xi){ repSync_(); repGroups[repGroupIdx].parking.splice(xi, 1); renderSupport_(); }
@@ -5556,21 +5665,30 @@ function meFormHtml_(){
   return h;
 }
 function meVal_(id){ var el = document.getElementById(id); return el ? el.value : ''; }
+async function geoFetch_(q){
+  var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  var timer = ctl ? setTimeout(function(){ ctl.abort(); }, 8000) : null;
+  try {
+    var res = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=' + encodeURIComponent(q), ctl ? { signal: ctl.signal } : undefined);
+    var js = await res.json();
+    if (timer) clearTimeout(timer);
+    if (!js || !js.length) return null;
+    return [parseFloat(js[0].lon), parseFloat(js[0].lat)];
+  } catch (e) {
+    if (timer) clearTimeout(timer);
+    return null;
+  }
+}
 async function meGeocode_(){
   var msg = document.getElementById('meGeoMsg');
   var q = meVal_('me-address').trim() || meVal_('me-name').trim();
   if (!q) { if (msg) msg.textContent = '住所か場所名を入れてください。'; return; }
   if (msg) msg.textContent = '検索中…';
-  try {
-    var res = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=' + encodeURIComponent(q));
-    var js = await res.json();
-    if (!js || !js.length) { if (msg) msg.textContent = '見つかりませんでした。住所を詳しくしてみてください。'; return; }
-    document.getElementById('me-lat').value = js[0].lat;
-    document.getElementById('me-lng').value = js[0].lon;
-    if (msg) msg.textContent = '座標を取得しました。内容を確認して「保存する」を押してください。';
-  } catch (e) {
-    if (msg) msg.textContent = '取得できませんでした。通信状態を確認してください。';
-  }
+  var c = await geoFetch_(q);
+  if (!c) { if (msg) msg.textContent = '取得できませんでした。住所を詳しくするか、通信状態を確認してください。'; return; }
+  document.getElementById('me-lat').value = c[1];
+  document.getElementById('me-lng').value = c[0];
+  if (msg) msg.textContent = '座標を取得しました。内容を確認して保存してください。';
 }
 function meNum_(id){ var v = parseInt(meVal_(id), 10); return isNaN(v) ? null : v; }
 async function meSave_(){
@@ -5587,11 +5705,13 @@ async function meSave_(){
   else if (meTab === 'テンプレート') { var n7 = meVal_('me-name').trim(); if (!meNeed_(n7, 'テンプレート名')) return; obj = { name: n7, title: meVal_('me-title'), place: meVal_('me-place'), meet_text: meVal_('me-meet'), dissolve_time: meVal_('me-dtime'), dissolve_place: meVal_('me-dplace'), members_note: meVal_('me-members'), schedule: meVal_('me-schedule'), free_text: meVal_('me-free'), equip_memo: meVal_('me-carmemo'), note: meVal_('me-note') }; }
   else { var n5 = meVal_('me-name').trim(); if (!meNeed_(n5, '名前')) return; obj = { name: n5, car_target: meVal_('me-cartarget') || null, note: meVal_('me-note'), role: meVal_('me-role') || null }; }
   var tbl = ME_TABLE2[meTab];
+  var wasEdit = !!meEditId;
   var res = meEditId ? await sb.from(tbl).update(obj).eq('id', meEditId) : await sb.from(tbl).insert(obj);
   var msg = document.getElementById('meMsg');
   if (res.error) { if (msg) msg.textContent = '保存できませんでした: ' + res.error.message; return; }
   meEditId = null; meNewOpen = false;
   await load(); renderMasters_();
+  peOkPopup_(wasEdit ? '更新しました' : '追加しました');
 }
 async function meDelete_(){
   if (!meEditId) return;
@@ -5600,17 +5720,20 @@ async function meDelete_(){
   if (res.error) { alert('削除できませんでした: ' + res.error.message); return; }
   meEditId = null; meNewOpen = false;
   await load(); renderMasters_();
+  peOkPopup_('削除しました');
 }
 async function meRestore_(tbl, id){
   var res = await sb.from(tbl).update({ deleted_at: null }).eq('id', id);
   if (res.error) { alert('復元できませんでした: ' + res.error.message); return; }
   await load(); renderMasters_();
+  peOkPopup_('復元しました');
 }
 async function mePurge_(tbl, id){
   if (!window.confirm('完全に削除しますか？ 元に戻せません。')) return;
   var res = await sb.from(tbl).delete().eq('id', id);
   if (res.error) { alert('削除できませんでした: ' + res.error.message); return; }
   await load(); renderMasters_();
+  peOkPopup_('完全に削除しました');
 }
 async function meExport_(){
   var msg = document.getElementById('meExportMsg');
@@ -8411,6 +8534,24 @@ document.addEventListener('click', function(e){
   e.preventDefault(); e.stopPropagation();
   if (t.closest('button, a, [onclick]')) kakariEditNudge_(sec.id.replace('view-', ''));
 }, true);
+// 【415】固定要素（タブバー・ご意見箱・スタッフ戻るバー）が画面の途中に浮く不具合への自己修復：
+// レイアウトビューポートの高さが実表示領域より短く固まったとき、その差分だけ下へずらして実下端に合わせる。
+function vvFix_(){
+  var vv = window.visualViewport; if (!vv) return;
+  var delta = Math.round((vv.offsetTop + vv.height) - window.innerHeight);
+  if (delta < 0) delta = 0;
+  ['tabbar', 'fbFab', 'staffBackBar'].forEach(function(id){
+    var el = document.getElementById(id); if (!el) return;
+    el.style.transform = delta > 1 ? 'translateY(' + delta + 'px)' : '';
+  });
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', vvFix_);
+  window.visualViewport.addEventListener('scroll', vvFix_);
+}
+window.addEventListener('resize', vvFix_);
+window.addEventListener('orientationchange', function(){ setTimeout(vvFix_, 300); });
+document.addEventListener('focusout', function(){ setTimeout(vvFix_, 350); });
 document.getElementById('pgOk').addEventListener('click', pgSubmit_);
 document.getElementById('pgInput').addEventListener('keydown', function(e){ if (e.key === 'Enter') pgSubmit_(); });
 document.getElementById('pinInput').addEventListener('keydown', function(e){ if (e.key === 'Enter') pinSubmit_(); });
