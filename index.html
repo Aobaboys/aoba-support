@@ -4114,6 +4114,9 @@ function peGroupHtml_(g, gi){
 function renderPlanEdit_(){
   var box = document.getElementById('planEditBox'); if (!box) return;
   var pl = peId ? planById_(peId) : null;
+  // 【393】グループ外の欄（日付・期限・中止理由）は再描画で消えるため、描画直前の値を保持して描画後に戻す
+  var keep393 = {};
+  ['pe-date', 'pe-dl-date', 'pe-dl-time', 'pe-cancel-reason'].forEach(function(id){ var el = document.getElementById(id); if (el) keep393[id] = el.value; });
   var pastPlans = plans.filter(function(x){ return x.date < todayDs_(); });
   box.innerHTML = '<button class="back-link" type="button" onclick="peBack_()">‹ 係メニュー</button>' +
     '<div class="card plan-admin" style="margin-top:10px;">' +
@@ -4169,7 +4172,8 @@ function renderPlanEdit_(){
     '<datalist id="placeList">' + places.map(function(x){ return '<option value="' + esc(x.name) + '">'; }).join('') + '</datalist>' +
     '<datalist id="memberList"><option value="全員"><option value="3年生全員"><option value="2年生全員"><option value="1年生全員"></datalist>' +
     '<datalist id="timeList">' + ['6:00','6:30','7:00','7:30','8:00','8:30','9:00','9:30','10:00','10:30','11:00','11:30','12:00','12:30','13:00','13:30','14:00','14:30','15:00','15:30','16:00','16:30','17:00','17:30','18:00','18:30','19:00'].map(function(t){ return '<option value="' + t + '">'; }).join('') + '</datalist>';
-  if (pl) { var dEl = document.getElementById('pe-date'); if (dEl) dEl.value = pl.date; setPePlanFields_(pl); }
+  if (Object.keys(keep393).length) { Object.keys(keep393).forEach(function(id){ var el = document.getElementById(id); if (el) el.value = keep393[id]; }); }
+  else if (pl) { var dEl = document.getElementById('pe-date'); if (dEl) dEl.value = pl.date; setPePlanFields_(pl); }
   peApplyNightFields_();
 }
 function peNightChange_(){ var nc = document.getElementById('pe-night'); peNight = !!(nc && nc.checked); peApplyNightFields_(); }
