@@ -5685,6 +5685,7 @@ function renderStaffArea_(){
     menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '', 'openGround()', '<span class="ro-chip">閲覧のみ</span>') +
     '</div>' +
     '<div class="note" style="text-align:center;margin-top:12px;">Aoba Hub ' + APP_VER_ + '</div>' +
+    '<div style="text-align:center;margin-top:12px;"><button class="sub" type="button" onclick="location.reload()">アプリを再読み込み</button></div>' +
     // 【184】スタッフ専用トップにもログアウト導線を置く（係メニュー最下部と同じ形式・実アカウントでログイン中の時のみ表示）
     ((authUser && !isAnonUser_()) ? '<div style="text-align:center;margin-top:10px;"><a href="javascript:void(0)" onclick="staffAreaLogout_()" style="font-size:12px;color:#66707c;">ログアウト</a></div>' : '');
 }
