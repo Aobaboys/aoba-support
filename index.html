@@ -6536,7 +6536,7 @@ function eqActorChange_(){
   else { free.style.display = 'none'; eqActor = sel.value; }
 }
 function openEquip(){ refreshPlans_().then(function(){ openEquipNow_(); }); }
-function openEquipNow_(){ eqTplSolo_ = false; if (!eqPlanId || !planById_(eqPlanId)) { var actE = plans.filter(function(p){ return p.status !== '中止'; }); var srcE = actE.length ? actE : plans; var up = srcE.filter(function(p){ return p.date >= todayStr_(); }); eqPlanId = up.length ? up[0].id : (srcE.length ? srcE[srcE.length - 1].id : ''); } var pl = planById_(eqPlanId); if (pl) { var gs = groups[pl.id] || []; eqGkey = gs.length ? (gs[0].num || '') : ''; } eqListId = ''; eqEdit = null; renderEquip_(); showView_('equip'); window.scrollTo(0,0); }
+function openEquipNow_(){ if (eqDetailsP_) eqDetailsP_.then(function(){ if (curViewKey_ === 'equip' && !eqDirty2) renderEquip_(); }); eqTplSolo_ = false; if (!eqPlanId || !planById_(eqPlanId)) { var actE = plans.filter(function(p){ return p.status !== '中止'; }); var srcE = actE.length ? actE : plans; var up = srcE.filter(function(p){ return p.date >= todayStr_(); }); eqPlanId = up.length ? up[0].id : (srcE.length ? srcE[srcE.length - 1].id : ''); } var pl = planById_(eqPlanId); if (pl) { var gs = groups[pl.id] || []; eqGkey = gs.length ? (gs[0].num || '') : ''; } eqListId = ''; eqEdit = null; renderEquip_(); showView_('equip'); window.scrollTo(0,0); }
 function openEquipFor_(pid, gkey){ eqPlanId = pid; refreshPlans_().then(function(){ openEquipNow_(); if (gkey) { eqGkey = gkey; renderEquip_(); } var l = eqListFor_(pid, eqGkey); if (l && l.state !== '下書き') eqOpenList_(l.id); }); }
 function eqSelectPlan2_(pid){
   if (eqDirty2 && !window.confirm('未保存のチェックがあります。予定を切り替えると破棄されます。よろしいですか？')) { renderEquip_(); return; }
@@ -9317,7 +9317,7 @@ function mergeArr_(arr, rows, keyFn){
   });
   return arr;
 }
-async function fetchPlanData_(ids){
+async function fetchPlanData_(ids, opts){
   if (!ids.length) return {};
   var rs = unwrap_(await Promise.allSettled([
     q_(sb.from('plan_groups').select('*').in('plan_id', ids).order('sort')),
@@ -9333,16 +9333,23 @@ async function fetchPlanData_(ids){
   ]));
   var d = { groups: rs[0].data || [], att: rs[1].data || [], resp: rs[2].data || [], confs: rs[3].data || [], assigns: rs[4].data || [], planCars: rs[5].data || [], planStaff: rs[6].data || [], eqLists: rs[7].data || [], eqThreads: rs[8].data || [], eqMsgs: rs[9].data || [] };
   var lids = d.eqLists.map(function(l){ return l.id; });
-  if (lids.length) {
-    var rs2 = unwrap_(await Promise.allSettled([
-      q_(sb.from('eq_list_items').select('*').in('list_id', lids)),
-      q_(sb.from('eq_list_checks').select('*').in('list_id', lids)),
-      q_(sb.from('eq_stage_done').select('*').in('list_id', lids)),
-      q_(sb.from('eq_comments').select('*').in('list_id', lids).order('at'))
-    ]));
-    d.eqListItems = rs2[0].data || []; d.eqLChecks = rs2[1].data || []; d.eqDone = rs2[2].data || []; d.eqCmts = rs2[3].data || [];
+  if (lids.length && !(opts && opts.skipEqDetails)) {
+    var dd = await fetchEqDetails_(lids);
+    d.eqListItems = dd.eqListItems; d.eqLChecks = dd.eqLChecks; d.eqDone = dd.eqDone; d.eqCmts = dd.eqCmts;
+    d.eqDetailLids = lids;
   }
   return d;
+}
+// 【418】道具明細の取得（1000件上限で黙って切れないようページング）
+async function fetchEqDetails_(lids){
+  if (!lids || !lids.length) return { eqListItems: [], eqLChecks: [], eqDone: [], eqCmts: [] };
+  var rs2 = unwrap_(await Promise.allSettled([
+    qAllF_('eq_list_items', 'list_id', 'item_id', 'list_id', lids),
+    qAllF_('eq_list_checks', 'list_id', 'item_id', 'list_id', lids),
+    qAllF_('eq_stage_done', 'list_id', 'stage', 'list_id', lids),
+    qAllF_('eq_comments', 'list_id', 'at', 'list_id', lids)
+  ]));
+  return { eqListItems: rs2[0].data || [], eqLChecks: rs2[1].data || [], eqDone: rs2[2].data || [], eqCmts: rs2[3].data || [] };
 }
 var nullGrpN = 0;
 function normGrpRows_(rows, field){
@@ -9370,6 +9377,7 @@ function applyData_(d){
   if (d.eqLists) eqLists = mergeArr_(eqLists, d.eqLists, function(r){ return r.id; });
   if (d.eqThreads) d.eqThreads.forEach(function(r){ eqThreads[r.plan_id] = r; });
   if (d.eqMsgs) eqMsgs = mergeArr_(eqMsgs, d.eqMsgs, function(r){ return r.id; });
+  if (d.eqDetailLids) d.eqDetailLids.forEach(function(lid){ eqListItems[lid] = []; eqLChecks[lid] = {}; eqDoneMap[lid] = {}; eqCmts[lid] = {}; });
   if (d.eqListItems) d.eqListItems.forEach(function(r){ (eqListItems[r.list_id] = eqListItems[r.list_id] || []).push(r); });
   if (d.eqLChecks) d.eqLChecks.forEach(function(r){ var a = (eqLChecks[r.list_id] = eqLChecks[r.list_id] || {}); (a[r.stage] = a[r.stage] || {})[r.item_id] = { by: r.by_name, at: r.at }; });
   if (d.eqDone) d.eqDone.forEach(function(r){ (eqDoneMap[r.list_id] = eqDoneMap[r.list_id] || {})[r.stage] = { by: r.by_name, at: r.at }; });
@@ -9380,6 +9388,18 @@ function applyData_(d){
   if (d.staffAvail) d.staffAvail.forEach(function(r){ (staffAvail[r.staff_id] = staffAvail[r.staff_id] || {})[r.date] = r; });
   if (d.supNg) d.supNg.forEach(function(r){ var a = ((supNg[r.period_id] = supNg[r.period_id] || {})[r.family_id] = (supNg[r.period_id] || {})[r.family_id] || []); if (a.indexOf(r.date) < 0) a.push(r.date); });
   if (d.supAns) d.supAns.forEach(function(r){ (supAns[r.period_id] = supAns[r.period_id] || {})[r.family_id] = 1; });
+}
+// 【418】道具明細は初回描画を待たせず、後から読み込んで関係する画面だけ描き直す
+var eqDetailsP_ = null;
+function loadEqDetailsBg_(){
+  var lids = eqLists.map(function(l){ return l.id; });
+  if (!lids.length) { eqDetailsP_ = Promise.resolve(); return; }
+  eqDetailsP_ = fetchEqDetails_(lids).then(function(dd){
+    dd.eqDetailLids = lids;
+    applyData_(dd);
+    if (curViewKey_ === 'plans' || curViewKey_ === 'detail') render();
+    if (curViewKey_ === 'equip' && !eqDirty2) renderEquip_();
+  }).catch(function(){});
 }
 async function load(){
   var timer = setTimeout(function(){ if (loadTried_ < 1) { loadTried_++; load(); } }, 25000);
@@ -9409,7 +9429,8 @@ async function load(){
     q_(sb.from('role_requests').select('id').eq('status', 'pending')),
     q_(sb.from('support_extra_dates').select('*')),
     q_(sb.from('support_notices').select('*').order('created_at', { ascending: false })),
-    q_(sb.from('night_exception_dates').select('*').order('date'))
+    q_(sb.from('night_exception_dates').select('*').order('date')),
+    q_(sb.from('report_imports').select('*'))
   ]));
   plans = rs[0].data || [];
   meAll = { families: rs[1].data || [], players: rs[2].data || [], cars: rs[3].data || [], places: rs[4].data || [], staff: rs[9].data || [], equipment_items: rs[12].data || [], absence_contacts: rs[13].data || [], riders: rs[15].data || [], notice_texts: rs[18].data || [], plan_templates: rs[19].data || [] };
@@ -9438,18 +9459,15 @@ async function load(){
   planTpls = live_(rs[19].data);
   profiles = {}; profileRows = rs[17].data || []; profileRows.forEach(function(p){ profiles[p.user_id] = p.display_name; });
   applyData_({ grounds: rs[5].data || [], reports: rs[8].data || [], staffAvail: rs[10].data || [], supAssign: rs[16].data || [] });
-  var riRes = await sb.from('report_imports').select('*');
-  repImports = riRes.data || [];
+  repImports = rs[25].data || [];
   var recentPeriodIds = supPeriods.filter(function(p){ return p.end_date >= loadFloor; }).map(function(p){ return p.id; });
-  if (recentPeriodIds.length) {
-    var rsS = unwrap_(await Promise.allSettled([
-      q_(sb.from('support_ng').select('*').in('period_id', recentPeriodIds)),
-      q_(sb.from('support_answered').select('*').in('period_id', recentPeriodIds))
-    ]));
-    applyData_({ supNg: rsS[0].data || [], supAns: rsS[1].data || [] });
-  }
-  var pd = await fetchPlanData_(plans.map(function(p){ return p.id; }));
-  applyData_(pd);
+  var jobs418 = [fetchPlanData_(plans.map(function(p){ return p.id; }), { skipEqDetails: true })];
+  if (recentPeriodIds.length) jobs418.push(Promise.allSettled([
+    q_(sb.from('support_ng').select('*').in('period_id', recentPeriodIds)),
+    q_(sb.from('support_answered').select('*').in('period_id', recentPeriodIds))
+  ]).then(function(rsS0){ var rsS = unwrap_(rsS0); applyData_({ supNg: rsS[0].data || [], supAns: rsS[1].data || [] }); }));
+  var pds418 = await Promise.all(jobs418);
+  applyData_(pds418[0]);
   adoptProfileFamily_(); // 項目123：ログイン中アカウントの家族登録を端末へ取り込む（ログインごとに1回だけ）
   clearTimeout(timer); loadTried_ = 0;
   if (!curAtt && plans.length) { var dp = defaultAttPlan_(); if (dp) curAtt = dp.id; }
@@ -9457,6 +9475,7 @@ async function load(){
   bootLoaded = true;
   var fbF = document.getElementById('fbFab'); if (fbF) fbF.style.display = 'flex';
   render(); renderSupport_();
+  loadEqDetailsBg_();
   if (nullGrpN > 0 && myRoles && myRoles.length && !sessionStorage.getItem('aoba_nullgrp_alerted')) { sessionStorage.setItem('aoba_nullgrp_alerted', '1'); window.alert('グループ番号が未設定のデータが ' + nullGrpN + ' 件ありました。表示は「グループなし」として扱っています。'); }
   maybeShowFamPicker_();
   if (staffEntryWanted_()) {
