@@ -2509,7 +2509,7 @@ var r = await sb.from('car_confirmations').upsert({ plan_id: pl.id, confirmed_at
 if (r.error) { if (m) m.textContent = r.error.message; return;}
 confs[pl.id] = new Date().toISOString();
 renderConfirm2_(); renderStaff_();
-if (m) m.textContent = '配車を確定しました。保護者の画面に出ます。';
+peOkPopup_('配車を確定しました。保護者の画面に出ます。');
 }
 async function asUnconfirm2_(){
 if (!await requireRoleP_('配車')) return;
@@ -3086,7 +3086,7 @@ async function gGuideSave_(n){
   var ta = document.getElementById('gg-text');
   var text = ta ? ta.value.trim() : '';
   var r = await sb.from('ground_guides').upsert({ place_name: n, method: text }, { onConflict: 'place_name' });
-  if (r.error) { showMsg('保存できませんでした: ' + r.error.message); return; }
+  if (r.error) { showMsg('保存できませんでした: ' + r.error.message, true); return; }
   groundGuides[n] = { place_name: n, method: text, updated_by: authUser ? authUser.id : null, updated_at: new Date().toISOString() };
   gGuideEdit = false;
   renderGround_();
@@ -3724,7 +3724,7 @@ async function deleteSupPeriod2_(){
   supDelPeriodId = '';
   saSel = {};
   await load(); renderSupAssign_();
-  var m = document.getElementById('sam'); if (m) m.textContent = '期間を削除しました。';
+  peOkPopup_('期間を削除しました。');
 }
 function saPick_(ds, slot, fid){
   var cur = saCurrent_(ds).slice();
@@ -3820,7 +3820,7 @@ async function postSupNotice_(){
   if (r.error) { if (m) m.textContent = '出せませんでした: ' + r.error.message; return; }
   var nr = await sb.from('support_notices').select('*').order('created_at', { ascending: false });
   if (!nr.error && nr.data) supNotices = nr.data;
-  if (m) m.textContent = 'お知らせを出しました（回答期日：' + dl + '）。もう一度押すと、未回答の人への再送になります。';
+  peOkPopup_('お知らせを出しました（回答期日：' + dl + '）。もう一度押すと、未回答の人への再送になります。');
 }
 function supNotifGo_(pid){ supPeriodId = pid; tabGo('support'); supGo_('apply'); }
 async function supRosterPdf_(){
@@ -3983,8 +3983,7 @@ async function addBreak_(){
   var dk = Object.keys(delDates);
   for (var i = 0; i < dk.length; i++) await sb.from('support_assignments').delete().eq('date', dk[i]).gte('date', st).lte('date', en);
   await load(); renderSupAssign_();
-  var m = document.getElementById('sbm');
-  if (m) m.textContent = '活動休みを登録しました。' + (inRange.length ? 'その期間に入っていた割当て ' + inRange.length + '件を消しました。' : '');
+  peOkPopup_('活動休みを登録しました。' + (inRange.length ? 'その期間に入っていた割当て ' + inRange.length + '件を消しました。' : ''));
 }
 async function delBreak_(id){
   await sb.from('support_breaks').delete().eq('id', id);
@@ -3996,8 +3995,7 @@ async function addExtra_(){
   var r = await sb.from('support_extra_dates').insert({ date: ds, memo: document.getElementById('se-memo').value });
   if (r.error) { alert('追加できませんでした: ' + r.error.message); return; }
   await load(); renderSupAssign_();
-  var m = document.getElementById('sem');
-  if (m) m.textContent = '追加日を登録しました。';
+  peOkPopup_('追加日を登録しました。');
 }
 async function delExtra_(id){
   await sb.from('support_extra_dates').delete().eq('id', id);
@@ -4256,6 +4254,8 @@ function peCopyCancelText_(){
   if (navigator.clipboard) navigator.clipboard.writeText(ta.value);
 }
 function showMsg(text, isErr){
+  // 【426】完了通知は中央ポップに統一。エラーは今まで通り上のメッセージ
+  if (!isErr) { peOkPopup_(text); return; }
   var m = document.getElementById('msg');
   if (!m) return;
   m.textContent = text;
@@ -4347,7 +4347,7 @@ function peCopy_(pid){
   if (peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return;
   refreshPlans_().then(function(){
     openPlanEditNow_(pid); peId = ''; peOpenGroupCount = 0; peDeletedGroups = 0; peAfterSave = false; renderPlanEdit_(); peSnap_();
-    var m = document.getElementById('pem'); if (m) m.textContent = 'コピーしました。日付を決めて保存してください';
+    peOkPopup_('コピーしました。日付を決めて保存してください');
   });
 }
 function peVal_(id){ var el = document.getElementById(id); return el ? el.value : ''; }
@@ -4388,10 +4388,11 @@ function peOkPopup_(text){
   var old = document.getElementById('peOkPop'); if (old) old.remove();
   var d = document.createElement('div');
   d.id = 'peOkPop';
-  d.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9999;pointer-events:none;background:rgba(20,39,63,.93);color:#fff;font-size:19px;font-weight:700;padding:20px 32px;border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.35);';
+  d.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9999;pointer-events:none;background:rgba(20,39,63,.93);color:#fff;font-size:19px;font-weight:700;padding:20px 32px;border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.35);max-width:88vw;box-sizing:border-box;text-align:center;line-height:1.5;overflow-wrap:break-word;';
   d.textContent = text;
   document.body.appendChild(d);
-  setTimeout(function(){ var e = document.getElementById('peOkPop'); if (e) e.remove(); }, 1600);
+  var dur426 = Math.min(1600 + String(text).length * 60, 5200);
+  setTimeout(function(){ var e = document.getElementById('peOkPop'); if (e) e.remove(); }, dur426);
 }
 function peAlert_(text){
   var old = document.getElementById('peAlertPop'); if (old) old.remove();
@@ -4870,7 +4871,7 @@ function repDetailHtml_(r){
 function repCopyText_(){
   var r = repById_(repDetailId); if (!r) return;
   if (navigator.clipboard) navigator.clipboard.writeText(repBuildText_(r));
-  alert('コピーしました');
+  peOkPopup_('コピーしました');
 }
 function repPatchLocal_(id, patch){
   var r = repById_(id); if (!r) return;
@@ -4921,6 +4922,41 @@ async function repRestore_(id){
   if (st === 'checked') await repUpsertImport_(repById_(id));
   renderSupport_();
 }
+// 【425】自分のサポート日で未提出の報告（ダッシュボードの未提出件数と同じ定義）
+function repMyUnrepDays_(){
+  var fid = myFamId_(); if (!fid) return [];
+  var today = todayDs_();
+  var planDates = {};
+  plans.forEach(function(p){ if (p.status !== '中止') planDates[p.date] = 1; });
+  var seen = {}, out = [];
+  supAssign.forEach(function(a){
+    if (a.family_id !== fid || a.date >= today || seen[a.date]) return;
+    seen[a.date] = 1;
+    if (planDates[a.date] && !reportSubmitted_(a.date)) out.push(a.date);
+  });
+  return out.sort(function(x, y){ return x < y ? 1 : -1; });
+}
+function repMyUnrepCard_(){
+  var days = repMyUnrepDays_(); if (!days.length) return '';
+  var fid = myFamId_();
+  var rows = days.map(function(ds){
+    var pl = null; plans.forEach(function(x){ if (x.date === ds && x.status !== '中止') pl = x; });
+    var gs = pl ? (groups[pl.id] || []) : [];
+    var mine = null; supAssign.forEach(function(a){ if (a.date === ds && a.family_id === fid) mine = a; });
+    var key = gs.length === 1 ? gs[0].num : (mine ? (mine.group_override || mine.group_num || '') : '');
+    var tg = gs.filter(function(g){ return g.num === key; });
+    if (!tg.length) tg = gs;
+    var gl = tg.map(function(g){ return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + '</div>'; }).join('');
+    var draft = null; reports.forEach(function(r){ if (r.date === ds && !r.cancelled && r.status === '下書き') draft = r; });
+    var main = gl + (draft ? '<div style="margin-top:2px;"><span class="pill" style="background:#fdf0bd;color:#7a5a12;">下書きあり</span></div>' : '');
+    var btn = draft
+      ? '<button type="button" class="primary" style="width:auto;padding:8px 12px;font-size:13px;" onclick="repOpenDetail_(\'' + draft.id + '\')">続きを書く ›</button>'
+      : '<button type="button" class="primary" style="width:auto;padding:8px 12px;font-size:13px;" onclick="openReportForm(\'' + ds + '\')">報告を作る ›</button>';
+    return '<div class="att-pick-row" style="background:#fff;margin-top:8px;">' + dateBlock_(ds) + '<div class="att-pick-main">' + main + '</div>' + btn + '</div>';
+  }).join('');
+  return '<div class="card" style="margin-top:10px;border:2px solid #f0a04b;background:#fff8ef;"><h3 style="margin-top:0;">📋 まだ報告が出ていないサポート日があります</h3>' +
+    '<p class="note" style="margin-top:0;">あなたがサポート担当だった日です。タップすると、その日の報告を作れます。</p>' + rows + '</div>';
+}
 function renderReportList_(box){
   var doneDates = {};
   reports.forEach(function(r){ var s = repStatusOf_(r); if (s === 'submitted' || s === 'checked') doneDates[r.date] = true; });
@@ -4949,6 +4985,7 @@ function renderReportList_(box){
   var detail = repDetailId ? '<div id="repDetailAnchor">' + repDetailHtml_(repById_(repDetailId)) + '</div>' : '';
   // 【290】取込一覧（会計用）は活動報告画面から外した（会計は将来の専用画面で。取込データの記録自体は継続）
   box.innerHTML = '<button class="back-link" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
+    repMyUnrepCard_() +
     '<div class="card" style="margin-top:10px;"><p class="hint" style="margin-top:0;">報告の一覧です。新しく作るときは、予定を選ぶと配車などが入った状態で始められます。予定がない日は「白紙から作る」を選んでください。</p>' +
     '<div style="display:flex;gap:8px;align-items:flex-end;"><label class="field" style="flex:1;margin:0;min-width:0;"><span>予定から作る（日付で選ぶ）</span><select id="rp-newplan">' + planOpts + '</select></label>' +
     '<button type="button" class="primary" style="width:auto;flex:none;" onclick="repNew_()">新規報告を作成</button></div></div>' +
@@ -5751,7 +5788,7 @@ async function meGeocode_(){
   if (!c) { if (msg) msg.textContent = '取得できませんでした。住所を詳しくするか、通信状態を確認してください。'; return; }
   document.getElementById('me-lat').value = c[1];
   document.getElementById('me-lng').value = c[0];
-  if (msg) msg.textContent = '座標を取得しました。内容を確認して保存してください。';
+  peOkPopup_('座標を取得しました。内容を確認して保存してください。');
 }
 function meNum_(id){ var v = parseInt(meVal_(id), 10); return isNaN(v) ? null : v; }
 async function meSave_(){
@@ -5830,7 +5867,7 @@ async function meExport_(){
     a.href = URL.createObjectURL(blob);
     a.download = 'マスタ書き出し.xlsx';
     document.body.appendChild(a); a.click(); a.remove();
-    if (msg) msg.textContent = '書き出しました。';
+    peOkPopup_('書き出しました。');
   } catch (e) {
     if (msg) msg.textContent = '書き出しでエラーが出ました: ' + (e && e.message ? e.message : e);
   }
