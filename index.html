@@ -1671,9 +1671,9 @@ function isNightDate_(ds){
 }
 function peNightLabel_(ds){
   if (!ds) return '';
-  if (isNightDate_(ds)) return 'ナイター（平日）';
-  if (nightExcSet_()[ds]) return '例外日のため通常扱い';
-  return '通常（土日・祝日）';
+  if (isNightDate_(ds)) return '平日ナイター';
+  if (nightExcSet_()[ds]) return '例外日';
+  return '';
 }
 // 【134】家族の並び：選手の最小の期 → よみ（families.yomi、ひらがな）で五十音順。yomi が無い家族は名前で照合する。yomi は表示には使わない（並び替え専用）。
 function famSortKey_(f){ return (f && f.yomi) ? String(f.yomi) : String((f && f.name) || ''); }
@@ -1919,7 +1919,6 @@ function renderAtt_(){
         (function(){ var rh = ridersM.filter(function(r){ return r.family_id === fid; }); return rh.length ? '<p class="note" style="margin:2px 0 6px;">この家で普段同乗する人：' + rh.map(function(r){ return esc(r.relation); }).join('･') + '（今回も乗る場合は同乗者メモに書いてください）</p>' : ''; })();
     }
     inner += '<label class="field"><span>コメント（任意）</span><input type="text" id="c-' + pl.id + '" placeholder="例：帰りだけ参加します" value="' + esc(attTextDraft[pl.id] ? attTextDraft[pl.id].comment : (saved.comment || '')) + '"' + (past ? ' disabled' : '') + '></label>' +
-      banner +
       '<div class="att-savebar">' +
       (past ? '<p class="note" style="color:#b03a3a;font-weight:bold;margin:0 0 8px;">' + (cancelled ? 'この予定は中止のため、出欠は変更できません。' : '過去の予定のため、出欠は変更できません。') + '</p>' : '') +
       '<button class="primary" type="button"' + (past ? ' disabled' : '') + ' onclick="saveAtt(\'' + pl.id + '\')">出欠を保存する</button>' +
@@ -7525,7 +7524,6 @@ function renderStaff_(){
     '<div class="st-div"></div><div class="st-sec">係メニュー</div>' +
     '<div class="menu-grid" id="staffMenuGrid">' +
     menuCard_('mc-orange', '🗓️', 'o', '予定入力', '週末・ナイターの予定', 'openPlanList()', profBadge_('配信') + roChip_('planedit'), roGreyCls_('planedit')) +
-    menuCard_('mc-orange', '📅', 'o', '例外日', '平日でも通常扱いにする日', 'openNightExc_()', profBadge_('配信') + roChip_('nightexc'), roGreyCls_('nightexc')) +
     menuCard_('mc-orange', '✉️', 'o', '配信文作成', 'LINE配信文作成', 'openNotice()', profBadge_('配信') + roChip_('notice'), roGreyCls_('notice')) +
     menuCard_('mc-blue', '🚗', 'b', '配車割当', '車と役割・割振り', 'openAssignTop()', profBadge_('配車') + roChip_('assign'), roGreyCls_('assign')) +
     menuCard_('mc-blue', '🧑‍🏫', 'b', 'スタッフ選択', 'スタッフをグループごとに選ぶ', 'openStaffSel_()', profBadge_('配車') + roChip_('staffsel'), roGreyCls_('staffsel')) +
@@ -7541,6 +7539,7 @@ function renderStaff_(){
     '<div class="menu-grid">' +
     menuCard_('mc-orange', '📚', 'b', 'マスタ管理', '', 'openMasters()', '', roGreyCls_('masters')) +
     menuCard_('mc-orange', '🔑', 'o', 'アカウント管理', '申請の承認・権限と家族の登録', 'openAcctAdmin()', hasRole_('admin') && pendingReqN ? '<span class="notif-badge">' + pendingReqN + '</span>' : '', hasRole_('admin') ? '' : ' ro-grey') +
+    menuCard_('mc-orange', '📅', 'o', '例外日', '平日でも通常扱いにする日', 'openNightExc_()', profBadge_('配信') + roChip_('nightexc'), roGreyCls_('nightexc')) +
     menuCard_('mc-green', '👤', 'g', 'スタッフ専用ページ', '', 'openStaffArea()', '', roGreyCls_('stafftop')) +
     menuCard_('mc-orange', '📮', 'o', 'ご意見箱', '', 'openFeedback()', hasRole_('admin') && fbOpenN ? '<span class="notif-badge">' + fbOpenN + '</span>' : '', hasRole_('admin') ? '' : ' ro-grey') +
     '</div>' +
