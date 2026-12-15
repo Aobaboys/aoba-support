@@ -951,6 +951,10 @@ body.parent.pub-on main section#view-pub { display: block !important; }
     <div id="planEditBox"></div>
   </section>
 
+  <section id="view-nightexc" class="view">
+    <div id="nightExcBox"></div>
+  </section>
+
   <section id="view-supassign" class="view">
     <div id="supAssignBox"></div>
   </section>
@@ -1117,6 +1121,7 @@ var profileRows = []; // app_profiles の行そのもの（user_id / display_nam
 var supPeriods = [], supNg = {}, supAns = {}, supAssign = [], supBreaks = [], supExtras = [], supAssignAll = null;
 var supFoldState = {};
 var supNotices = [];
+var nightExcRows = [];
 var bootLoaded = false;
 var supPeriodId = '', supDelPeriodId = '', supView = 'home', supNgSel = {}, saSel = {};
 var peId = '', peGroups = [];
@@ -1652,6 +1657,23 @@ function isNightPlan_(pl){
   if (dow === 0 || dow === 6) return false;
   if (holidays_[pl.date]) return false;
   return true;
+}
+// 【419】ナイター判定は日付から自動で行う（平日＝ナイター、土日祝と例外日＝通常）。チェックボックスは廃止
+function nightExcSet_(){ var st = {}; nightExcRows.forEach(function(r){ st[String(r.date).slice(0, 10)] = true; }); return st; }
+function isNightDate_(ds){
+  if (!ds) return false;
+  var d = new Date(ds + 'T00:00:00');
+  var dow = d.getDay();
+  if (dow === 0 || dow === 6) return false;
+  if (holidays_[ds]) return false;
+  if (nightExcSet_()[ds]) return false;
+  return true;
+}
+function peNightLabel_(ds){
+  if (!ds) return '';
+  if (isNightDate_(ds)) return 'ナイター（平日）';
+  if (nightExcSet_()[ds]) return '例外日のため通常扱い';
+  return '通常（土日・祝日）';
 }
 // 【134】家族の並び：選手の最小の期 → よみ（families.yomi、ひらがな）で五十音順。yomi が無い家族は名前で照合する。yomi は表示には使わない（並び替え専用）。
 function famSortKey_(f){ return (f && f.yomi) ? String(f.yomi) : String((f && f.name) || ''); }
@@ -4028,7 +4050,7 @@ function openPlanEditNow_(pid){
   var pl = pid ? planById_(pid) : null;
   peId = pl ? pl.id : '';
   peStatus = pl && pl.status !== '中止' ? pl.status : '暫定';
-  peNight = pl ? !!pl.is_night : false;
+  peNight = pl ? isNightDate_(pl.date) : false;
   peTitleSeed = pl ? (pl.title || '') : '';
   peAfterSave = false;
   peCalYm = pl ? pl.date.slice(0, 7) : curMonth_();
@@ -4141,7 +4163,7 @@ function renderPlanEdit_(){
     // 【198】ナイターのチェックは日付と同じ行に（191で足した独立した1行を廃止）
     '<div style="display:flex;gap:12px;align-items:flex-end;">' +
     '<label class="field" style="flex:0 0 45%;min-width:0;"><span>日付</span><input type="date" id="pe-date" onchange="peDateChange_()"></label>' +
-    '<label style="flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;height:48px;margin-bottom:10px;"><input type="checkbox" id="pe-night" style="width:22px;height:22px;flex:none;"' + (peNight ? ' checked' : '') + ' onchange="peNightChange_()"> 平日</label></div>' +
+    '\'<span id="pe-night-label" style="flex:1;min-width:0;font-size:13px;font-weight:700;color:#46617c;padding-bottom:14px;"></span></div>\'' +
     '<div style="display:flex;gap:8px;margin:2px 0 10px;">' +
       '<button class="sub" type="button" style="flex:1;" onclick="openPlanEdit(\'\')">入力を消して新規にする</button>' +
       '<button class="sub" type="button" style="flex:1;" onclick="peCopyToggle_()">過去の予定をコピー</button>' +
@@ -4190,9 +4212,11 @@ function renderPlanEdit_(){
     '<datalist id="timeList">' + ['6:00','6:30','7:00','7:30','8:00','8:30','9:00','9:30','10:00','10:30','11:00','11:30','12:00','12:30','13:00','13:30','14:00','14:30','15:00','15:30','16:00','16:30','17:00','17:30','18:00','18:30','19:00'].map(function(t){ return '<option value="' + t + '">'; }).join('') + '</datalist>';
   if (Object.keys(keep393).length) { Object.keys(keep393).forEach(function(id){ var el = document.getElementById(id); if (el) el.value = keep393[id]; }); }
   else if (pl) { var dEl = document.getElementById('pe-date'); if (dEl) dEl.value = pl.date; setPePlanFields_(pl); }
+  var peDateNow_ = (document.getElementById('pe-date') || {}).value || '';
+  peNight = peDateNow_ ? isNightDate_(peDateNow_) : false;
+  var pnl_ = document.getElementById('pe-night-label'); if (pnl_) pnl_.textContent = peNightLabel_(peDateNow_);
   peApplyNightFields_();
 }
-function peNightChange_(){ var nc = document.getElementById('pe-night'); peNight = !!(nc && nc.checked); peApplyNightFields_(); }
 // 【191】旧 peApplyTitleFields_（タイトルの文字列マッチで表示を切り替え）を、ナイターフラグ駆動に置き換え。
 // 配車期限の行はタイトル連動をやめて常時表示にする（期限は予定の属性で、タイトルとは無関係のため）。
 function peApplyNightFields_(){
@@ -4267,7 +4291,7 @@ function peApplyTpl_(tid){
   if (t.free_text) g.free = t.free_text;
   if (t.equip_memo) g.carmemo = t.equip_memo;
   // 【191】テンプレのタイトルは下書き値として保持し（保存時に plans.title へ）、「ナイター」を含むテンプレはフラグも立てる（旧：タイトル欄へ反映していた挙動の置き換え）
-  if (t.title) { peTitleSeed = t.title; if (t.title.indexOf('ナイター') >= 0) peNight = true; }
+  if (t.title) { peTitleSeed = t.title; }
   renderPlanEdit_();
   peApplyNightFields_();
   showMsg('テンプレート「' + (t.name || '') + '」を入れました。');
@@ -4277,7 +4301,47 @@ function peDateChange_(){
   var v = peVal_('pe-date');
   var pl = null;
   plans.forEach(function(x){ if (x.date === v) pl = x; });
-  if (pl && pl.id !== peId) openPlanEdit(pl.id);
+  if (pl && pl.id !== peId) { openPlanEdit(pl.id); return; }
+  peNight = v ? isNightDate_(v) : false;
+  var pnl_ = document.getElementById('pe-night-label'); if (pnl_) pnl_.textContent = peNightLabel_(v);
+  peApplyNightFields_();
+}
+// 【419】例外日の管理（平日でも通常扱いにする日）。配信/管理者だけが開ける
+function openNightExc_(){
+  if (!enterKakariRole_('nightexc', function(){ openNightExc_(); })) return;
+  renderNightExc_(); showView_('nightexc'); window.scrollTo(0, 0);
+}
+function renderNightExc_(){
+  var box = document.getElementById('nightExcBox'); if (!box) return;
+  var rows = nightExcRows.slice().sort(function(a, b){ return String(a.date) < String(b.date) ? -1 : 1; });
+  box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+    '<div class="card" style="margin-top:10px;"><h2 style="margin-top:0;">例外日</h2>' +
+    '<p class="note">平日でも「通常」の活動として扱う日です（上部大会の日など）。ここに登録した日は、予定入力で自動的に通常扱いになります。登録しなければカレンダー通り（平日＝ナイター、土日祝＝通常）です。</p>' +
+    '<label class="field"><span>日付</span><input type="date" id="exc-date"></label>' +
+    '<label class="field"><span>メモ</span><input type="text" id="exc-note" placeholder="例：上部大会"></label>' +
+    '<button class="primary" type="button" style="width:100%;" onclick="excAdd_()">追加する</button></div>' +
+    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">登録済みの例外日</h3>' +
+    (rows.length ? rows.map(function(r){ var ds = String(r.date).slice(0, 10); return '<div class="me-row" style="display:flex;align-items:center;gap:8px;"><div style="flex:1;min-width:0;"><div style="font-weight:bold;">' + esc(dateLabel_(ds)) + '</div>' + (r.note ? '<div style="font-size:12px;color:#666;">' + esc(r.note) + '</div>' : '') + '</div><button class="danger" type="button" onclick="excDel_(\'' + ds + '\')">削除</button></div>'; }).join('') : '<p class="note">まだ登録がありません。</p>') +
+    '</div>';
+}
+async function refreshNightExc_(){
+  var r = await sb.from('night_exception_dates').select('*').order('date');
+  if (!r.error && r.data) nightExcRows = r.data;
+}
+async function excAdd_(){
+  var ds = peVal_('exc-date');
+  var note = peVal_('exc-note').trim();
+  if (!ds) { showMsg('日付を選んでください。', true); return; }
+  if (nightExcSet_()[ds]) { showMsg('その日はすでに登録されています。', true); return; }
+  var r = await sb.from('night_exception_dates').insert({ date: ds, note: note });
+  if (r.error) { showMsg('追加できませんでした: ' + r.error.message, true); return; }
+  await refreshNightExc_(); renderNightExc_(); peOkPopup_('追加しました');
+}
+async function excDel_(ds){
+  if (!window.confirm(dateLabel_(ds) + ' を例外日から削除しますか？')) return;
+  var r = await sb.from('night_exception_dates').delete().eq('date', ds);
+  if (r.error) { showMsg('削除できませんでした: ' + r.error.message, true); return; }
+  await refreshNightExc_(); renderNightExc_(); peOkPopup_('削除しました');
 }
 function peCopyToggle_(){ var el = document.getElementById('pe-copy-list'); if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none'; }
 function peCopy_(pid){
@@ -4384,7 +4448,7 @@ async function savePlanBody_(){
     var orphansK = eqLists.filter(function(l){ return l.plan_id === peId && newNumsK.indexOf(l.group_num || '') < 0; });
     if (orphansK.length && !window.confirm('グループ番号の変更により、道具リスト（' + orphansK.map(function(l){ return l.group_num || 'グループなし'; }).join('、') + '）が新しい番号では表示されなくなります。そのまま保存しますか？')) return;
   }
-  var row = { date: date, title: peTitleSeed, status: peStatus, car_deadline: deadline, is_night: peNight, updated_at: new Date().toISOString() };
+  var row = { date: date, title: peTitleSeed, status: peStatus, car_deadline: deadline, is_night: isNightDate_(date), updated_at: new Date().toISOString() };
   var pid = peId;
   if (pid) {
     var r = await sb.from('plans').update(row).eq('id', pid);
@@ -7461,6 +7525,7 @@ function renderStaff_(){
     '<div class="st-div"></div><div class="st-sec">係メニュー</div>' +
     '<div class="menu-grid" id="staffMenuGrid">' +
     menuCard_('mc-orange', '🗓️', 'o', '予定入力', '週末・ナイターの予定', 'openPlanList()', profBadge_('配信') + roChip_('planedit'), roGreyCls_('planedit')) +
+    menuCard_('mc-orange', '📅', 'o', '例外日', '平日でも通常扱いにする日', 'openNightExc_()', profBadge_('配信') + roChip_('nightexc'), roGreyCls_('nightexc')) +
     menuCard_('mc-orange', '✉️', 'o', '配信文作成', 'LINE配信文作成', 'openNotice()', profBadge_('配信') + roChip_('notice'), roGreyCls_('notice')) +
     menuCard_('mc-blue', '🚗', 'b', '配車割当', '車と役割・割振り', 'openAssignTop()', profBadge_('配車') + roChip_('assign'), roGreyCls_('assign')) +
     menuCard_('mc-blue', '🧑‍🏫', 'b', 'スタッフ選択', 'スタッフをグループごとに選ぶ', 'openStaffSel_()', profBadge_('配車') + roChip_('staffsel'), roGreyCls_('staffsel')) +
@@ -8018,7 +8083,7 @@ box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'st
 '<button class="primary" type="button" style="width:100%;" onclick="makeNotice1_()">予定のお知らせを作る</button>' +
 '<div style="height:8px"></div>' +
 (titleNight? '': '<button class="primary" type="button" style="width:100%;" onclick="makeNotice2_()">配車のお知らせを作る</button>') +
-'<p class="note">配信文の作成には、配信係の権限でログインが必要です。「予定のお知らせ」は、予定入力の「ナイター」チェックで週末／ナイターを判別します。タイトルはここで変更でき、変更すると保存されます。配車は、漏れチェックで問題があると先に警告が出ます（警告は配信文には入りません）。</p>' +
+'<p class="note">配信文の作成には、配信係の権限でログインが必要です。「予定のお知らせ」は、予定の日付（平日＝ナイター、土日祝と例外日＝通常）で週末／ナイターを判別します。タイトルはここで変更でき、変更すると保存されます。配車は、漏れチェックで問題があると先に警告が出ます（警告は配信文には入りません）。</p>' +
 '<p class="note" id="n-gen-status" style="display:' + (noticeStatus? 'block': 'none') + ';margin:4px 0;color:' + (noticeStatusOk? '#2e7d32': '#b03a3a') + ';font-weight:bold;">' + esc(noticeStatus) + '</p>' +
 '<textarea id="n-text" class="notice" rows="14" readonly placeholder="ここに配信文が出ます"></textarea>' +
 '<div style="height:8px"></div>' +
@@ -8191,10 +8256,10 @@ function showView_(v){
   // 【167】係メニュー（view-staff）へ戻る操作は「スタッフ専用を出る」操作でもあるので、スタッフモードを解除する
   if (v === 'staff' && staffModeOn_()) staffModeOff_();
   var msgEl = document.getElementById('msg'); if (msgEl) msgEl.style.display = 'none';
-  ['pub','detail','cars','att','support','staff','assign','staffsel','attdash','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist','coachplace','rolereq','acctadmin','notifs'].forEach(function(k){
+  ['pub','detail','cars','att','support','staff','assign','staffsel','attdash','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist','coachplace','rolereq','acctadmin','notifs','nightexc'].forEach(function(k){
     document.getElementById('view-' + k).classList.toggle('active', k === v);
   });
-  var tab = (v === 'detail' || v === 'cars' || v === 'notifs') ? 'pub' : ((v === 'assign' || v === 'staffsel' || v === 'attdash' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist' || v === 'coachplace' || v === 'rolereq' || v === 'acctadmin') ? 'staff' : v);
+  var tab = (v === 'detail' || v === 'cars' || v === 'notifs') ? 'pub' : ((v === 'assign' || v === 'staffsel' || v === 'attdash' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist' || v === 'coachplace' || v === 'rolereq' || v === 'acctadmin' || v === 'nightexc') ? 'staff' : v);
   ['pub','att','support','staff'].forEach(function(k){
     document.getElementById('btab-' + k).classList.toggle('active', k === tab);
   });
@@ -9054,7 +9119,7 @@ showMsg('保存しました。');
 
 // ===== 項目55/68：係ページの権限モデル（入場時ログイン・担当外は閲覧のみ） =====
 var KAKARI_ROLES_ = {
-  planedit: ['配信'], notice: ['配信'],
+  planedit: ['配信'], notice: ['配信'], nightexc: ['配信'],
   assign: ['配車'], staffsel: ['配車'],
   supassign: ['サポート', '配信'],
   ground: ['グランド'],
@@ -9252,7 +9317,8 @@ async function load(){
     q_(sb.from('ground_guides').select('*')),
     q_(sb.from('role_requests').select('id').eq('status', 'pending')),
     q_(sb.from('support_extra_dates').select('*')),
-    q_(sb.from('support_notices').select('*').order('created_at', { ascending: false }))
+    q_(sb.from('support_notices').select('*').order('created_at', { ascending: false })),
+    q_(sb.from('night_exception_dates').select('*').order('date'))
   ]));
   plans = rs[0].data || [];
   meAll = { families: rs[1].data || [], players: rs[2].data || [], cars: rs[3].data || [], places: rs[4].data || [], staff: rs[9].data || [], equipment_items: rs[12].data || [], absence_contacts: rs[13].data || [], riders: rs[15].data || [], notice_texts: rs[18].data || [], plan_templates: rs[19].data || [] };
@@ -9267,6 +9333,7 @@ async function load(){
   supBreaks = rs[7].data || [];
   supExtras = rs[22].data || [];
   supNotices = rs[23].data || [];
+  nightExcRows = rs[24].data || [];
   staffList = live_(rs[9].data);
   staffList.sort(function(a, b){ var ka = a.role === '監督' ? 0 : 1, kb = b.role === '監督' ? 0 : 1; if (ka !== kb) return ka - kb; return (a.sort == null ? 9999 : a.sort) - (b.sort == null ? 9999 : b.sort); });
   feedback = rs[11].data || [];
