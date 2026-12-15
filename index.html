@@ -8637,13 +8637,25 @@ document.addEventListener('click', function(e){
 }, true);
 // 【415】固定要素（タブバー・ご意見箱・スタッフ戻るバー）が画面の途中に浮く不具合への自己修復：
 // レイアウトビューポートの高さが実表示領域より短く固まったとき、その差分だけ下へずらして実下端に合わせる。
+// 【428】補正量はタブバーの実表示位置（下端）と visualViewport 下端の差から求める（数値がずれても表示位置なら直せる）
+var vvCur428_ = 0;
 function vvFix_(){
   var vv = window.visualViewport; if (!vv) return;
-  var delta = Math.round((vv.offsetTop + vv.height) - window.innerHeight);
-  if (delta < 0) delta = 0;
+  var target = vv.offsetTop + vv.height;
+  var total = null;
+  var bar = document.getElementById('tabbar');
+  if (bar) {
+    var r = bar.getBoundingClientRect();
+    if (r && r.height > 0) total = vvCur428_ + Math.round(target - r.bottom);
+  }
+  if (total === null) total = Math.round(target - window.innerHeight);
+  if (total < 0) total = 0;
+  if (total > 400) total = 400;
+  if (Math.abs(total - vvCur428_) < 1) total = vvCur428_;
+  vvCur428_ = total;
   ['tabbar', 'fbFab', 'staffBackBar'].forEach(function(id){
     var el = document.getElementById(id); if (!el) return;
-    el.style.transform = delta > 1 ? 'translateY(' + delta + 'px)' : '';
+    el.style.transform = total > 1 ? 'translateY(' + total + 'px)' : '';
   });
 }
 if (window.visualViewport) {
@@ -8653,6 +8665,9 @@ if (window.visualViewport) {
 window.addEventListener('resize', vvFix_);
 window.addEventListener('orientationchange', function(){ setTimeout(vvFix_, 300); });
 document.addEventListener('focusout', function(){ setTimeout(vvFix_, 350); });
+window.addEventListener('pageshow', function(){ vvFix_(); setTimeout(vvFix_, 400); });
+document.addEventListener('visibilitychange', function(){ if (!document.hidden) { vvFix_(); setTimeout(vvFix_, 400); } });
+window.addEventListener('focus', function(){ setTimeout(vvFix_, 150); });
 document.getElementById('pgOk').addEventListener('click', pgSubmit_);
 document.getElementById('pgInput').addEventListener('keydown', function(e){ if (e.key === 'Enter') pgSubmit_(); });
 document.getElementById('pinInput').addEventListener('keydown', function(e){ if (e.key === 'Enter') pinSubmit_(); });
@@ -8899,8 +8914,8 @@ function reqStatusPill_(st){
 }
 function renderRoleReq_(){
   var box = document.getElementById('roleReqBox'); if (!box) return;
-  var pendingRoles = {};
-  myReqs_.forEach(function(q){ if (q.status === 'pending') pendingRoles[q.role] = true; });
+  var pendingRoles = {}, pendingDel = {};
+  myReqs_.forEach(function(q){ if (q.status !== 'pending') return; if (q.kind === 'remove') pendingDel[q.role] = true; else pendingRoles[q.role] = true; });
   var ownedHtml = REQ_ROLES_.filter(function(role){ return hasRole_(role); }).map(function(role){
     return '<div class="rr-row"><span class="rr-nm">' + esc(roleLabelJa_(role)) + '</span><span class="rr-st">' + reqStatusPill_('approved') + '</span></div>';
   }).join('');
@@ -8909,7 +8924,7 @@ function renderRoleReq_(){
     return '<div class="rr-row"><label class="check" style="margin:0;"><input type="checkbox" class="rr-chk" value="' + esc(role) + '"> ' + esc(roleLabelJa_(role)) + '</label></div>';
   }).join('');
   var mine = myReqs_.length ? myReqs_.map(function(q){
-    return '<div class="mod-row"><div class="mod-r1"><b>' + esc(roleLabelJa_(q.role)) + '</b><span style="margin-left:auto;">' + reqStatusPill_(q.status) + '</span></div><div class="note">' + esc(String(q.created_at || '').slice(0, 10)) + ' に申請</div>' + (q.status === 'rejected' && q.comment ? '<div class="note">却下コメント：' + esc(q.comment) + '</div>' : '') + '</div>';
+    return '<div class="mod-row"><div class="mod-r1"><b>' + esc(roleLabelJa_(q.role)) + (q.kind === 'remove' ? '（外す申請）' : '') + '</b><span style="margin-left:auto;">' + reqStatusPill_(q.status) + '</span></div><div class="note">' + esc(String(q.created_at || '').slice(0, 10)) + ' に申請</div>' + (q.status === 'rejected' && q.comment ? '<div class="note">却下コメント：' + esc(q.comment) + '</div>' : '') + '</div>';
   }).join('') : '<p class="note">まだ申請はありません。</p>';
   var rrCan_ = REQ_ROLES_.some(function(role){ return !hasRole_(role) && !pendingRoles[role]; });
   var rrIntro_ = rrCan_
@@ -8925,6 +8940,19 @@ function renderRoleReq_(){
       : (Object.keys(pendingRoles).length ? '申請できる係はすべて申請中です。承認をお待ちください。' : '申請できる係はすべて持っています。');
     rrTail_ = checks + '<p class="note" style="margin-top:8px;">' + rrGuide_ + '</p>';
   }
+  var delHtml = '';
+  if (myRoles.indexOf('admin') < 0) {
+    var delRows = REQ_ROLES_.filter(function(role){ return hasRole_(role); }).map(function(role){
+      if (pendingDel[role]) return '<div class="rr-row"><span class="rr-nm" style="font-weight:normal;">' + esc(roleLabelJa_(role)) + '</span><span class="rr-st">' + reqStatusPill_('pending') + '</span></div>';
+      return '<div class="rr-row"><label class="check" style="margin:0;"><input type="checkbox" class="rr-del" value="' + esc(role) + '"> ' + esc(roleLabelJa_(role)) + '</label></div>';
+    }).join('');
+    var delCan = REQ_ROLES_.some(function(role){ return hasRole_(role) && !pendingDel[role]; });
+    delHtml = '<div class="card"><h2>係を外す申請</h2>' +
+      '<p class="note">係を交代・辞退したいときは、外したい係にチェックして申請してください。管理者が承認すると、その係が外れます。</p>' +
+      (delRows || '<p class="note">外せる係はありません。</p>') +
+      (delCan ? '<div class="btn-row"><button type="button" class="primary" onclick="roleReqRemoveSubmit_()">外す申請をする</button></div><p class="msg" id="rrDelMsg"></p>' : '') +
+      '</div>';
+  }
   box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
     '<div class="card"><h2>あなたの係</h2>' +
     '<p class="note">いま割り振られている係です。</p>' + (ownedHtml || '<p class="note">まだ係はありません。</p>') + '</div>' +
@@ -8932,6 +8960,7 @@ function renderRoleReq_(){
     rrIntro_ +
     rrTail_ +
     '</div>' +
+    delHtml +
     '<div class="card"><h3 style="margin:0 0 6px;">あなたの申請</h3>' + mine + '</div>';
 }
 async function roleReqSubmit_(){
@@ -8939,7 +8968,18 @@ async function roleReqSubmit_(){
   var vals = [];
   document.querySelectorAll('.rr-chk').forEach(function(c){ if (c.checked) vals.push(c.value); });
   if (!vals.length) { peAlert_('申請する係にチェックしてください。'); return; }
-  var rows = vals.map(function(role){ return { user_id: authUser.id, role: role }; });
+  var rows = vals.map(function(role){ return { user_id: authUser.id, role: role, kind: 'add' }; });
+  var r = await sb.from('role_requests').insert(rows);
+  if (r.error) { if (m) m.textContent = '申請できませんでした: ' + r.error.message; return; }
+  await loadMyReqs_(); renderRoleReq_();
+  showMsg('申請しました。管理者の承認をお待ちください。');
+}
+async function roleReqRemoveSubmit_(){
+  var m = document.getElementById('rrDelMsg');
+  var vals = [];
+  document.querySelectorAll('.rr-del').forEach(function(c){ if (c.checked) vals.push(c.value); });
+  if (!vals.length) { peAlert_('外す係にチェックしてください。'); return; }
+  var rows = vals.map(function(role){ return { user_id: authUser.id, role: role, kind: 'remove' }; });
   var r = await sb.from('role_requests').insert(rows);
   if (r.error) { if (m) m.textContent = '申請できませんでした: ' + r.error.message; return; }
   await loadMyReqs_(); renderRoleReq_();
@@ -8996,7 +9036,7 @@ var pendCards = pendUids.map(function(uid){
 var qs = pendByUser[uid];
 var p = acctProfOf_(uid);
 var rows = qs.map(function(q){
-return '<label class="aa-req-role"><input type="checkbox" class="aar-' + uid + '" value="' + q.id + '" checked> ' + esc(acctRoleReqLabel_(q.role)) + '</label>';
+return '<label class="aa-req-role"><input type="checkbox" class="aar-' + uid + '" value="' + q.id + '" checked> ' + (q.kind === 'remove' ? '外す：' : '') + esc(acctRoleReqLabel_(q.role)) + '</label>';
 }).join('');
 return '<div class="card" style="margin-bottom:10px;">' +
 '<div class="aa-name-row"><span><b style="font-size:17px;">' + esc(p? p.display_name: '（名前未登録）') + '</b>さん</span>' +
@@ -9009,7 +9049,7 @@ return '<div class="card" style="margin-bottom:10px;">' +
 '<button type="button" class="sub" style="flex:1;" onclick="acctRejectAll_(\'' + uid + '\')">却下する</button></div></div>';
 }).join('');
 var pendHtml = '<h3 style="margin:12px 0 2px;">承認待ちの申請（' + pendUids.length + '人）</h3>' +
-'<p class="note" style="margin:2px 0 10px;">承認すると、その係の画面が使えるようになります。</p>' +
+'<p class="note" style="margin:2px 0 10px;">承認すると、追加の係は使えるようになり、「外す」の係は外れます。</p>' +
 (pendUids.length? pendCards: '<p class="note">新しい申請はありません。</p>');
 // 画面下部は「アカウント一覧」を廃止し、係ごとの登録状況に置き換える
 var roleRows = ALL_ROLES_.map(function(role, idx){
@@ -9058,7 +9098,7 @@ personHtml = '<div class="card" style="margin-top:10px;"><div class="mod-r1"><b>
 var done = acctReqs_.filter(function(q){ return q.status!== 'pending';}).slice().reverse();
 var doneRows = done.map(function(q){
 var p = acctProfOf_(q.user_id);
-var h = '<div class="mod-row"><div class="mod-r1"><span>' + esc(p? p.display_name: '（名前未登録）') + 'さん ・ ' + esc(roleLabelJa_(q.role)) + '</span><span style="margin-left:auto;">' + reqStatusPill_(q.status) + '</span></div>' +
+var h = '<div class="mod-row"><div class="mod-r1"><span>' + esc(p? p.display_name: '（名前未登録）') + 'さん ・ ' + esc(roleLabelJa_(q.role)) + (q.kind === 'remove' ? '（外す申請）' : '') + '</span><span style="margin-left:auto;">' + reqStatusPill_(q.status) + '</span></div>' +
 '<div class="note">申請：' + esc(acctDt_(q.created_at)) + (q.handled_at? ' ／ 処理：' + esc(acctDt_(q.handled_at)): '') + '</div>';
 if (q.status === 'rejected' && q.comment) h += '<div class="note">却下コメント：' + esc(q.comment) + '</div>';
 return h + '</div>';
@@ -9079,7 +9119,9 @@ var now = new Date().toISOString();
 for (var i = 0; i < qs.length; i++) {
 var q = qs[i];
 if (checked[q.id]) {
-var r1 = await sb.from('app_roles').upsert({ user_id: uid, role: q.role}, { onConflict: 'user_id,role'});
+var r1 = (q.kind === 'remove')
+? await sb.from('app_roles').delete().eq('user_id', uid).eq('role', q.role)
+: await sb.from('app_roles').upsert({ user_id: uid, role: q.role}, { onConflict: 'user_id,role'});
 if (r1.error) { showMsg('承認できませんでした: ' + r1.error.message, true); return;}
 var r2 = await sb.from('role_requests').update({ status: 'approved', handled_at: now, handled_by: authUser.id}).eq('id', q.id);
 if (r2.error) { showMsg('承認できませんでした: ' + r2.error.message, true); return;}
