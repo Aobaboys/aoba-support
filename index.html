@@ -4163,7 +4163,7 @@ function renderPlanEdit_(){
     // 【198】ナイターのチェックは日付と同じ行に（191で足した独立した1行を廃止）
     '<div style="display:flex;gap:12px;align-items:flex-end;">' +
     '<label class="field" style="flex:0 0 45%;min-width:0;"><span>日付</span><input type="date" id="pe-date" onchange="peDateChange_()"></label>' +
-    '\'<span id="pe-night-label" style="flex:1;min-width:0;font-size:13px;font-weight:700;color:#46617c;padding-bottom:14px;"></span></div>\'' +
+    '<span id=\"pe-night-label\" style=\"flex:1;min-width:0;font-size:13px;font-weight:700;color:#46617c;padding-bottom:14px;\"></span></div>' +
     '<div style="display:flex;gap:8px;margin:2px 0 10px;">' +
       '<button class="sub" type="button" style="flex:1;" onclick="openPlanEdit(\'\')">入力を消して新規にする</button>' +
       '<button class="sub" type="button" style="flex:1;" onclick="peCopyToggle_()">過去の予定をコピー</button>' +
@@ -8875,21 +8875,34 @@ function renderRoleReq_(){
   var mine = myReqs_.length ? myReqs_.map(function(q){
     return '<div class="mod-row"><div class="mod-r1"><b>' + esc(roleLabelJa_(q.role)) + '</b><span style="margin-left:auto;">' + reqStatusPill_(q.status) + '</span></div><div class="note">' + esc(String(q.created_at || '').slice(0, 10)) + ' に申請</div>' + (q.status === 'rejected' && q.comment ? '<div class="note">却下コメント：' + esc(q.comment) + '</div>' : '') + '</div>';
   }).join('') : '<p class="note">まだ申請はありません。</p>';
+  var rrCan_ = REQ_ROLES_.some(function(role){ return !hasRole_(role) && !pendingRoles[role]; });
+  var rrIntro_ = rrCan_
+    ? '<p class="note">' + esc(myDisplayName_() || 'あなた') + 'さんのアカウントでログイン中です。担当したい係にチェックして申請してください。管理者が承認すると、その係の操作ができるようになります（承認までは閲覧のみ）。すでに係を持っている人も、追加の係を申請できます。</p>'
+    : '<p class="note">' + esc(myDisplayName_() || 'あなた') + 'さんのアカウントでログイン中です。</p>';
+  var rrTail_;
+  if (rrCan_) {
+    rrTail_ = checks +
+      '<div class="btn-row"><button type="button" class="primary" onclick="roleReqSubmit_()">申請する</button></div>' +
+      '<p class="msg" id="rrMsg"></p>';
+  } else {
+    var rrGuide_ = (myRoles.indexOf('admin') >= 0) ? '管理者は全ての係の操作ができるため、申請は不要です。'
+      : (Object.keys(pendingRoles).length ? '申請できる係はすべて申請中です。承認をお待ちください。' : '申請できる係はすべて持っています。');
+    rrTail_ = checks + '<p class="note" style="margin-top:8px;">' + rrGuide_ + '</p>';
+  }
   box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
     '<div class="card"><h2>あなたの係</h2>' +
     '<p class="note">いま割り振られている係です。</p>' + (ownedHtml || '<p class="note">まだ係はありません。</p>') + '</div>' +
     '<div class="card"><h2>係を申請する</h2>' +
-    '<p class="note">' + esc(myDisplayName_() || 'あなた') + 'さんのアカウントでログイン中です。担当したい係にチェックして申請してください。管理者が承認すると、その係の操作ができるようになります（承認までは閲覧のみ）。すでに係を持っている人も、追加の係を申請できます。</p>' +
-    checks +
-    '<div class="btn-row"><button type="button" class="primary" onclick="roleReqSubmit_()">申請する</button></div>' +
-    '<p class="msg" id="rrMsg"></p></div>' +
+    rrIntro_ +
+    rrTail_ +
+    '</div>' +
     '<div class="card"><h3 style="margin:0 0 6px;">あなたの申請</h3>' + mine + '</div>';
 }
 async function roleReqSubmit_(){
   var m = document.getElementById('rrMsg');
   var vals = [];
   document.querySelectorAll('.rr-chk').forEach(function(c){ if (c.checked) vals.push(c.value); });
-  if (!vals.length) { if (m) m.textContent = '申請する係にチェックしてください。'; return; }
+  if (!vals.length) { peAlert_('申請する係にチェックしてください。'); return; }
   var rows = vals.map(function(role){ return { user_id: authUser.id, role: role }; });
   var r = await sb.from('role_requests').insert(rows);
   if (r.error) { if (m) m.textContent = '申請できませんでした: ' + r.error.message; return; }
