@@ -729,7 +729,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   header { padding-top: calc(15px + env(safe-area-inset-top)); }
   #tabbar { padding-bottom: env(safe-area-inset-bottom); }
   #fbFab { bottom: calc(78px + env(safe-area-inset-bottom)); }
-  .oth-card { padding: 12px; }
+  .oth-card { padding: 12px; margin-top: 12px; }
   .oth-hd { display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 700; color: #12212b; cursor: pointer; }
   .oth-chev { font-size: 12px; color: #1f5fa8; font-weight: 700; }
   .oth-sub { font-size: 12px; color: #66707c; margin-top: 2px; }
@@ -7474,7 +7474,7 @@ function renderStaff_(){
     own.map(function(c){ return menuCard_(c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]); }).join('') +
     '</div>';
   if (oth.length) {
-    html += '<div class="card oth-card"><div class="oth-hd" onclick="staffOthersToggle_()"><span>ほかの係・管理</span><span class="oth-chev">' + (staffOthersOpen_ ? '閉じる' : '開く ›') + '</span></div>' +
+    html += '<div class="card oth-card"><div class="oth-hd" onclick="staffOthersToggle_()"><span>その他の係・管理</span><span class="oth-chev">' + (staffOthersOpen_ ? '閉じる' : '開く ›') + '</span></div>' +
       '<div class="oth-sub">自分が担当でない係と、管理者向けの機能です</div>' +
       (staffOthersOpen_ ? '<div class="oth-rows">' + oth.map(function(c){
         return '<div class="oth-row" onclick="' + c[5] + '"><div class="sup-ic ' + c[2] + '">' + c[1] + '</div><div class="oth-tx"><div class="oth-t">' + c[3] + '</div>' + (c[4] ? '<div class="oth-s">' + c[4] + '</div>' : '') + '</div>' + (c[6] ? '<div class="oth-chips">' + c[6] + '</div>' : '') + '<div class="oth-chev2">›</div></div>';
