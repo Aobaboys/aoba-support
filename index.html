@@ -751,7 +751,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .eqreq-card { position: relative; }
   .eqreq-state { position: absolute; top: 14px; right: 14px; }
   .eqreq-card .who { font-size: 13px; margin-bottom: 4px; padding-right: 88px; }
-  .eqreq-card .who b { color: #1c2733; }
+  .eqreq-card .who b { color: #12294d; }
   .eqreq-body { font-size: 15px; line-height: 1.65; white-space: pre-wrap; }
   .eqreq-actions { margin-top: 10px; }
   .eqreq-reply { margin-top: 12px; background: #eef6f0; border-left: 3px solid #177245; border-radius: 0 10px 10px 0; padding: 9px 11px; }
@@ -815,7 +815,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   div.field { display:block; margin-bottom:10px; }
   .dash-tile.sel { outline: 2px solid #1f5fa8; outline-offset: 1px; }
   .back-link { display:inline-block; background:none; border:none; color:#1f5fa8; font-size:13px; font-weight:700; padding:6px 2px; cursor:pointer; text-decoration:none; font-family:inherit; }
-  #view-staffarea .stafftop-g { font-size:16px; color:#1c2733; }
+  #view-staffarea .stafftop-g { font-size:16px; color:#12294d; }
   .att-row { display:flex; align-items:center; gap:8px; padding:10px 2px; border-bottom:1px solid #eef1f5; font-size:14px; cursor:pointer; }
   .att-row:last-child { border-bottom:none; }
   .att-row .nm { flex:1; min-width:0; font-weight:700; }
@@ -1133,12 +1133,6 @@ function dateBlock_(ds){
   var cls = 'att-pcard-dt' + ((holidays_[ds] || d.getDay()===0) ? ' sun' : d.getDay()===6 ? ' sat' : '');
   return '<div class="' + cls + '"><div class="m">' + (d.getMonth()+1) + '月</div><div class="d">' + d.getDate() + '</div><div class="w">(' + WEEKDAYS[d.getDay()] + ')</div></div>';
 }
-function statusBadge_(st){
-  if (st === '確定') return '<span class="pub-badge kakutei">確定</span>';
-  if (st === '暫定') return '<span class="pub-badge zantei">暫定</span>';
-  if (st === '中止') return '<span class="pub-badge chushi">中止</span>';
-  return '';
-}
 function catHtml_(cats){
   var rank_ = function(t){
     if (t === '公式戦') return 0;
@@ -1217,7 +1211,7 @@ function planCard_(pl, click){
       '<div class="att-pcard-s">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') + (g.meet_place ? ' ｜ 集合: ' + esc(g.meet_place) : '') + '</div>';
   }).join('');
   return '<div class="att-pcard' + (click ? ' clickable' : '') + '"' + (click ? ' onclick="openDetail(\'' + pl.id + '\')"' : '') + '>' + dateBlock_(pl.date) +
-    '<div class="att-pcard-main"><div style="margin-bottom:2px;">' + statusBadge_(pl.status) + (pl.title ? ' <span style="font-weight:700;">' + esc(pl.title) + '</span>' : '') + '</div>' + gl +
+    '<div class="att-pcard-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(pl) + (pl.title ? ' <span style="font-weight:700;">' + esc(pl.title) + '</span>' : '') + '</div>' + gl +
     '<div class="att-pcard-s">回答 ' + answeredFams_(pl.id) + ' / ' + families.length + '家族</div></div></div>';
 }
 function chips_(pid, key, values, cur, dis){
@@ -1684,7 +1678,7 @@ function attPlanCardHtml_(pl){
       '<div class="att-pcard-s">' + esc(g.start_time || '') + (g.meet_place ? ' ' + esc(g.meet_place) : '') + '</div>';
   }).join('');
   return '<div class="att-pcard">' + dateBlock_(pl.date) +
-    '<div class="att-pcard-main"><div style="margin-bottom:2px;">' + statusBadge_(pl.status) + '</div>' + gl +
+    '<div class="att-pcard-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(pl) + '</div>' + gl +
     (dl ? '<div class="att-pcard-s">締切 ' + esc(dl) + '</div>' : '') + '</div>' +
     '<button type="button" class="att-pcard-chg">変更</button></div>';
 }
@@ -2004,7 +1998,7 @@ function pickerOpen_(){
         '<div class="att-pcard-s">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') + (g.meet_place ? ' ｜ 集合: ' + esc(g.meet_place) : '') + '</div>';
     }).join('');
     return '<div class="att-pick-row' + (sel ? ' sel' : '') + (past ? ' past' : '') + '" onclick="pickPlan_(\'' + pl.id + '\')">' + dateBlock_(pl.date) +
-      '<div class="att-pick-main"><div style="margin-bottom:2px;">' + statusBadge_(pl.status) + '</div>' + gl + '</div>' + mark + '</div>';
+      '<div class="att-pick-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(pl) + '</div>' + gl + '</div>' + mark + '</div>';
   }).join('') || '<p class="note">予定がありません。</p>';
   document.getElementById('a-picker').classList.add('open');
 }
@@ -2197,7 +2191,7 @@ return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || [
 '<div class="att-pcard-s">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') + (g.meet_place ? ' ｜ 集合: ' + esc(g.meet_place) : '') + '</div>';
 }).join('');
 return '<div class="att-pick-row' + (sel ? ' sel' : '') + (past ? ' past' : '') + '" onclick="asPickerPick_(\'' + pl.id + '\')">' + dateBlock_(pl.date) +
-'<div class="att-pick-main"><div style="margin-bottom:2px;">' + statusBadge_(pl.status) + '</div>' + gl + '</div>' + mark + '</div>';
+'<div class="att-pick-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(pl) + '</div>' + gl + '</div>' + mark + '</div>';
 }).join('') || '<p class="note">予定がありません。</p>';
 ov.style.display = 'block';
 }
@@ -2771,7 +2765,7 @@ function ssPickerOpen_(){
         '<div class="att-pcard-s">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') + (g.meet_place ? ' ｜ 集合: ' + esc(g.meet_place) : '') + '</div>';
     }).join('');
     return '<div class="att-pick-row' + (pl.id === ssPlanId ? ' sel' : '') + (isPast_(pl) ? ' past' : '') + '" onclick="ssPick_(' + i + ')">' + dateBlock_(pl.date) +
-      '<div class="att-pick-main"><div style="margin-bottom:2px;">' + statusBadge_(pl.status) + '</div>' + gl + '</div>' + (pl.id === ssPlanId ? '<span class="att-pick-check">✓</span>' : (isPast_(pl) ? '<span class="att-pick-lock">過去</span>' : '')) + '</div>';
+      '<div class="att-pick-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(pl) + '</div>' + gl + '</div>' + (pl.id === ssPlanId ? '<span class="att-pick-check">✓</span>' : (isPast_(pl) ? '<span class="att-pick-lock">過去</span>' : '')) + '</div>';
   }).join('') || '<p class="note">予定がありません。</p>';
   document.getElementById('ss-picker').style.display = 'block';
 }
@@ -2912,7 +2906,7 @@ function adPickerOpen_(){
         '<div class="att-pcard-s">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') + (g.meet_place ? ' ｜ 集合: ' + esc(g.meet_place) : '') + '</div>';
     }).join('');
     return '<div class="att-pick-row' + (pl.id === adPlanId ? ' sel' : '') + '" onclick="adPick_(' + i + ')">' + dateBlock_(pl.date) +
-      '<div class="att-pick-main"><div style="margin-bottom:2px;">' + statusBadge_(pl.status) + '</div>' + gl + '</div></div>';
+      '<div class="att-pick-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(pl) + '</div>' + gl + '</div></div>';
   }).join('') || '<p class="note">予定がありません。</p>';
   document.getElementById('ad-picker').style.display = 'block';
 }
@@ -4182,7 +4176,7 @@ function renderPlanEdit_(){
           '<button class="danger" type="button" onclick="peCancelUi_()">この予定を中止にして、中止文を作る</button>' +
           '<div id="pe-cancel-result" style="display:none;margin-top:10px;"><textarea id="pe-cancel-text" class="notice" rows="6" readonly></textarea>' +
           '<div style="margin-top:8px;"><button class="sub" type="button" onclick="peCopyCancelText_()">中止文をコピーする</button></div></div>' +
-          '<p class="note">中止にすると、一覧に「中止」と出て、係ダッシュボードの対象からも外れます。中止文は全グループ分が作られます（一部のグループだけ中止にしたいときは、配信文作成の画面で文だけ作ってください）。</p>') + '</div>' : '') +
+          '<p class="note">中止にすると、一覧に「中止」と出ます。中止文は全グループ分が作られます（一部のグループだけ中止にしたいときは、配信文作成の画面で文だけ作ってください）。</p>') + '</div>' : '') +
     '</div>' +
     '<datalist id="placeList">' + places.map(function(x){ return '<option value="' + esc(x.name) + '">'; }).join('') + '</datalist>' +
     '<datalist id="memberList"><option value="全員"><option value="3年生全員"><option value="2年生全員"><option value="1年生全員"></datalist>' +
@@ -5011,7 +5005,7 @@ function repPickerOpen_(){
     }).join('') : '';
     var sel = ds === repDate;
     return '<div class="att-pick-row' + (sel ? ' sel' : '') + '" onclick="repPickerPick_(\'' + ds + '\')">' + dateBlock_(ds) +
-      '<div class="att-pick-main"><div style="margin-bottom:2px;">' + (pl ? statusBadge_(pl.status) : '') + '</div>' + gl + '</div>' + (sel ? '<span class="att-pick-check">✓</span>' : '') + '</div>';
+      '<div class="att-pick-main"><div style="margin-bottom:2px;">' + (pl ? pubStatusBadge_(pl) : '') + '</div>' + gl + '</div>' + (sel ? '<span class="att-pick-check">✓</span>' : '') + '</div>';
   }).join('') || '<p class="note">作れる日がありません。</p>';
   box.style.display = 'block';
 }
@@ -5438,15 +5432,13 @@ function repExtraLegsHtml_(g){
 function repPlanSummaryHtml_(ds){
   var pl = null; plans.forEach(function(x){ if (x.date === ds) pl = x; });
   var pgs = pl ? (groups[pl.id] || []).slice().sort(function(a, b){ return String(a.num || '') < String(b.num || '') ? -1 : 1; }) : [];
-  var d = new Date(ds + 'T00:00:00');
-  var dcls = 'dash-date' + ((holidays_[ds] || d.getDay() === 0) ? ' sun' : d.getDay() === 6 ? ' sat' : '');
   var glines = pgs.map(function(g){
     return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>';
   }).join('');
   var right = repEditId
     ? '<input type="date" value="' + ds + '" onchange="repSync_(); repDate=this.value; renderSupport_();" style="flex:none;width:auto;">'
     : '<button type="button" class="sub" style="flex:none;" onclick="repPickerOpen_()">変更</button>';
-  return '<div class="dash-hd" style="margin-top:2px;"><div class="' + dcls + '"><div class="m">' + (d.getMonth() + 1) + '月</div><div class="d">' + d.getDate() + '</div><div class="w">(' + WEEKDAYS[d.getDay()] + ')</div></div>' +
+  return '<div class="dash-hd" style="margin-top:2px;">' + adDateBlock_(ds) +
     '<div style="flex:1;min-width:0;">' + glines + '</div>' + right + '</div>';
 }
 function repAddLegBtnHtml_(){
@@ -5910,7 +5902,7 @@ function renderStaffArea_(){
         '<div style="margin:1px 0 7px 16px;">' + pills + '</div>';
     }).join('');
     return '<div class="card" style="margin-bottom:10px;"><div style="display:flex;gap:12px;">' + dateBlock_(pl.date) +
-      '<div style="flex:1;min-width:0;">' + statusBadge_(pl.status) + gblocks + '</div></div></div>';
+      '<div style="flex:1;min-width:0;">' + pubStatusBadge_(pl) + gblocks + '</div></div></div>';
   }).join('');
   var eqOpen = eqOpenCount_();
   // 【161】大きな名前カードは廃止（ユーザ名はヘッダーのエンブレム下に出る）
@@ -6087,7 +6079,7 @@ function cpPlanCardHtml_(pl){
     return '<div class="att-pcard-g">' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
       '<div class="att-pcard-s">' + esc(g.start_time || '') + (g.meet_place ? ' ' + esc(g.meet_place) : '') + '</div>';
   }).join('');
-  var badge = statusBadge_(pl.status);
+  var badge = pubStatusBadge_(pl);
   return '<div class="att-pcard" style="margin-top:10px;">' + dateBlock_(pl.date) +
     '<div class="att-pcard-main">' + (badge ? '<div style="margin-bottom:2px;">' + badge + '</div>' : '') + gl + '</div>' +
     '<button type="button" class="att-pcard-chg" onclick="cpPickerOpen_()">変更</button></div>';
@@ -6163,7 +6155,7 @@ function cpPickerOpen_(){
       return '<div class="att-pcard-g">' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>';
     }).join('');
     return '<div class="att-pick-row' + (cur ? ' sel' : '') + (isPast_(p) ? ' past' : '') + '" onclick="cpPickerPick_(\'' + p.id + '\')">' + dateBlock_(p.date) +
-      '<div class="att-pick-main"><div style="margin-bottom:2px;">' + statusBadge_(p.status) + '</div>' + gl + '</div>' + (cur ? '<span class="att-pick-check">✓</span>' : '') + '</div>';
+      '<div class="att-pick-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(p) + '</div>' + gl + '</div>' + (cur ? '<span class="att-pick-check">✓</span>' : '') + '</div>';
   }).join('') || '<p class="note">予定がありません。</p>';
   box.style.display = 'block';
 }
@@ -6223,7 +6215,7 @@ function eqReqPlanCardHtml_(pl){
     return '<div class="att-pcard-g">' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
       '<div class="att-pcard-s">' + esc(g.start_time || '') + (g.meet_place ? ' ' + esc(g.meet_place) : '') + '</div>';
   }).join('');
-  var badge = statusBadge_(pl.status);
+  var badge = pubStatusBadge_(pl);
   return '<div class="att-pcard">' + dateBlock_(pl.date) +
     '<div class="att-pcard-main">' + (badge ? '<div style="margin-bottom:2px;">' + badge + '</div>' : '') + gl + '</div>' +
     '<button type="button" class="att-pcard-chg" onclick="eqrPickerOpen_()">変更</button></div>';
@@ -6243,7 +6235,7 @@ function eqrPickerOpen_(){
         '<div class="att-pcard-s">' + esc(g.start_time || '') + (g.meet_place ? ' ' + esc(g.meet_place) : '') + '</div>';
     }).join('');
     return '<div class="att-pick-row' + (cur ? ' sel' : '') + (isPast_(p) ? ' past' : '') + '" onclick="eqrPickerPick_(\'' + p.id + '\')">' + dateBlock_(p.date) +
-      '<div class="att-pick-main"><div style="margin-bottom:2px;">' + statusBadge_(p.status) + '</div>' + gl + '</div>' + (cur ? '<span class="att-pick-check">✓</span>' : '') + '</div>';
+      '<div class="att-pick-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(p) + '</div>' + gl + '</div>' + (cur ? '<span class="att-pick-check">✓</span>' : '') + '</div>';
   }).join('') || '<p class="note">予定がありません。</p>';
   box.style.display = 'block';
 }
@@ -6535,7 +6527,7 @@ function eqPickerOpen_(){
       return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + '</div>';
     }).join('');
     return '<div class="att-pick-row' + (cur ? ' sel' : '') + (isPast_(p) ? ' past' : '') + '" onclick="eqPickerPick_(\'' + p.id + '\')">' + dateBlock_(p.date) +
-      '<div class="att-pick-main"><div style="margin-bottom:2px;">' + statusBadge_(p.status) + '</div>' + gl + '</div>' + (cur ? '<span class="att-pick-check">✓</span>' : (isPast_(p) ? '<span class="att-pick-lock">過去</span>' : '')) + '</div>';
+      '<div class="att-pick-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(p) + '</div>' + gl + '</div>' + (cur ? '<span class="att-pick-check">✓</span>' : (isPast_(p) ? '<span class="att-pick-lock">過去</span>' : '')) + '</div>';
   }).join('');
   box.style.display = 'block';
 }
@@ -6610,7 +6602,7 @@ function eqPlanCardHtml_(pl){
   var gl = (groups[pl.id] || []).map(function(g){
     return '<div class="att-pcard-g">' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>';
   }).join('');
-  var badge = statusBadge_(pl.status);
+  var badge = pubStatusBadge_(pl);
   return '<div class="att-pcard">' + dateBlock_(pl.date) +
     '<div class="att-pcard-main">' + (badge ? '<div style="margin-bottom:2px;">' + badge + '</div>' : '') + gl + '</div>' +
     '<button type="button" class="att-pcard-chg ro-ok" onclick="eqPickerOpen_()">変更</button></div>';
@@ -6653,7 +6645,7 @@ function eqListHtml_(pl, g, list){
   if (list.created_by) eqMeta.push('作成：' + list.created_by);
   var eqUpd = updText_(list); if (eqUpd) eqMeta.push(eqUpd);
   var html = '<div style="display:flex;gap:12px;align-items:center;">' +
-    '<div class="dash-date"><div class="m">' + (d.getMonth()+1) + '月</div><div class="d">' + d.getDate() + '</div><div class="w">(' + WEEKDAYS[d.getDay()] + ')</div></div>' +
+    adDateBlock_(pl.date) +
     '<div style="flex:1;min-width:0;"><div style="display:flex;align-items:center;gap:8px;"><div style="font-size:16px;font-weight:bold;flex:1;">道具リスト</div>' + eqBadge2_(list.state) + '</div>' +
     (eqMeta.length ? '<div style="font-size:12px;color:#66707c;margin-top:3px;">' + esc(eqMeta.join('　')) + '</div>' : '') + '</div></div>';
   var defs = asDefs_(pl).filter(function(def){ return EQUIP_ROLES.indexOf(String(def.role || '').split('・')[0]) >= 0; });
@@ -7074,7 +7066,7 @@ function eqEditHtml_(pl, g){
       '<label class="field"><span>テンプレート名</span><input type="text" id="eq-tpl-name" placeholder="例：練習" value="' + esc(e.tplName) + '"></label>';
   } else {
     html += '<div style="display:flex;align-items:center;gap:8px;"><div style="font-weight:bold;font-size:15px;flex:1;">道具リストを作る</div>' + eqBadge2_('下書き') + '</div>' +
-      '<div style="font-size:14px;color:#1c2733;margin:4px 0 10px;">' + esc(dateLabel_(pl.date)) + '　' + esc(g ? (g.num || '') : '') + ' ' + esc(g ? (g.places || []).join('・') : '') + '　<span style="text-decoration:underline;cursor:pointer;color:#1f5fa8;" onclick="eqOpenTplEditor_()">テンプレを編集する</span></div>' +
+      '<div style="font-size:14px;color:#12294d;margin:4px 0 10px;">' + esc(dateLabel_(pl.date)) + '　' + esc(g ? (g.num || '') : '') + ' ' + esc(g ? (g.places || []).join('・') : '') + '　<span style="text-decoration:underline;cursor:pointer;color:#1f5fa8;" onclick="eqOpenTplEditor_()">テンプレを編集する</span></div>' +
       // 【193】作成者の手入力は廃止。新規はログイン中アカウント名を自動記録し、編集では元の作成者をそのまま表示する
       '<div style="font-size:12px;color:#66707c;margin:0 0 10px;">作成：' + esc(e.listId ? (eqEditName || '―') : (myDisplayName_() || 'ログイン中のアカウント')) + (e.listId ? '' : '（アカウントから自動）') + '</div>' +
       '<div class="eq-tpls">' +
@@ -7940,7 +7932,7 @@ function nPickerOpen_(){
         '<div class="att-pcard-s">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') + (g.meet_place ? ' ｜ 集合: ' + esc(g.meet_place) : '') + '</div>';
     }).join('');
     return '<div class="att-pick-row' + (sel ? ' sel' : '') + (past ? ' past' : '') + '" onclick="nPickerPick_(\'' + x.id + '\')">' + dateBlock_(x.date) +
-      '<div class="att-pick-main"><div style="margin-bottom:2px;">' + statusBadge_(x.status) + '</div>' + gl + '</div>' + mark + '</div>';
+      '<div class="att-pick-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(x) + '</div>' + gl + '</div>' + mark + '</div>';
   }).join('') || '<p class="note">予定がありません。</p>';
   ov.style.display = 'block';
 }
@@ -8180,7 +8172,8 @@ var VIEW_HD_R_ = {
   rolereq: ['係登録申請', 'やりたい係を伝える'],
   acctadmin: ['アカウント管理', '申請の承認・権限と家族の登録'],
   life: ['退団・入団ワークフロー', 'アカウントの停止と作成'],
-  pwchange: ['パスワード変更', '自分のパスワードを変える']
+  pwchange: ['パスワード変更', '自分のパスワードを変える'],
+  nightexc: ['例外日', '平日でも通常扱いにする日']
 };
 function hdSet_(t, sub){
   var hdS = document.getElementById('hdSub'); if (hdS) hdS.textContent = t;
