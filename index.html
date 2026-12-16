@@ -1218,7 +1218,7 @@ function pubCardHtml_(pl){
   var st = pubStatusBadge_(pl);
   var chips = '';
   if (confs[pl.id]) chips += '<span class="pub-chip car">🚗 配車</span>';
-  if (eqLists.some(function(l){ return l.plan_id === pl.id; })) chips += '<span class="pub-chip eq">🧰 道具リスト</span>';
+  if (eqAllConf_(pl)) chips += '<span class="pub-chip eq">🧰 道具リスト</span>';
   var upd = pubHasUpdate_(pl) ? pubFmtUpdated_(pl) : '';
   var firstLine = String(pl.change_text || '').split('　')[0];
   return '<div class="pub-card" onclick="openDetail(\'' + pl.id + '\')">' + dateBlock_(pl.date) +
@@ -1529,7 +1529,7 @@ leftCell = '<div class="pub-act-l"><button class="primary" type="button" style="
 leftCell = '<div class="pub-act-l"><button class="primary" type="button" disabled style="width:100%;opacity:.55;">配車は未確定です</button></div>';
 }
 var eqL = eqListFor_(pl.id, g.num);
-var rightCell = eqL
+var rightCell = (eqL && (eqL.state === '確定' || eqL.state === '返却完了'))
 ? '<div class="pub-act-r"><button class="primary" type="button" style="width:100%;" onclick="openEquipFor_(\'' + pl.id + '\', \'' + (g.num || '') + '\')">道具リスト ›</button>' + eqPubNoteHtml_(eqL, g) + '</div>'
 : '<div class="pub-act-r"><button class="primary" type="button" disabled style="width:100%;opacity:.55;">道具リストは未確定です</button></div>';
 return '<div class="pub-gcard">' + band + '<div class="pub-gbody">' + placeHtml + tiles + schedHtml + supHtml +
@@ -1543,7 +1543,7 @@ var past = isPast_(pl);
 var upd = pubHasUpdate_(pl)? pubFmtUpdated_(pl): '';
 var chips = '';
 if (confs[pl.id]) chips += '<span class="pub-chip car">🚗 配車</span>';
-if (eqLists.some(function(l){ return l.plan_id === pl.id;})) chips += '<span class="pub-chip eq">🧰 道具リスト</span>';
+if (eqAllConf_(pl)) chips += '<span class="pub-chip eq">🧰 道具リスト</span>';
 var attBtn = (pl.status === '中止' || past || staffModeOn_())
 ? '<button class="primary" type="button" disabled style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;opacity:.55;">出欠を入力 ›</button>'
 : '<button class="primary" type="button" style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;" onclick="goAtt(\'' + pl.id + '\')">出欠を入力 ›</button>';
@@ -6441,8 +6441,15 @@ async function fbSubmit_(){
 }
 var eqLists = [], eqListItems = {}, eqLChecks = {}, eqDoneMap = {}, eqCmts = {}, eqTpls = {};
 var eqGkey = '', eqListId = '', eqStage = 'load', eqLocal = null, eqLocalBy = {}, eqDirty2 = false, eqActor = '', eqEdit = null, eqEditName = '';
-function eqBack_(){ if (eqDirty2 && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; eqDirty2 = false; if (staffModeOn_()) openStaffArea(); else showView_('staff'); }
+function eqBack_(){ if (eqDirty2 && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; eqDirty2 = false; eqFromDetail_ = ''; if (staffModeOn_()) openStaffArea(); else showView_('staff'); }
+var eqFromDetail_ = '';
+function eqBackDetail_(){ if (eqDirty2 && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; eqDirty2 = false; var pid = eqFromDetail_; eqFromDetail_ = ''; if (pid) openDetail(pid); else showView_('plans'); }
 var eqTplSolo_ = false; // 【194】係メニューの「道具テンプレート」カードから単独で開いている印（戻り先＝係メニュー）
+function eqAllConf_(pl){
+  var gs = groups[pl.id] || [];
+  if (!gs.length) gs = [{ num: '' }];
+  return gs.every(function(g){ var l = eqListFor_(pl.id, g.num || ''); return l && (l.state === '確定' || l.state === '返却完了'); });
+}
 function eqBadge2_(st){
   if (st === '返却完了') return '<span class="eq-badge done">🧰 返却完了</span>';
   if (st === '確定') return '<span class="eq-badge pub">🧰 確定</span>';
@@ -6511,13 +6518,8 @@ function eqCandidates_(pl){
   return out;
 }
 function eqActor_(){
-  var sel = document.getElementById('eqActorSel');
-  if (!sel) return eqActor || '';
-  if (sel.value === '__free') {
-    var f = document.getElementById('eqActorFree');
-    return f ? f.value.trim() : '';
-  }
-  return sel.value;
+  // 【431】チェックする人はログイン中のアカウントで固定（なりすまし防止）
+  return myDisplayName_() || '';
 }
 function eqActorRowHtml_(pl){
   var cands = eqCandidates_(pl);
@@ -6535,9 +6537,9 @@ function eqActorChange_(){
   if (sel.value === '__free') { free.style.display = ''; eqActor = free.value; }
   else { free.style.display = 'none'; eqActor = sel.value; }
 }
-function openEquip(){ refreshPlans_().then(function(){ openEquipNow_(); }); }
+function openEquip(){ eqFromDetail_ = ''; refreshPlans_().then(function(){ openEquipNow_(); }); }
 function openEquipNow_(){ if (eqDetailsP_) eqDetailsP_.then(function(){ if (curViewKey_ === 'equip' && !eqDirty2) renderEquip_(); }); eqTplSolo_ = false; if (!eqPlanId || !planById_(eqPlanId)) { var actE = plans.filter(function(p){ return p.status !== '中止'; }); var srcE = actE.length ? actE : plans; var up = srcE.filter(function(p){ return p.date >= todayStr_(); }); eqPlanId = up.length ? up[0].id : (srcE.length ? srcE[srcE.length - 1].id : ''); } var pl = planById_(eqPlanId); if (pl) { var gs = groups[pl.id] || []; eqGkey = gs.length ? (gs[0].num || '') : ''; } eqListId = ''; eqEdit = null; renderEquip_(); showView_('equip'); window.scrollTo(0,0); }
-function openEquipFor_(pid, gkey){ eqPlanId = pid; refreshPlans_().then(function(){ openEquipNow_(); if (gkey) { eqGkey = gkey; renderEquip_(); } var l = eqListFor_(pid, eqGkey); if (l && l.state !== '下書き') eqOpenList_(l.id); }); }
+function openEquipFor_(pid, gkey){ if (typeof gkey !== 'undefined') eqFromDetail_ = pid; eqPlanId = pid; refreshPlans_().then(function(){ openEquipNow_(); if (gkey) { eqGkey = gkey; renderEquip_(); } var l = eqListFor_(pid, eqGkey); if (l && l.state !== '下書き') eqOpenList_(l.id); }); }
 function eqSelectPlan2_(pid){
   if (eqDirty2 && !window.confirm('未保存のチェックがあります。予定を切り替えると破棄されます。よろしいですか？')) { renderEquip_(); return; }
   eqDirty2 = false; eqLocal = null;
@@ -6559,6 +6561,7 @@ function eqGroupOpen_(k, listId){
   eqOpenList_(listId);
 }
 function eqGroupCreate_(k){
+  if (!hasRole_('道具')) return;
   // 【233】グループ行の「作る」：そのグループを選んでリスト作成を開く
   eqSelectGroup2_(k);
   if (eqGkey !== k) return;
@@ -6600,16 +6603,21 @@ function renderEquip_(){
   var status = '';
   if (g) status = list ? (gs.length > 1 ? eqMgmtHtml2_(list) : '<div style="margin-top:6px;">道具リスト：' + eqBadge2_(list.state) + '</div>' + eqMgmtHtml2_(list)) : '<div style="margin-top:6px;" class="note">道具リスト：まだ作られていません</div>';
   // 【233】複数グループ時はタブをやめ、グループごとの行（状態チップ＋そのグループ専用ボタン）にする
+  var eqROv_ = !hasRole_('道具') && !staffModeOn_();
+  if (eqROv_ && list && list.state === '下書き') status = '<div style="margin-top:6px;" class="note">道具リスト：まだ確定していません</div>';
   var grows = '';
   if (gs.length > 1) {
-    grows = '<div class="card" style="margin-top:10px;">' + gs.map(function(gg){
+    var growRows = gs.map(function(gg){
       var k = gg.num || '';
       var gl2 = eqListFor_(pl.id, k);
+      if (eqROv_ && !(gl2 && (gl2.state === '確定' || gl2.state === '返却完了'))) return '';
       var chip = gl2 ? eqBadge2_(gl2.state) : '<span class="eq-badge none">🧰 未作成</span>';
-      var btn = gl2 ? '<button class="primary" type="button" style="width:auto;flex:none;white-space:nowrap;padding:0 16px;height:38px;" onclick="eqGroupOpen_(\'' + k + '\',\'' + gl2.id + '\')">表示する</button>'
-        : (staffModeOn_() ? '' : '<button class="sub" type="button" style="width:auto;flex:none;white-space:nowrap;padding:0 16px;height:38px;" onclick="eqGroupCreate_(\'' + k + '\')">作る</button>');
+      var btn = gl2 ? '<button class="primary" type="button" style="width:auto;flex:none;white-space:nowrap;padding:0 16px;height:38px;" onclick="eqGroupOpen_(\'' + k + '\',\'' + gl2.id + '\')">開く</button>'
+        : (staffModeOn_() || eqROv_ ? '' : '<button class="sub" type="button" style="width:auto;flex:none;white-space:nowrap;padding:0 16px;height:38px;" onclick="eqGroupCreate_(\'' + k + '\')">作る</button>');
       return '<div class="eq-grow"><span class="eq-grow-nm">' + esc(gg.num || '') + ' ' + esc((gg.places || []).join('・')) + '</span><span class="eq-grow-sp">' + chip + btn + '</span></div>';
-    }).join('') + (status ? '<div style="margin-top:8px;">' + status + '</div>' : '') + '</div>';
+    }).join('');
+    if (!growRows) growRows = '<p class="note" style="margin:0;">確定した道具リストはまだありません。</p>';
+    grows = '<div class="card" style="margin-top:10px;">' + growRows + (status ? '<div style="margin-top:8px;">' + status + '</div>' : '') + '</div>';
   }
   var open = eqOpenThreads_();
   var inbox = '';
@@ -6625,7 +6633,7 @@ function renderEquip_(){
       }).join('') + '</div>';
   }
   var eqMain = eqMainHtml_(pl, g, list);
-  box.innerHTML = '<button class="back-link" type="button" onclick="eqBack_()">' + (staffModeOn_() ? '‹ スタッフ専用トップ' : '‹ 係メニュー') + '</button>' +
+  box.innerHTML = (eqFromDetail_ ? '<button class="back-link" type="button" onclick="eqBackDetail_()">‹ 予定詳細に戻る</button>' : '<button class="back-link" type="button" onclick="eqBack_()">' + (staffModeOn_() ? '‹ スタッフ専用トップ' : '‹ 係メニュー') + '</button>') +
     eqPlanCardHtml_(pl) + existBand_(!!list, list ? [list] : []) +
     (gs.length > 1 ? grows : '<div class="card" style="margin-top:10px;">' + status + '</div>') +
     inbox +
@@ -6658,16 +6666,17 @@ function eqMainHtml_(pl, g, list){
   if (!g) return '<p class="note">グループがありません。</p>';
   // 【233】複数グループ時は上のグループ行のボタンが入口になるため、ここは案内だけにする
   if ((groups[pl.id] || []).length > 1) {
-    if (!list) return '<p class="note" style="margin:0;">上のグループの「作る」から道具リストを作ります。</p>';
+    if (!list) return (staffModeOn_() || !hasRole_('道具')) ? '<p class="note" style="margin:0;">道具係がリストを確定すると、上のグループから開けます。</p>' : '<p class="note" style="margin:0;">上のグループの「作る」から道具リストを作ります。</p>';
     if (!eqListId || eqListId !== list.id) return '';
   }
   if (!list) {
     var memos = (groups[pl.id] || []).filter(function(x){ return x.equip_memo; }).map(function(x){ return '<p class="note" style="margin:2px 0;">' + esc(x.num || '') + ' 道具車メモ: ' + esc(x.equip_memo) + '</p>'; }).join('');
     return '<p class="note">このグループの道具リストは未確定です。</p>' + memos +
-      (staffModeOn_() ? '' : '<button class="primary" type="button" style="width:100%;" onclick="eqOpenEditor_(\'new\')">道具リストを作る</button>');
+      (staffModeOn_() || !hasRole_('道具') ? '' : '<button class="primary" type="button" style="width:100%;" onclick="eqOpenEditor_(\'new\')">道具リストを作る</button>');
   }
+  if ((!hasRole_('道具') && !staffModeOn_()) && list.state === '下書き') return '<p class="note">このグループの道具リストは未確定です。</p>';
   if (!eqListId || eqListId !== list.id) {
-    return '<button class="primary ro-ok" type="button" style="width:100%;" onclick="eqOpenList_(\'' + list.id + '\')">道具リストを表示する</button>';
+    return '<button class="primary ro-ok" type="button" style="width:100%;" onclick="eqOpenList_(\'' + list.id + '\')">道具リストを開く</button>';
   }
   // 項目55の例外：確定リストのチェック／コメントは全員可 → 開いたリスト全体を .ro-ok にして操作可にする（作成・編集側は対象外）
   return '<div class="ro-ok">' + eqListHtml_(pl, g, list) + '</div>';
@@ -6702,7 +6711,7 @@ function eqListHtml_(pl, g, list){
     html += '<div class="eq-note" style="margin-top:10px;background:#e5f2e5;">返却完了（' + esc(list.done_at ? String(list.done_at).slice(5, 16).replace('T', ' ') : '') + '　' + esc(list.done_by || '') + '）。編集はできません。直す必要がある場合は道具係に連絡してください。</div>';
   }
   var locked = list.state === '返却完了' || staffModeOn_();
-  if (!locked) html += eqActorRowHtml_(pl);
+  if (!locked) html += '<div style="font-size:12px;color:#66707c;margin-top:10px;">チェックする人：' + esc(myDisplayName_() || '') + '（ログイン中のアカウントで記録されます）</div>';
   var stages = eqStages_(g);
   var doneMap = eqDoneMap[list.id] || {};
   html += '<div class="eq-stages">' + stages.map(function(sg){
@@ -6998,6 +7007,7 @@ async function eqReopen2_(){
   alert('返却完了を取り消しました。');
 }
 function eqOpenEditor_(kind){
+  if (!hasRole_('道具')) return;
   var pl = planById_(eqPlanId);
   var g = eqGroupOf2_(pl);
   if (!g) return;
@@ -7032,6 +7042,7 @@ function eqTplNew_(){
   renderEquip_();
 }
 function eqOpenTplEditor_(solo){
+  if (!hasRole_('道具')) return;
   eqTplSolo_ = !!solo;
   var names = eqTplNames_();
   var first = names.length ? names[0] : '';
@@ -9265,12 +9276,13 @@ function kakariEditNudge_(viewKey){
     authDlgOpen_('編集には' + label + 'の権限でログインが必要です。');
   }
 }
+var KAKARI_RO2_ = { ground: 1, attdash: 1 };
 function kakariReadonlySync_(){
   Object.keys(KAKARI_ROLES_).forEach(function(k){
     var sec = document.getElementById('view-' + k); if (!sec) return;
     var roles = KAKARI_ROLES_[k];
     // 【154】閲覧のみ（.kakari-ro）にするのは②の画面だけ。③の画面は入口で開けないので、ここでは常に解除する。
-    if (!KAKARI_OPEN2_[k]) {
+    if (!KAKARI_RO2_[k]) {
       sec.classList.remove('kakari-ro');
       var bn0 = sec.querySelector('.kakari-ro-banner'); if (bn0) bn0.style.display = 'none';
       return;
