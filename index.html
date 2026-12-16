@@ -3293,14 +3293,7 @@ function renderSupport_(){
   var fam = famById_(fid);
   var today = todayDs_();
   var nextSup = supAssign.filter(function(a){ return a.family_id === fid && a.date >= today; }).sort(function(a,b){ return a.date < b.date ? -1 : 1; })[0];
-  var planDates = {};
-  plans.forEach(function(p){ if (p.status !== '中止') planDates[p.date] = 1; });
-  var unrep = 0, seenD = {};
-  supAssign.forEach(function(a){
-    if (a.family_id !== fid || a.date >= today || seenD[a.date]) return;
-    seenD[a.date] = 1;
-    if (planDates[a.date] && !reportSubmitted_(a.date)) unrep++;
-  });
+  var unrep = repMyUnrepDays_().length; // 【444】未提出の定義は repMyUnrepDays_ に一本化
   var cur = supPeriod_();
   var declLabel = '申告', declState = '―', declCls = 'wait';
   if (cur) {
