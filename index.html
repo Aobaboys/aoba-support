@@ -947,6 +947,14 @@ body.parent.pub-on main section#view-pub { display: block !important; }
     <div id="acctAdminBox"></div>
   </section>
 
+<section id="view-life" class="view">
+    <div id="lifeBox"></div>
+  </section>
+
+<section id="view-pwchange" class="view">
+    <div id="pwBox"></div>
+  </section>
+
   <section id="view-planedit" class="view">
     <div id="planEditBox"></div>
   </section>
@@ -1264,6 +1272,7 @@ function staffBarLabel_(){
   return '';
 }
 function famBarSync_(){
+  pwPromptCheck_();
   var bar = document.getElementById('famBar'); if (!bar) return;
   if (staffModeOn_() || curViewKey_ === 'staffarea' || curViewKey_ === 'stafflist' || curViewKey_ === 'coachplace') {
     // 【161】スタッフ側では家族名の代わりにログインユーザ名を同じ位置・同じ部品で出す
@@ -4488,6 +4497,7 @@ async function savePlanBody_(){
   await load(); renderPlanEdit_();
   peDeletedGroups = 0; peSnap_();
   peOkPopup_('保存しました');
+  bcpSnap_();
 }
 async function peDelete_(){
   if (!peId) return;
@@ -6976,6 +6986,7 @@ async function eqPublish2_(){
   var r = await sb.from('eq_lists').update({ state: '確定', updated_at: new Date().toISOString() }).eq('id', eqListId);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
   await load(); eqOpenList_(eqListId);
+  bcpSnap_();
   alert('道具リストを確定しました。');
 }
 async function eqUnpublish2_(){
@@ -7588,6 +7599,7 @@ function renderStaff_(){
     menuCard_('mc-blue', '📋', 'b', '出欠ダッシュボード', '出欠状況を一覧で確認', 'openAttDash_()', roChip_('attdash'), roGreyCls_('attdash')) +
     menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '予約状況管理', 'openGround()', profBadge_('グランド') + roChip_('ground'), roGreyCls_('ground')) +
     ((authUser && !isAnonUser_()) ? menuCard_('mc-purple', '📝', 'p', '係登録申請', '', 'openRoleReq()') : '') +
+    ((authUser && !isAnonUser_()) ? menuCard_('mc-purple', '🔒', 'p', 'パスワード変更', '', 'openPwChange_()') : '') +
     menuCard_('mc-purple', '🤝', 'p', 'サポート割当', '申告期間作成と自動割当', 'openSupAssign()', profBadge_('サポート') + roChip_('supassign'), roGreyCls_('supassign')) +
 
     '</div>' +
@@ -7595,6 +7607,8 @@ function renderStaff_(){
     '<div class="menu-grid">' +
     menuCard_('mc-orange', '📚', 'b', 'マスタ管理', '', 'openMasters()', '', roGreyCls_('masters')) +
     menuCard_('mc-orange', '🔑', 'o', 'アカウント管理', '申請の承認・権限と家族の登録', 'openAcctAdmin()', hasRole_('admin') && pendingReqN ? '<span class="notif-badge">' + pendingReqN + '</span>' : '', hasRole_('admin') ? '' : ' ro-grey') +
+    menuCard_('mc-orange', '🚪', 'o', '退団時ワークフロー', '割当・係の引き継ぎとアカウント停止', "openLife_('out')", '', hasRole_('admin') ? '' : ' ro-grey') +
+    menuCard_('mc-orange', '🌱', 'o', '入団時ワークフロー', '家族・選手・アカウントの登録', "openLife_('in')", '', hasRole_('admin') ? '' : ' ro-grey') +
     menuCard_('mc-orange', '📅', 'o', '例外日', '平日でも通常扱いにする日', 'openNightExc_()', profBadge_('配信') + roChip_('nightexc'), roGreyCls_('nightexc')) +
     menuCard_('mc-green', '👤', 'g', 'スタッフ専用ページ', '', 'openStaffArea()', '', roGreyCls_('stafftop')) +
     menuCard_('mc-orange', '📮', 'o', 'ご意見箱', '', 'openFeedback()', hasRole_('admin') && fbOpenN ? '<span class="notif-badge">' + fbOpenN + '</span>' : '', hasRole_('admin') ? '' : ' ro-grey') +
@@ -8152,6 +8166,7 @@ box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'st
 '<div id="n-cancel-state" style="margin-top:10px;">' + (pl? cancelStateHtml_(pl): '') + '</div>' +
 '<p class="note">グループが複数のときは、中止するグループにチェックを入れてください（1つだけの予定ではそのまま作られます）。</p>' +
 '</div>' +
+'<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">BCP用スナップショット</h3><p class="note" style="margin:0 0 8px;">ツールが止まったときに備えて、今日と明日の予定を別の場所に保存します。予定の保存と道具リストの確定でも自動で保存されます。</p><button class="sub" type="button" style="width:100%;" onclick="bcpSnapManual_()">今すぐ保存する</button>' + (bcpLastAt_ ? '<p class="note" style="margin:6px 0 0;">最終保存：' + esc(bcpLastAt_) + '</p>' : '') + '</div>' +
 '<div class="ro-ok" id="n-picker" style="display:none;"><div class="att-pick-dim" onclick="nPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 4px;">予定を選ぶ</h3><p class="note" style="margin:0 0 8px;">配信文を作る予定を選んでください</p><div id="n-picker-list"></div></div></div>';
 var ta = document.getElementById('n-text');
 if (ta) ta.value = noticeText;
@@ -8281,7 +8296,9 @@ var VIEW_HD_R_ = {
   equip: ['道具リスト', '作成とチェック'],
   notice: ['配信文作成', 'LINE用テキスト'],
   rolereq: ['係登録申請', 'やりたい係を伝える'],
-  acctadmin: ['アカウント管理', '申請の承認・権限と家族の登録']
+  acctadmin: ['アカウント管理', '申請の承認・権限と家族の登録'],
+  life: ['退団・入団ワークフロー', 'アカウントの停止と作成'],
+  pwchange: ['パスワード変更', '自分のパスワードを変える']
 };
 function hdSet_(t, sub){
   var hdS = document.getElementById('hdSub'); if (hdS) hdS.textContent = t;
@@ -8312,10 +8329,10 @@ function showView_(v){
   // 【167】係メニュー（view-staff）へ戻る操作は「スタッフ専用を出る」操作でもあるので、スタッフモードを解除する
   if (v === 'staff' && staffModeOn_()) staffModeOff_();
   var msgEl = document.getElementById('msg'); if (msgEl) msgEl.style.display = 'none';
-  ['pub','detail','cars','att','support','staff','assign','staffsel','attdash','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist','coachplace','rolereq','acctadmin','notifs','nightexc'].forEach(function(k){
+  ['pub','detail','cars','att','support','staff','assign','staffsel','attdash','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist','coachplace','rolereq','acctadmin','notifs','nightexc','life','pwchange'].forEach(function(k){
     document.getElementById('view-' + k).classList.toggle('active', k === v);
   });
-  var tab = (v === 'detail' || v === 'cars' || v === 'notifs') ? 'pub' : ((v === 'assign' || v === 'staffsel' || v === 'attdash' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist' || v === 'coachplace' || v === 'rolereq' || v === 'acctadmin' || v === 'nightexc') ? 'staff' : v);
+  var tab = (v === 'detail' || v === 'cars' || v === 'notifs') ? 'pub' : ((v === 'assign' || v === 'staffsel' || v === 'attdash' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist' || v === 'coachplace' || v === 'rolereq' || v === 'acctadmin' || v === 'nightexc' || v === 'life' || v === 'pwchange') ? 'staff' : v);
   ['pub','att','support','staff'].forEach(function(k){
     document.getElementById('btab-' + k).classList.toggle('active', k === tab);
   });
@@ -8912,6 +8929,249 @@ function authCardHtml_(){
   return '<div class="auth-bar"><span>係ログイン：未ログイン</span>' +
     '<button type="button" class="sub" style="margin-left:auto;" onclick="authDlgOpen_()">ログイン</button></div>';
 }
+// ===== 【437/438/442】退団・入団ワークフロー／パスワード変更／BCPスナップショット =====
+var EF_URL_ = 'https://nyyzvuazgngtgwafsurf.supabase.co/functions/v1/admin-ops';
+async function efCall_(action, payload){
+var sess = await sb.auth.getSession();
+var tok = sess && sess.data && sess.data.session? sess.data.session.access_token: '';
+var r = await fetch(EF_URL_, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok, 'apikey': 'sb_publishable_U2-U4JZS_GdWqieDjgC72g_QKKMiNiI'}, body: JSON.stringify(Object.assign({ action: action}, payload || {}))});
+var j = null; try { j = await r.json();} catch (e) {}
+if (!r.ok ||!j || j.error) throw new Error((j && j.error) || ('HTTP ' + r.status));
+return j;
+}
+var bcpLastAt_ = '';
+function bcpSnap_(){
+efCall_('snapshot', {}).then(function(j){ if (j && j.at) bcpLastAt_ = j.at;}).catch(function(){});
+}
+async function bcpSnapManual_(){
+try { var j = await efCall_('snapshot', {}); if (j && j.at) bcpLastAt_ = j.at; peOkPopup_('BCP用スナップショットを保存しました');}
+catch (e) { alert('保存できませんでした: ' + e.message);}
+renderNotice_();
+}
+var pwPromptDone_ = false;
+async function pwPromptCheck_(){
+if (pwPromptDone_ ||!authUser || isAnonUser_()) return;
+pwPromptDone_ = true;
+var r = await sb.from('app_profiles').select('must_change_pw').eq('user_id', authUser.id);
+if (!r.error && r.data && r.data[0] && r.data[0].must_change_pw) {
+if (window.confirm('初回ログイン用のパスワードのままです。安全のため、パスワードの変更をおすすめします。今すぐ変更しますか？')) openPwChange_();
+}
+}
+function openPwChange_(){
+if (!enterKakari_(function(){ openPwChange_();})) return;
+renderPwChange_(); showView_('pwchange'); window.scrollTo(0, 0);
+}
+function renderPwChange_(){
+var box = document.getElementById('pwBox'); if (!box) return;
+box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+'<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 8px;">パスワード変更</h3>' +
+'<label class="field"><span>新しいパスワード</span><input type="password" id="pw-new1" autocomplete="new-password"></label>' +
+'<label class="field"><span>新しいパスワード（確認）</span><input type="password" id="pw-new2" autocomplete="new-password"></label>' +
+'<button class="primary" type="button" style="width:100%;" onclick="pwChangeDo_()">変更する</button>' +
+'<p class="note">6文字以上にしてください。</p></div>';
+}
+async function pwChangeDo_(){
+var v1 = (document.getElementById('pw-new1') || {}).value || '';
+var v2 = (document.getElementById('pw-new2') || {}).value || '';
+if (v1.length < 6) { alert('パスワードは6文字以上にしてください。'); return;}
+if (v1!== v2) { alert('確認用のパスワードが一致しません。'); return;}
+var r = await sb.auth.updateUser({ password: v1});
+if (r.error) { alert('変更できませんでした: ' + r.error.message); return;}
+if (authUser) await sb.from('app_profiles').update({ must_change_pw: false}).eq('user_id', authUser.id);
+peOkPopup_('パスワードを変更しました');
+showView_('staff');
+}
+var lifeMode_ = 'out', lifeFamId_ = '', lifeJoin_ = null;
+function openLife_(mode){
+if (!enterKakariRole_('life', function(){ openLife_(mode);})) return;
+if (!hasRole_('admin')) { showMsg('退団・入団の手続きは管理者だけが開けます。', true); return;}
+lifeMode_ = mode;
+if (mode === 'in' &&!lifeJoin_) lifeJoin_ = lifeJoinBlank_();
+loadAcctAdmin_().then(function(){ renderLife_(); showView_('life'); window.scrollTo(0, 0);});
+}
+function lifeStepHtml_(n, title, done, btnLabel, onclick, note){
+return '<div class="card" style="margin-top:10px;"><b>手順' + n + '：' + title + '</b>' + (done? ' <span style="color:#2e7d32;font-weight:700;">✓ 完了</span>': '') +
+'<p class="note" style="margin:4px 0;">' + note + '</p>' +
+(done? '': '<button class="sub" type="button" onclick="' + onclick + '">' + btnLabel + '</button>') + '</div>';
+}
+function lifeOutImpact_(fid){
+var today = todayStr_();
+var futSup = supAssign.filter(function(a){ return a.family_id === fid && a.date >= today;});
+var profs = profileRows.filter(function(p){ return p.family_id === fid;});
+var roles = [];
+profs.forEach(function(p){ acctRolesOf_(p.user_id).forEach(function(r){ roles.push({ name: p.display_name, role: r});});});
+var famCars = cars.filter(function(c){ return c.family_id === fid && c.active &&!c.deleted_at;});
+return { futSup: futSup, profs: profs, roles: roles, cars: famCars};
+}
+function renderLife_(){
+var box = document.getElementById('lifeBox'); if (!box) return;
+if (lifeMode_ === 'in') { box.innerHTML = lifeJoinHtml_(); return;}
+var opts = families.filter(function(f){ return!f.deleted_at;}).map(function(f){ return '<option value="' + f.id + '"' + (lifeFamId_ === f.id? ' selected': '') + '>' + esc(famLabel_(f)) + 'さん</option>';}).join('');
+var html = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+'<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 8px;">退団時ワークフロー</h3>' +
+'<label class="field"><span>退団する家族</span><select id="life-fam" onchange="lifeFamId_=this.value; renderLife_();"><option value="">選んでください</option>' + opts + '</select></label>';
+if (!lifeFamId_) { box.innerHTML = html + '<p class="note">家族を選ぶと、影響範囲と手順が表示されます。</p></div>'; return;}
+var f = famById_(lifeFamId_);
+var im = lifeOutImpact_(lifeFamId_);
+var step1 = im.futSup.length === 0, step2 = im.roles.length === 0;
+var step3 = im.profs.length > 0 && im.profs.every(function(p){ return p.disabled;});
+html += '<div style="margin-top:8px;"><b>' + esc(f? famLabel_(f): '') + 'さん</b> の影響範囲</div>' +
+'<p class="note" style="margin:4px 0;">今後のサポート割当：' + im.futSup.length + '件' + (im.futSup.length? '（' + im.futSup.map(function(a){ return a.date;}).join('、') + '）': '') + '<br>係：' + (im.roles.length? im.roles.map(function(r){ return esc(r.name) + '＝' + esc(r.role);}).join('、'): 'なし') + '<br>アカウント：' + (im.profs.length? im.profs.map(function(p){ return esc(p.display_name) + (p.disabled? '（停止済み）': '');}).join('、'): 'なし') + '<br>車：' + (im.cars.length? im.cars.map(function(c){ return esc(c.label);}).join('、'): 'なし') + '</p></div>';
+html += lifeStepHtml_(1, 'サポート割当の付け替え', step1, 'サポート割当を開く', 'openSupAssign()', '割当が残っている日は、サポート割当画面で別の家族に付け替えてください。付け替えが終わると自動で完了になります。');
+html += lifeStepHtml_(2, '係の引き継ぎ', step2, 'アカウント管理を開く', 'openAcctAdmin()', '後任の人に係を付けてから、この家族の係を外してください。外し終わると自動で完了になります。');
+html += '<div class="card" style="margin-top:10px;"><b>手順3：アカウント停止</b>' + (step3? ' <span style="color:#2e7d32;font-weight:700;">✓ 完了</span>': '') +
+'<p class="note" style="margin:4px 0;">ログインを止めます（データは残ります）。</p>' +
+(step3? '': '<button class="sub" type="button" onclick="lifeStopAccounts_()">アカウントを停止する</button>') + '</div>';
+var canDone = step1 && step2 && step3;
+html += '<div class="card" style="margin-top:10px;"><button class="primary" type="button" style="width:100%;' + (canDone? '': 'opacity:.55;') + '"' + (canDone? ' onclick="lifeOutComplete_()"': ' disabled') + '>退団手続きを完了する（マスタ削除）</button>' +
+(canDone? '': '<p class="note" style="margin:4px 0 0;">手順1〜3が終わると押せます。</p>') + '</div>';
+box.innerHTML = html;
+}
+async function lifeStopAccounts_(){
+var im = lifeOutImpact_(lifeFamId_);
+if (!im.profs.length) { alert('この家族のアカウントがありません。'); return;}
+if (!window.confirm('この家族のアカウントをすべて停止します。よろしいですか？')) return;
+for (var i = 0; i < im.profs.length; i++) {
+if (im.profs[i].disabled) continue;
+try { await efCall_('stop_account', { user_id: im.profs[i].user_id});}
+catch (e) { alert('停止できませんでした: ' + e.message); return;}
+}
+await loadAcctAdmin_(); renderLife_(); peOkPopup_('アカウントを停止しました');
+}
+async function lifeOutComplete_(){
+if (!window.confirm('家族・選手・車のマスタを削除します（「削除済み」として残り、マスタ管理から復元できます）。よろしいですか？')) return;
+var now = new Date().toISOString();
+var r1 = await sb.from('families').update({ deleted_at: now}).eq('id', lifeFamId_);
+if (r1.error) { alert('削除できませんでした: ' + r1.error.message); return;}
+await sb.from('players').update({ deleted_at: now}).eq('family_id', lifeFamId_);
+await sb.from('cars').update({ deleted_at: now, active: false}).eq('family_id', lifeFamId_);
+await load();
+lifeFamId_ = '';
+renderLife_();
+peOkPopup_('退団手続きが完了しました');
+}
+function lifeJoinBlank_(){ return { famId: '', surname: '', yomi: '', romaji: '', playerName: '', grade: '1', initial: '', carDone: false, carSkip: false, accounts: [], supChoice: '', done: false};}
+function lifeJoinKiki_(){ var g = parseInt(lifeJoin_.grade, 10) || 1; return (schoolYear_(todayStr_()) - 2026) + 46 - g;}
+function lifeJoinCollision_(){
+var j = lifeJoin_; var kiki = lifeJoinKiki_();
+return families.some(function(f){ return f.id!== j.famId && f.name === j.surname && famMinKiki_(f.id) === kiki;});
+}
+function lifeJoinEmailBase_(digit){
+var j = lifeJoin_;
+var base = lifeJoinKiki_() + '-' + String(j.romaji || '').toLowerCase();
+if (lifeJoinCollision_()) base += (j.initial || '');
+return base + digit;
+}
+function lifeJoinAcctHtml_(){
+var j = lifeJoin_; if (!j.accounts.length) return '';
+return '<div style="margin-top:8px;">' + j.accounts.map(function(a){ return '<p style="margin:2px 0;">' + esc(a.name) + '：<b>' + esc(a.email) + '</b><br>初期パスワード：<b>' + esc(a.password) + '</b></p>';}).join('') + '<p class="note">この画面を離れると初期パスワードは再表示できません。本人に渡してください。初回ログイン時に、変更を促す表示が出ます。</p></div>';
+}
+function lifeJoinHtml_(){
+var j = lifeJoin_;
+var html = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+'<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 8px;">入団時ワークフロー</h3>';
+if (j.done) {
+return html + '<p>入団手続きが完了しました。</p>' + lifeJoinAcctHtml_() + '<button class="sub" type="button" onclick="lifeJoin_=lifeJoinBlank_(); renderLife_();">次の入団手続きを始める</button></div>';
+}
+html += '<b>手順1：家族・選手の登録</b>' + (j.famId? ' <span style="color:#2e7d32;font-weight:700;">✓ 完了</span>': '');
+if (!j.famId) {
+html += '<label class="field"><span>姓</span><input type="text" id="lj-surname" value="' + esc(j.surname) + '" onchange="lifeJoin_.surname=this.value"></label>' +
+'<label class="field"><span>よみ（ひらがな）</span><input type="text" id="lj-yomi" value="' + esc(j.yomi) + '" onchange="lifeJoin_.yomi=this.value"></label>' +
+'<label class="field"><span>苗字のローマ字（例：tanaka）</span><input type="text" id="lj-romaji" value="' + esc(j.romaji) + '" onchange="lifeJoin_.romaji=this.value"></label>' +
+'<label class="field"><span>選手の名前</span><input type="text" id="lj-pname" value="' + esc(j.playerName) + '" onchange="lifeJoin_.playerName=this.value"></label>' +
+'<label class="field"><span>学年</span><select id="lj-grade" onchange="lifeJoin_.grade=this.value">' + [1, 2, 3, 4, 5, 6].map(function(g){ return '<option value="' + g + '"' + (String(g) === String(j.grade)? ' selected': '') + '>' + g + '年生（' + ((schoolYear_(todayStr_()) - 2026) + 46 - g) + '期）</option>';}).join('') + '</select></label>' +
+'<button class="primary" type="button" style="width:100%;" onclick="lifeJoinStep1_()">家族と選手を登録する</button>';
+} else {
+html += '<p class="note" style="margin:4px 0;">' + esc(j.surname) + 'さん（' + lifeJoinKiki_() + '期）を登録済みです。</p>';
+}
+html += '</div>';
+html += '<div class="card" style="margin-top:10px;"><b>手順2：車の登録（任意）</b>' + (j.carDone? ' <span style="color:#2e7d32;font-weight:700;">✓ 登録済み</span>': (j.carSkip? ' <span style="color:#2e7d32;font-weight:700;">✓ 車なし</span>': ''));
+if (j.famId &&!j.carDone &&!j.carSkip) {
+html += '<label class="field"><span>車種</span><input type="text" id="lj-car"></label>' +
+'<label class="field"><span>定員（道具車・サポート道具車時）</span><input type="number" id="lj-cappe" min="0"></label>' +
+'<label class="field"><span>定員（運転手除く）</span><input type="number" id="lj-capp" min="0"></label>' +
+'<button class="sub" type="button" onclick="lifeJoinStep2_()">車を登録する</button> <button class="sub" type="button" onclick="lifeJoin_.carSkip=true; renderLife_();">車なし</button>';
+}
+html += '</div>';
+var coll = j.famId? lifeJoinCollision_(): false;
+html += '<div class="card" style="margin-top:10px;"><b>手順3：アカウント作成</b>' + (j.accounts.length? ' <span style="color:#2e7d32;font-weight:700;">✓ 完了</span>': '');
+if (j.famId &&!j.accounts.length) {
+html += '<p class="note" style="margin:4px 0;">ログインIDは「期-苗字ローマ字+父1/母2」の形で自動生成されます。</p>' +
+(coll? '<p class="note" style="margin:4px 0;color:#b03a3a;">同じ姓で同じ期の家族がいます。子供の名前の頭文字（ローマ字1文字）を入れてください。</p><label class="field"><span>頭文字</span><input type="text" id="lj-initial" maxlength="1" value="' + esc(j.initial || '') + '" onchange="lifeJoin_.initial=this.value.toLowerCase()"></label>': '') +
+'<label style="display:block;margin:4px 0;"><input type="checkbox" id="lj-wantf" checked style="width:20px;height:20px;"> 父のアカウントを作る</label>' +
+'<label style="display:block;margin:4px 0;"><input type="checkbox" id="lj-wantm" checked style="width:20px;height:20px;"> 母のアカウントを作る</label>' +
+'<button class="primary" type="button" style="width:100%;" onclick="lifeJoinStep3_()">アカウントを作成する</button>';
+}
+html += lifeJoinAcctHtml_() + '</div>';
+html += '<div class="card" style="margin-top:10px;"><b>手順4：サポート申告の案内</b>' + (j.supChoice? ' <span style="color:#2e7d32;font-weight:700;">✓ 完了</span>': '');
+if (j.famId &&!j.supChoice) {
+var per = supPeriod_();
+html += '<p class="note" style="margin:4px 0;">' + (per? '現在の期間：' + esc(supPeriodLabel_(per)) + (per.assigned_at? '（割当て済みのため、案内は出せません）': ''): '受付中の期間がありません。') + '</p>' +
+(per &&!per.assigned_at? '<label class="field"><span>回答期日</span><input type="date" id="lj-deadline" value="' + esc(per.end_date || '') + '"></label><button class="sub" type="button" onclick="lifeJoinStep4_(true)">今の期間に含めて案内を出す</button> ': '') +
+'<button class="sub" type="button" onclick="lifeJoinStep4_(false)">含めない（次の期間から）</button>';
+}
+html += '</div>';
+var canDone =!!j.famId && j.accounts.length > 0 &&!!j.supChoice;
+html += '<div style="margin-top:12px;"><button class="primary" type="button" style="width:100%;' + (canDone? '': 'opacity:.55;') + '"' + (canDone? ' onclick="lifeJoin_.done=true; renderLife_();"': ' disabled') + '>入団手続きを完了する</button>' + (canDone? '': '<p class="note">手順1・3・4が終わると押せます（手順2は任意）。</p>') + '</div>';
+return html;
+}
+async function lifeJoinStep1_(){
+var j = lifeJoin_;
+j.surname = (document.getElementById('lj-surname') || {}).value || j.surname;
+j.yomi = (document.getElementById('lj-yomi') || {}).value || j.yomi;
+j.romaji = (document.getElementById('lj-romaji') || {}).value || j.romaji;
+j.playerName = (document.getElementById('lj-pname') || {}).value || j.playerName;
+if (!j.surname ||!j.playerName ||!j.romaji) { alert('姓・選手の名前・苗字のローマ字を入れてください。'); return;}
+var kiki = lifeJoinKiki_();
+var rf = await sb.from('families').insert({ name: j.surname, yomi: j.yomi, kiki: kiki}).select();
+if (rf.error) { alert('家族の登録でエラー: ' + rf.error.message); return;}
+var fam = rf.data[0];
+var rp = await sb.from('players').insert({ family_id: fam.id, name: j.playerName, kiki: kiki});
+if (rp.error) { alert('選手の登録でエラー: ' + rp.error.message); return;}
+j.famId = fam.id;
+await load();
+renderLife_(); peOkPopup_('家族と選手を登録しました');
+}
+async function lifeJoinStep2_(){
+var j = lifeJoin_;
+var label = ((document.getElementById('lj-car') || {}).value || '').trim();
+if (!label) { alert('車種を入れるか、「車なし」を押してください。'); return;}
+var capp = parseInt((document.getElementById('lj-capp') || {}).value, 10);
+var cappe = parseInt((document.getElementById('lj-cappe') || {}).value, 10);
+var r = await sb.from('cars').insert({ family_id: j.famId, is_team_car: false, label: label, model: label, capacity_players: isNaN(capp)? null: capp, capacity_players_equip: isNaN(cappe)? null: cappe, active: true});
+if (r.error) { alert('車の登録でエラー: ' + r.error.message); return;}
+j.carDone = true; await load(); renderLife_(); peOkPopup_('車を登録しました');
+}
+async function lifeJoinStep3_(){
+var j = lifeJoin_;
+if (lifeJoinCollision_() &&!j.initial) { alert('同じ姓で同じ期の家族がいます。子供の名前の頭文字（ローマ字1文字）を入れてください。'); return;}
+var targets = [];
+if ((document.getElementById('lj-wantf') || {}).checked) targets.push({ digit: '1', name: j.surname + '父'});
+if ((document.getElementById('lj-wantm') || {}).checked) targets.push({ digit: '2', name: j.surname + '母'});
+if (!targets.length) { alert('作るアカウントを選んでください。'); return;}
+j.accounts = [];
+for (var i = 0; i < targets.length; i++) {
+try {
+var r = await efCall_('create_account', { email_base: lifeJoinEmailBase_(targets[i].digit), display_name: targets[i].name, family_id: j.famId});
+j.accounts.push({ name: targets[i].name, email: r.email, password: r.password});
+} catch (e) { alert('アカウント作成でエラー: ' + e.message); renderLife_(); return;}
+}
+await loadAcctAdmin_();
+renderLife_(); peOkPopup_('アカウントを作成しました');
+}
+async function lifeJoinStep4_(include){
+var j = lifeJoin_;
+if (include) {
+var per = supPeriod_();
+if (per &&!per.assigned_at) {
+var dl = (document.getElementById('lj-deadline') || {}).value || per.end_date;
+var r = await sb.from('support_notices').insert({ period_id: per.id, deadline: dl});
+if (r.error) { alert('案内を出せませんでした: ' + r.error.message); return;}
+}
+}
+j.supChoice = include? 'in': 'out';
+renderLife_();
+}
 // ===== Stage 5 (6)：係の申請（本人）とアカウント管理（管理者） =====
 // 申請できる係（admin は申請対象にしない。管理者はアカウント一覧側で付け外しする）
 var REQ_ROLES_ = ['配信', '配車', '道具', 'グランド', '会計', 'サポート', 'staff'];
@@ -9236,7 +9496,7 @@ var KAKARI_ROLES_ = {
   ground: ['グランド'],
   equip: ['道具'],
   masters: ['admin'], feedback: ['admin'],
-  acctadmin: ['admin'],
+  acctadmin: ['admin'], life: ['admin'],
   stafftop: ['staff']
 };
 var pendingEntryCb_ = null;
