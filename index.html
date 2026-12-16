@@ -1009,17 +1009,6 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 <div id="staffBackBar" style="display:none;"><button type="button" onclick="goStaffTop_()">スタッフ専用トップに戻る</button></div>
 <div id="supPrintOverlay"></div>
 
-<div id="passGate" style="display:none;position:fixed;inset:0;background:rgba(20,30,45,.55);z-index:200;align-items:flex-start;justify-content:center;padding:60px 16px 16px;">
-  <div class="card" style="max-width:420px;width:100%;margin:0;">
-    <h3 style="margin-top:0;" id="pgTitle">パスワード</h3>
-    <p class="note" id="pgNote"></p>
-    <div class="field"><span>パスワード</span><input type="password" id="pgInput" autocomplete="off" style="font-size:16px;width:100%;box-sizing:border-box;display:block;"></div>
-    <p class="msg" id="pgMsg" style="color:#b03a3a;"></p>
-    <div class="btn-row" style="display:flex;gap:8px;">
-      <button type="button" class="primary" id="pgOk" style="flex:1;width:auto;">開く</button>
-    </div>
-  </div>
-</div>
 <div id="placeModal" style="display:none;position:fixed;inset:0;background:rgba(20,30,45,.55);z-index:200;overflow:auto;padding:60px 16px 16px;">
   <div class="pi-card" id="placeModalCard"></div>
 </div>
@@ -1069,30 +1058,6 @@ body.parent.pub-on main section#view-pub { display: block !important; }
     <div class="btn-row" id="authSignUpRow" style="display:none;gap:8px;">
       <button type="button" class="primary" style="flex:1;width:auto;" onclick="authSignUp_()">アカウントを作成</button>
       <button type="button" class="sub auth-cancel" style="flex:1;width:auto;" onclick="authDlgClose_()">キャンセル</button>
-    </div>
-  </div>
-</div>
-<div id="famPick" style="display:none;">
-  <div class="att-pick-dim" onclick="famPickLater_()"></div>
-  <div class="att-pick-sheet">
-    <div class="att-pick-grab"></div>
-    <button type="button" class="fp-close" aria-label="閉じる" onclick="famPickLater_()">×</button>
-    <h3 style="margin:0 0 4px;">家族を選んでください</h3>
-    <p class="note" style="margin:0 0 8px;">最初に1回だけ、あなたの家族を選んでください。選ぶときに家族PIN（4桁）が必要です。PINは係から配られた番号です。</p>
-    <div id="famPickList"></div>
-    <div style="margin-top:12px;"><button type="button" class="sub fp-later" onclick="famPickLater_()">あとで選ぶ</button></div>
-    <p class="fp-kakari-note">係のアカウントがある方は「あとで選ぶ」を押して、係メニューからログインしてください。家族が自動で入ります。</p>
-  </div>
-</div>
-<div id="pinDlg" style="display:none;position:fixed;inset:0;background:rgba(20,30,45,.55);z-index:1001;align-items:flex-start;justify-content:center;padding:60px 16px 16px;">
-  <div class="card" style="max-width:420px;width:100%;margin:0;">
-    <h3 style="margin-top:0;">家族PINの入力</h3>
-    <p class="note" id="pinFamLabel"></p>
-    <div class="field"><span>家族PIN（4桁）</span><input type="password" id="pinInput" inputmode="numeric" autocomplete="off" maxlength="4" style="font-size:16px;width:100%;box-sizing:border-box;display:block;"></div>
-    <p class="msg" id="pinMsg" style="color:#b03a3a;"></p>
-    <div class="btn-row" style="display:flex;gap:8px;">
-      <button type="button" class="primary" style="flex:1;width:auto;" onclick="pinSubmit_()">確認する</button>
-      <button type="button" class="sub" style="flex:1;width:auto;" onclick="pinCancel_()">キャンセル</button>
     </div>
   </div>
 </div>
@@ -1621,7 +1586,6 @@ modal.style.display = 'block';
 }
 function closePlaceInfo_(){ var m = document.getElementById('placeModal'); if (m) m.style.display = 'none';}
 function toggleCars_(){ var pl = planById_(detailId); (groups[pl.id] || []).forEach(function(g){ var el = document.getElementById('cars-' + g.id); if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none'; }); }
-function notYet_(){ alert('再現プロジェクト版では、まだ作っていません'); }
 function goAtt(pid){ curAtt = pid; tabGo('att'); }
 // 【155】連絡先カードはアコーディオン（普段は見出し1行、タップで開閉）
 var pubContactOpen = false;
@@ -3299,10 +3263,6 @@ function updText_(row){
   if (row.updated_at) { var d = new Date(row.updated_at); when = '（' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + '）'; }
   return '最終更新：' + userName_(row.updated_by) + 'さん' + when;
 }
-function updInfoHtml_(row){
-  var t = updText_(row);
-  return t ? '<p class="note" style="margin-top:6px;">' + esc(t) + '</p>' : '';
-}
 function updSuffix_(row){
   if (!row || !row.updated_by) return '';
   return ' ｜ 更新：' + esc(userName_(row.updated_by)) + 'さん';
@@ -3368,7 +3328,6 @@ function renderSupport_(){
       return '<div class="mod-row" style="cursor:pointer;" onclick="pickSupFam_(\'' + f.id + '\'); sdPickerClose_();"><div class="mod-r1"><b>' + esc(famLabel_(f)) + 'さん</b>' + (fid === f.id ? '<span class="mpill ok" style="margin-left:auto;">表示中</span>' : '') + '</div></div>';
     }).join('') + '</div></div></div>';
 }
-function sdPickerOpen_(){ var pk = document.getElementById('sd-picker'); if (pk) pk.style.display = 'block'; }
 function sdPickerClose_(){ var pk = document.getElementById('sd-picker'); if (pk) pk.style.display = 'none'; }
 function supGradesOn_(fid, ds){
   var d0 = new Date(ds + 'T00:00:00');
@@ -6515,35 +6474,9 @@ function eqOpenList_(listId){
   if (stages.length && !stages.some(function(sg){ return sg.key === eqStage; })) eqStage = 'load';
   renderEquip_();
 }
-function eqCandidates_(pl){
-  var out = [];
-  function add(nm){ if (nm && out.indexOf(nm) < 0) out.push(nm); }
-  asDefs_(pl).forEach(function(def){
-    if (EQUIP_ROLES.indexOf(String(def.role || '').split('・')[0]) >= 0) add(def.driver);
-  });
-  supAssign.filter(function(a){ return a.date === pl.date; }).forEach(function(a){
-    var f = famById_(a.family_id);
-    if (f) { add(f.name + '父'); add(f.name + '母'); }
-  });
-  Object.keys(planStaff[pl.id] || {}).forEach(function(gn){
-    ((planStaff[pl.id][gn] || {}).staff_names || []).forEach(add);
-  });
-  staffList.forEach(function(s){ add(s.name); });
-  return out;
-}
 function eqActor_(){
   // 【431】チェックする人はログイン中のアカウントで固定（なりすまし防止）
   return myDisplayName_() || '';
-}
-function eqActorRowHtml_(pl){
-  var cands = eqCandidates_(pl);
-  var cur = eqActor || '';
-  var inList = cands.indexOf(cur) >= 0;
-  var opts = cands.map(function(c){ return '<option value="' + esc(c) + '"' + (c === cur ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('');
-  opts += '<option value="__free"' + (cur && !inList ? ' selected' : '') + '>その他（自由入力）</option>';
-  return '<div style="display:flex;gap:6px;align-items:center;margin-top:10px;flex-wrap:wrap;"><span style="font-size:12px;color:#66707c;">チェックする人</span>' +
-    '<select id="eqActorSel" style="flex:none;width:auto;max-width:220px;height:40px;font-size:15px;" onchange="eqActorChange_()">' + opts + '</select>' +
-    '<input type="text" id="eqActorFree" placeholder="名前" value="' + esc(cur && !inList ? cur : '') + '" style="flex:1;min-width:120px;height:40px;font-size:15px;' + (cur && !inList ? '' : 'display:none;') + '" oninput="eqActor=this.value"></div>';
 }
 function eqActorChange_(){
   var sel = document.getElementById('eqActorSel');
@@ -8223,7 +8156,6 @@ ta.select();
 if (navigator.clipboard) navigator.clipboard.writeText(ta.value).then(function(){ nSetStatus_('コピーしました。', true); }, function(){ document.execCommand('copy'); nSetStatus_('コピーしました。', true); });
 else { document.execCommand('copy'); nSetStatus_('コピーしました。', true); }
 }
-function pickFam(pid, fid){ selFam[pid] = fid; delete selResp[pid]; delete selSt[pid]; delete attDirtyPlans[pid]; delete attTextDraft[pid]; profile.familyId = fid || ''; saveProfile_(); renderAtt_(); }
 function pickSt(pid, plid, v){ selSt[pid] = selSt[pid] || {}; selSt[pid][plid] = v; attDirtyPlans[pid] = 1; }
 function pickResp(pid, key, v){
   if (!selResp[pid]) selResp[pid] = respOf_(pid, selFam[pid]);
@@ -8378,40 +8310,12 @@ async function qAll_(table, ord1, ord2){
   return { data: all, error: null };
 }
 var loadTried_ = 0;
-var passFlags = {};
 var pgCb_ = null, pgRole_ = '';
-async function loadPassFlags_(){
-  var roles = ['page', 'admin', 'staff', 'account'];
-  try {
-    var rs = await Promise.all(roles.map(function(r){ return sb.rpc('has_pass', { p_role: r }); }));
-    roles.forEach(function(r, i){ passFlags[r] = !!(rs[i] && rs[i].data); });
-  } catch (e) { roles.forEach(function(r){ passFlags[r] = false; }); }
-}
-function passRemembered_(role){
-  try {
-    if (role === 'page') return localStorage.getItem('repro_pass_page') === '1';
-    return sessionStorage.getItem('repro_pass_' + role) === '1';
-  } catch (e) { return false; }
-}
 function passRemember_(role){
   try {
     if (role === 'page') localStorage.setItem('repro_pass_page', '1');
     else sessionStorage.setItem('repro_pass_' + role, '1');
   } catch (e) {}
-}
-function ensurePass_(role, title, note, cb){
-  if (!passFlags[role] || passRemembered_(role)) { cb(); return; }
-  showPassGate_(role, title, note, cb);
-}
-function showPassGate_(role, title, note, cb){
-  pgRole_ = role; pgCb_ = cb;
-  document.getElementById('pgTitle').textContent = title;
-  document.getElementById('pgNote').textContent = note || '';
-  document.getElementById('pgInput').value = '';
-  document.getElementById('pgMsg').textContent = '';
-  var g = document.getElementById('passGate');
-  g.style.display = 'flex';
-  setTimeout(function(){ var i = document.getElementById('pgInput'); if (i) i.focus(); }, 50);
 }
 // --- Stage 5 案B: 匿名セッション＋パス通過の印（pass_ok クレーム） ---
 var bootSessionP_ = null;
@@ -8427,86 +8331,12 @@ async function bootSession_(){
   } catch (e) { return null; }
 }
 function isAnonUser_(){ return !!(authUser && authUser.is_anonymous); }
-async function sessionHasPassClaim_(){
-  try {
-    var s = await sb.auth.getSession();
-    var tok = (s && s.data && s.data.session) ? (s.data.session.access_token || '') : '';
-    if (!tok) return false;
-    var parts = tok.split('.');
-    if (parts.length !== 3) return false;
-    var b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    while (b64.length % 4) b64 += '=';
-    var json = decodeURIComponent(atob(b64).split('').map(function(c){ return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2); }).join(''));
-    var payload = JSON.parse(json);
-    return payload.pass_ok === true || payload.pass_ok === 'true';
-  } catch (e) { return false; }
-}
-async function grantPassClaim_(input){
-  try {
-    if (authUser && !isAnonUser_()) return; // 係・スタッフは is_team_user() で読めるので印は不要
-    var s = await sb.auth.getSession();
-    if (!s || !s.data || !s.data.session) {
-      var ra = await sb.auth.signInAnonymously();
-      if (ra && ra.data && ra.data.user) authUser = ra.data.user;
-      s = await sb.auth.getSession();
-    }
-    if (!s || !s.data || !s.data.session) return;
-    var r = await sb.rpc('grant_pass', { p_role: 'page', p_input: input });
-    if (r && r.data === true) {
-      var rr = await sb.auth.refreshSession();
-      if (rr && rr.data && rr.data.session) authUser = rr.data.session.user;
-    }
-  } catch (e) {}
-}
 /* ===== 【278】全面ログイン制：未ログインならログインゲートを出す ===== */
 function showLoginGate_(){
   if (staffEntryWanted_()) authTitleRole_ = 'staff';
   authDlgOpen_('このツールは登録済みアカウント専用です。管理者から受け取ったログインIDとパスワードを入力してください。');
   var d = document.getElementById('authDlg'); if (d) d.classList.add('gate-mode');
   if (!staffEntryWanted_()) { var t = document.getElementById('authDlgTitle'); if (t) t.textContent = 'ログイン'; }
-}
-async function recheckPassGate_(cb){
-  if (!passFlags['page']) { if (cb) cb(); return; }
-  if (bootSessionP_) { try { await bootSessionP_; } catch (e) {} }
-  // 【133】実アカウント（係・スタッフ）でログイン中なら、印が無くてもパス通過済みとして扱う。
-  // grantPassClaim_ は匿名専用（実アカウントは is_team_user() で読めるため印を付けない）ので、
-  // 実アカウントのセッションには永久に印が付かず、この判定が無いと再読込のたびにゲートが出る。
-  try {
-    var cs = await sb.auth.getSession();
-    var cu = (cs && cs.data && cs.data.session) ? cs.data.session.user : null;
-    if (cu && !cu.is_anonymous) { if (cb) cb(); return; }
-  } catch (e) {}
-  if (passRemembered_('page') && await sessionHasPassClaim_()) { if (cb) cb(); return; }
-  showPassGate_('page', '活動サポートツール', '入口のパスワードを入力してください。', cb || function(){});
-}
-async function pgSubmit_(){
-  var v = document.getElementById('pgInput').value;
-  var msg = document.getElementById('pgMsg');
-  if (!v) { msg.textContent = 'パスワードを入力してください。'; return; }
-  msg.textContent = '確認中…';
-  var r = await sb.rpc('check_pass', { p_role: pgRole_, p_input: v });
-  if (r && r.data === true) {
-    var okRole = pgRole_;
-    passRemember_(okRole);
-    document.getElementById('passGate').style.display = 'none';
-    var cb = pgCb_; pgCb_ = null;
-    if (okRole === 'page') {
-      // Stage 5: パス通過の印（pass_ok クレーム）をもらってからデータを読み直す
-      await grantPassClaim_(v);
-      load();
-    }
-    if (cb) cb();
-  } else {
-    msg.textContent = 'パスワードが違います。';
-  }
-}
-function pgClose_(){ document.getElementById('passGate').style.display = 'none'; pgCb_ = null; if (pgCancelHook_) { var h = pgCancelHook_; pgCancelHook_ = null; h(); } }
-var pgCancelHook_ = null;
-function passGateP_(role, title, note){
-  return new Promise(function(res){
-    ensurePass_(role, title, note, function(){ pgCancelHook_ = null; res(true); });
-    if (passFlags[role] && !passRemembered_(role)) pgCancelHook_ = function(){ res(false); };
-  });
 }
 var profile = { familyId: '', role: '', roles: [] };
 try { var pj = JSON.parse(localStorage.getItem('repro_profile') || '{}'); if (pj && typeof pj === 'object') { profile = { familyId: pj.familyId || '', role: pj.role || '', roles: Array.isArray(pj.roles) ? pj.roles : (pj.role ? [pj.role] : []) }; } } catch (e) {}
@@ -8601,43 +8431,8 @@ function adoptProfileFamily_(){
   famBarSync_();
   try { render(); renderSupport_(); } catch (e) {}
 }
-// 家族PIN（Stage 5・項目60と一体）：家族の選択/変更は check_family_pin RPC で照合してから適用する
-var pinFamId_ = '', pinOkCb_ = null, pinCancelCb_ = null;
-function famPinGate_(fid, onOk, onCancel){
-  if (!fid || fid === myFamId_()) { if (onOk) onOk(); return; }
-  pinFamId_ = fid; pinOkCb_ = onOk || null; pinCancelCb_ = onCancel || null;
-  var f = famById_(fid);
-  var lb = document.getElementById('pinFamLabel'); if (lb) lb.textContent = '「' + (f ? famLabel_(f) : '') + '」さんの家族PIN（4桁）を入力してください。';
-  var inp = document.getElementById('pinInput'); if (inp) inp.value = '';
-  var m = document.getElementById('pinMsg'); if (m) m.textContent = '';
-  var d = document.getElementById('pinDlg'); if (d) d.style.display = 'flex';
-  setTimeout(function(){ var i = document.getElementById('pinInput'); if (i) i.focus(); }, 50);
-}
-function pinDlgClose_(ok){
-  var d = document.getElementById('pinDlg'); if (d) d.style.display = 'none';
-  var okc = pinOkCb_, cc = pinCancelCb_; pinOkCb_ = null; pinCancelCb_ = null; pinFamId_ = '';
-  if (ok) { if (okc) okc(); } else if (cc) cc();
-}
-function pinCancel_(){ pinDlgClose_(false); }
-async function pinSubmit_(){
-  var inp = document.getElementById('pinInput');
-  var msg = document.getElementById('pinMsg');
-  var v = inp ? String(inp.value || '').trim() : '';
-  var digitsOnly = v.length === 4 && v.split('').every(function(c){ return c >= '0' && c <= '9'; });
-  if (!digitsOnly) { if (msg) msg.textContent = '4桁の数字を入力してください。'; return; }
-  if (msg) msg.textContent = '確認中…';
-  var r = null;
-  try { r = await sb.rpc('check_family_pin', { p_family_id: pinFamId_, p_pin: v }); } catch (e) {}
-  if (r && r.data === true) { pinDlgClose_(true); return; }
-  if (msg) msg.textContent = (r && r.error) ? '確認できませんでした。通信状態を確認してもう一度お試しください。' : 'PINが違います。係に確認してください。';
-}
-function applyFamily_(fid){
-  profile.familyId = fid || '';
-  saveProfile_();
-  plans.forEach(function(pl){ selFam[pl.id] = profile.familyId; });
-  render(); renderSupport_(); renderStaff_();
-}
-// 初回アクセス時の家族選択（項目60）：入口パス通過後、家族未選択なら一度だけピッカーを出す
+// 【444】旧・家族選択ピッカー＋家族PIN照合は全面ログイン制（278）で廃止し削除済み。
+// 家族未登録のアカウントには、一度だけ連絡先の案内メッセージを出す
 var famPickShown_ = false;
 function maybeShowFamPicker_(){
   if (famPickShown_) return;
@@ -8649,19 +8444,6 @@ function maybeShowFamPicker_(){
   famPickShown_ = true;
   showMsg('家族が登録されていません。管理者に連絡してください。', true);
 }
-function famPickOpen_(){
-  var list = document.getElementById('famPickList'); if (!list) return;
-  list.innerHTML = families.map(function(f, i){
-    return '<div class="mod-row" style="cursor:pointer;" onclick="famPickChooseIdx_(' + i + ')"><div class="mod-r1"><b>' + esc(famLabel_(f)) + 'さん</b><span class="menu-chev" style="margin-left:auto;">›</span></div></div>';
-  }).join('');
-  var pk = document.getElementById('famPick'); if (pk) pk.style.display = 'block';
-}
-function famPickChooseIdx_(i){ var f = families[i]; if (f) famPickChoose_(f.id); }
-function famPickChoose_(fid){
-  famPinGate_(fid, function(){ applyFamily_(fid); famPickClose_(); }, function(){});
-}
-function famPickClose_(){ var pk = document.getElementById('famPick'); if (pk) pk.style.display = 'none'; }
-function famPickLater_(){ famPickClose_(); }
 // 項目55/68：閲覧のみ（.kakari-ro）の係ビューでは、閲覧操作（.ro-ok／戻るリンク）以外のクリックを止める（div の onclick 編集操作も含む）
 // 【154②】そのクリックが編集操作（ボタン等）らしい場合は、黙って止めずにログイン要求／権限なしメッセージを出す
 document.addEventListener('click', function(e){
@@ -8705,9 +8487,6 @@ document.addEventListener('focusout', function(){ setTimeout(vvFix_, 350); });
 window.addEventListener('pageshow', function(){ vvFix_(); setTimeout(vvFix_, 400); });
 document.addEventListener('visibilitychange', function(){ if (!document.hidden) { vvFix_(); setTimeout(vvFix_, 400); } });
 window.addEventListener('focus', function(){ setTimeout(vvFix_, 150); });
-document.getElementById('pgOk').addEventListener('click', pgSubmit_);
-document.getElementById('pgInput').addEventListener('keydown', function(e){ if (e.key === 'Enter') pgSubmit_(); });
-document.getElementById('pinInput').addEventListener('keydown', function(e){ if (e.key === 'Enter') pinSubmit_(); });
 var authUser = null;
 var authReady_ = false;
 var myRoles = [];
@@ -9800,7 +9579,6 @@ bootSessionP_.then(function(sess){
   if (sess && sess.user && !sess.user.is_anonymous) { load(); }
   else { showLoginGate_(); }
 });
-loadPassFlags_();
 initAuth_();
 if (staffEntryWanted_()) staffIconApply_();
 var h = location.hash.replace('#',''); if (['att','support'].indexOf(h) >= 0) tabGo(h); else if (h === 'staff' && !staffEntryWanted_()) tabGo('staff');
