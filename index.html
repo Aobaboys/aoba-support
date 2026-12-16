@@ -698,7 +698,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   #view-ground input[type="date"], #view-ground input[type="time"], #view-ground input[type="number"] { width:100%; box-sizing:border-box; height:48px; min-width:0; font-size:16px; }
   /* 【245】iOS Safariの日付/時刻入力は固有サイズではみ出すため、グリッドで列幅を固定し内部表示もリセットする */
   .todo-row { display:flex; align-items:center; gap:8px; padding:9px 0; border-top:1px solid #eef1f6; cursor:pointer; font-size:14px; }
-  .notif-entry { display:flex; align-items:center; gap:8px; cursor:pointer; margin-bottom:10px; }
+  .notif-entry { display:flex; align-items:center; gap:8px; cursor:pointer; margin-top:10px; margin-bottom:10px; }
   .notif-badge { background:#e0342b; color:#fff; font-size:12px; font-weight:800; min-width:22px; height:22px; border-radius:11px; display:flex; align-items:center; justify-content:center; padding:0 6px; }
   .notif-row { display:flex; gap:10px; align-items:flex-start; cursor:pointer; margin-bottom:8px; }
   .notif-kind { flex:none; font-size:11px; font-weight:800; border-radius:8px; padding:3px 8px; margin-top:1px; }
@@ -1544,11 +1544,11 @@ var upd = pubHasUpdate_(pl)? pubFmtUpdated_(pl): '';
 var chips = '';
 if (confs[pl.id]) chips += '<span class="pub-chip car">🚗 配車</span>';
 if (eqAllConf_(pl)) chips += '<span class="pub-chip eq">🧰 道具リスト</span>';
-var attBtn = (pl.status === '中止' || past || staffModeOn_())
+var attBtn = (pl.status === '中止' || past || staffModeOn_() || !myFamId_())
 ? '<button class="primary" type="button" disabled style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;opacity:.55;">出欠を入力 ›</button>'
 : '<button class="primary" type="button" style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;" onclick="goAtt(\'' + pl.id + '\')">出欠を入力 ›</button>';
 var attBtn2 = hasRole_('配信')
-? '<div style="display:flex;flex-direction:column;gap:8px;align-items:stretch;">' + attBtn + '<button class="sub" type="button" style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;" onclick="openPlanEdit(\'' + pl.id + '\')">予定更新 ›</button></div>'
+? '<div style="display:flex;flex-direction:column;gap:8px;align-items:stretch;">' + attBtn + '<button class="sub" type="button" style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;" onclick="openPlanEdit(\'' + pl.id + '\')">予定更新 ›</button>' + (pl.status !== '中止' ? '<button class="sub" type="button" style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;" onclick="openNoticeChange_(\'' + pl.id + '\')">変更のお知らせを作る</button>' : '') + '</div>'
 : attBtn;
 var html = '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="pubBack_();return false;">‹ 予定一覧</a></div>' +
 '<div class="card" style="margin-top:10px;"><div style="display:flex;gap:12px;align-items:flex-start;">' + dateBlock_(pl.date) +
@@ -5005,13 +5005,17 @@ function repNew_(){
 }
 function repDateCandidates_(){
   var seen = {}, out = [];
+  var today430 = todayStr_();
   plans.forEach(function(pl){
     var ds = pl.date;
     if (!ds || seen[ds]) return;
+    if (pl.status === '中止') return;
     seen[ds] = 1;
+    if (ds >= today430) return;
     var w = new Date(ds + 'T00:00:00').getDay();
     if (w !== 0 && w !== 6 && !holidays_[ds]) return;
     if (reportSubmitted_(ds)) return;
+    if (!repCanEditDate_(ds)) return;
     out.push(ds);
   });
   return out.sort(function(a, b){ return a < b ? 1 : -1; });
@@ -5027,7 +5031,7 @@ function repPickerOpen_(){
     var sel = ds === repDate;
     return '<div class="att-pick-row' + (sel ? ' sel' : '') + '" onclick="repPickerPick_(\'' + ds + '\')">' + dateBlock_(ds) +
       '<div class="att-pick-main"><div style="margin-bottom:2px;">' + (pl ? statusBadge_(pl.status) : '') + '</div>' + gl + '</div>' + (sel ? '<span class="att-pick-check">✓</span>' : '') + '</div>';
-  }).join('') || '<p class="note">対象の予定がありません。</p>';
+  }).join('') || '<p class="note">作れる日がありません。</p>';
   box.style.display = 'block';
 }
 function repPickerClose_(){ var b = document.getElementById('rp-picker'); if (b) b.style.display = 'none'; }
@@ -6610,10 +6614,14 @@ function renderEquip_(){
     var growRows = gs.map(function(gg){
       var k = gg.num || '';
       var gl2 = eqListFor_(pl.id, k);
-      if (eqROv_ && !(gl2 && (gl2.state === '確定' || gl2.state === '返却完了'))) return '';
       var chip = gl2 ? eqBadge2_(gl2.state) : '<span class="eq-badge none">🧰 未作成</span>';
-      var btn = gl2 ? '<button class="primary" type="button" style="width:auto;flex:none;white-space:nowrap;padding:0 16px;height:38px;" onclick="eqGroupOpen_(\'' + k + '\',\'' + gl2.id + '\')">開く</button>'
-        : (staffModeOn_() || eqROv_ ? '' : '<button class="sub" type="button" style="width:auto;flex:none;white-space:nowrap;padding:0 16px;height:38px;" onclick="eqGroupCreate_(\'' + k + '\')">作る</button>');
+      var btn = '';
+      if (gl2) {
+        var canOpen436 = !eqROv_ || gl2.state === '確定' || gl2.state === '返却完了';
+        if (canOpen436) btn = (eqListId === gl2.id) ? '<span class="note" style="white-space:nowrap;font-weight:700;">表示中</span>' : '<button class="primary" type="button" style="width:auto;flex:none;white-space:nowrap;padding:0 16px;height:38px;" onclick="eqGroupOpen_(\'' + k + '\',\'' + gl2.id + '\')">開く</button>';
+      } else if (!staffModeOn_() && !eqROv_) {
+        btn = '<button class="sub" type="button" style="width:auto;flex:none;white-space:nowrap;padding:0 16px;height:38px;" onclick="eqGroupCreate_(\'' + k + '\')">作る</button>';
+      }
       return '<div class="eq-grow"><span class="eq-grow-nm">' + esc(gg.num || '') + ' ' + esc((gg.places || []).join('・')) + '</span><span class="eq-grow-sp">' + chip + btn + '</span></div>';
     }).join('');
     if (!growRows) growRows = '<p class="note" style="margin:0;">確定した道具リストはまだありません。</p>';
@@ -8101,9 +8109,10 @@ function cancelStateHtml_(pl){
 // 【191】配信文作成画面のタイトル選択肢（候補＋現在のタイトルが候補に無ければ追加して保持する）
 function nTitleOptions_(pl){
   var cur = pl ? (pl.title || '') : '';
+  var sel441 = cur || (pl ? (pl.is_night ? PLAN_TITLES[1] : PLAN_TITLES[0]) : '');
   var opts = [''].concat(PLAN_TITLES);
   if (cur && opts.indexOf(cur) < 0) opts.push(cur);
-  return opts.map(function(t){ return '<option value="' + esc(t) + '"' + (t === cur ? ' selected' : '') + '>' + (t || '（未設定）') + '</option>'; }).join('');
+  return opts.map(function(t){ return '<option value="' + esc(t) + '"' + (t === sel441 ? ' selected' : '') + '>' + (t || '（未設定）') + '</option>'; }).join('');
 }
 async function nTitleChange_(){
   var pl = planById_(noticePlanId); if (!pl) return;
