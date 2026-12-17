@@ -7458,7 +7458,7 @@ function renderStaff_(){
     ['mc-orange', '🚪', 'o', '退団時ワークフロー', '割当・係の引き継ぎとアカウント停止', "openLife_('out')", '', hasRole_('admin') ? '' : ' ro-grey', 'adm'],
     ['mc-orange', '🌱', 'o', '入団時ワークフロー', '家族・選手・アカウントの登録', "openLife_('in')", '', hasRole_('admin') ? '' : ' ro-grey', 'adm'],
     ['mc-orange', '📅', 'o', '例外日', '平日でも通常扱いにする日', 'openNightExc_()', profBadge_('配信') + roChip_('nightexc'), roGreyCls_('nightexc')],
-    ['mc-green', '👤', 'g', 'スタッフ専用ページ', '', 'openStaffArea()', '', roGreyCls_('stafftop')],
+    ['mc-green', '👤', 'g', 'スタッフ専用ページ', '', 'openStaffArea()', '', roGreyCls_('stafftop'), 'adm2'],
     ['mc-orange', '📮', 'o', 'ご意見箱', '', 'openFeedback()', hasRole_('admin') && fbOpenN ? '<span class="notif-badge">' + fbOpenN + '</span>' : '', hasRole_('admin') ? '' : ' ro-grey', 'adm']
   ];
   if (loggedIn) {
@@ -7469,6 +7469,7 @@ function renderStaff_(){
   var own = [], oth = [], adm = [];
   cards.forEach(function(c){
     if (c[8] === 'adm') { if (hasRole_('admin')) adm.push(c); return; }
+    if (c[8] === 'adm2' && hasRole_('admin')) { adm.push(c); return; }
     if ((c[7] || '').indexOf('ro-grey') >= 0) oth.push(c); else own.push(c);
   });
   var html = authCardHtml_() +
