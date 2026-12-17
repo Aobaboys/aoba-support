@@ -1451,6 +1451,7 @@ if (line) out.push(line);
 return out;
 }
 function pubCarHtml_(pl){
+if (pl.is_night) return '';
 var dl = attDeadlineLabel_(pl);
 if (!dl) return '';
 var targets = pubCarTargets_(pl);
@@ -7567,6 +7568,7 @@ var d = String(g.members_note || '');
 return d.indexOf('3年生') >= 0 && d.indexOf('1年生') < 0 && d.indexOf('2年生') < 0;
 }
 function nCarRecruitGroups_(pl, gs){
+if (pl.is_night) return [];
 var md = nMd_(pl.date); var month = md? md.month: 0;
 var sepMar = month >= 9 || (month >= 1 && month <= 3);
 return gs.filter(function(g){
@@ -9337,7 +9339,7 @@ async function fetchPlanData_(ids, opts){
     q_(sb.from('eq_threads').select('*').in('plan_id', ids)),
     q_(sb.from('eq_messages').select('*').in('plan_id', ids).order('created_at'))
   ]));
-  var d = { groups: rs[0].data || [], att: rs[1].data || [], resp: rs[2].data || [], confs: rs[3].data || [], assigns: rs[4].data || [], planCars: rs[5].data || [], planStaff: rs[6].data || [], eqLists: rs[7].data || [], eqThreads: rs[8].data || [], eqMsgs: rs[9].data || [] };
+  var d = { grpPlanIds: ids, groups: rs[0].data || [], att: rs[1].data || [], resp: rs[2].data || [], confs: rs[3].data || [], assigns: rs[4].data || [], planCars: rs[5].data || [], planStaff: rs[6].data || [], eqLists: rs[7].data || [], eqThreads: rs[8].data || [], eqMsgs: rs[9].data || [] };
   var lids = d.eqLists.map(function(l){ return l.id; });
   if (lids.length && !(opts && opts.skipEqDetails)) {
     var dd = await fetchEqDetails_(lids);
@@ -9368,6 +9370,7 @@ function applyData_(d){
   normGrpRows_(d.planStaff, 'group_num');
   normGrpRows_(d.eqLists, 'group_num');
   if (d.plans) { plans = mergeArr_(plans, d.plans, function(r){ return r.id; }); plans.sort(function(a, b){ return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); }); }
+  if (d.grpPlanIds) d.grpPlanIds.forEach(function(pid){ groups[pid] = []; });
   if (d.groups) d.groups.forEach(function(g){ var a = (groups[g.plan_id] = groups[g.plan_id] || []); if (!a.some(function(x){ return x.id === g.id; })) a.push(g); });
   if (d.att) d.att.forEach(function(r){ (att[r.plan_id] = att[r.plan_id] || {})[r.player_id] = r.status; });
   if (d.resp) d.resp.forEach(function(r){ (resp[r.plan_id] = resp[r.plan_id] || {})[r.family_id] = r; });
