@@ -7427,6 +7427,7 @@ function dashNightOpen_(pid){
 var dcPlanId = '';
 function openAttFor_(pid){ curAtt = pid; tabGo('att'); }
 function openNoticeFor_(pid){ if (curViewKey_ === 'planedit' && peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; if (!enterKakariRole_('notice', function(){ openNoticeFor_(pid); })) return; noticePlanId = pid; renderNotice_(); showView_('notice'); window.scrollTo(0,0); }
+async function openNoticeChange_(pid){ if (curViewKey_ === 'planedit' && peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; if (!enterKakariRole_('notice', function(){ openNoticeChange_(pid); })) return; noticePlanId = pid; renderNotice_(); showView_('notice'); window.scrollTo(0,0); var sel = document.getElementById('n-title'); if (sel) { sel.value = '予定変更のお知らせ'; await nTitleChange_(); } }
 function menuCard_(cls, icon, icCls, title, sub, onclick, badge, cardCls){
   // 【185】チップはタイトル横の inline ではなく、カード右上の .menu-card-chips に置いて全カードで位置を統一する
   var chips = (badge || '').replace(/^\s+/, '');
