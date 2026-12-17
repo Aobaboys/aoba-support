@@ -7453,29 +7453,38 @@ function renderStaff_(){
     ['mc-green', '🏟️', 'g', 'グランド予約', '予約状況管理', 'openGround()', profBadge_('グランド') + roChip_('ground'), roGreyCls_('ground')],
     ['mc-orange', '🧮', 'o', '会計', '活動報告のチェック・取込', 'openAcctReports_()', profBadge_('会計') + roChip_('acct'), roGreyCls_('acct')],
     ['mc-purple', '🤝', 'p', 'サポート割当', '申告期間作成と自動割当', 'openSupAssign()', profBadge_('サポート') + roChip_('supassign'), roGreyCls_('supassign')],
-    ['mc-orange', '📚', 'b', 'マスタ管理', '', 'openMasters()', '', roGreyCls_('masters')],
-    ['mc-orange', '🔑', 'o', 'アカウント管理', '申請の承認・権限と家族の登録', 'openAcctAdmin()', hasRole_('admin') && pendingReqN ? '<span class="notif-badge">' + pendingReqN + '</span>' : '', hasRole_('admin') ? '' : ' ro-grey'],
-    ['mc-orange', '🚪', 'o', '退団時ワークフロー', '割当・係の引き継ぎとアカウント停止', "openLife_('out')", '', hasRole_('admin') ? '' : ' ro-grey'],
-    ['mc-orange', '🌱', 'o', '入団時ワークフロー', '家族・選手・アカウントの登録', "openLife_('in')", '', hasRole_('admin') ? '' : ' ro-grey'],
+    ['mc-orange', '📚', 'b', 'マスタ管理', '', 'openMasters()', '', roGreyCls_('masters'), 'adm'],
+    ['mc-orange', '🔑', 'o', 'アカウント管理', '申請の承認・権限と家族の登録', 'openAcctAdmin()', hasRole_('admin') && pendingReqN ? '<span class="notif-badge">' + pendingReqN + '</span>' : '', hasRole_('admin') ? '' : ' ro-grey', 'adm'],
+    ['mc-orange', '🚪', 'o', '退団時ワークフロー', '割当・係の引き継ぎとアカウント停止', "openLife_('out')", '', hasRole_('admin') ? '' : ' ro-grey', 'adm'],
+    ['mc-orange', '🌱', 'o', '入団時ワークフロー', '家族・選手・アカウントの登録', "openLife_('in')", '', hasRole_('admin') ? '' : ' ro-grey', 'adm'],
     ['mc-orange', '📅', 'o', '例外日', '平日でも通常扱いにする日', 'openNightExc_()', profBadge_('配信') + roChip_('nightexc'), roGreyCls_('nightexc')],
     ['mc-green', '👤', 'g', 'スタッフ専用ページ', '', 'openStaffArea()', '', roGreyCls_('stafftop')],
-    ['mc-orange', '📮', 'o', 'ご意見箱', '', 'openFeedback()', hasRole_('admin') && fbOpenN ? '<span class="notif-badge">' + fbOpenN + '</span>' : '', hasRole_('admin') ? '' : ' ro-grey']
+    ['mc-orange', '📮', 'o', 'ご意見箱', '', 'openFeedback()', hasRole_('admin') && fbOpenN ? '<span class="notif-badge">' + fbOpenN + '</span>' : '', hasRole_('admin') ? '' : ' ro-grey', 'adm']
   ];
   if (loggedIn) {
     cards.splice(10, 0,
       ['mc-purple', '📝', 'p', '係登録申請', '', 'openRoleReq()', '', ''],
       ['mc-purple', '🔒', 'p', 'パスワード変更', '', 'openPwChange_()', '', '']);
   }
-  var own = [], oth = [];
-  cards.forEach(function(c){ if ((c[7] || '').indexOf('ro-grey') >= 0) oth.push(c); else own.push(c); });
+  var own = [], oth = [], adm = [];
+  cards.forEach(function(c){
+    if (c[8] === 'adm') { if (hasRole_('admin')) adm.push(c); return; }
+    if ((c[7] || '').indexOf('ro-grey') >= 0) oth.push(c); else own.push(c);
+  });
   var html = authCardHtml_() +
     '<div class="st-sec">係メニュー</div>' +
     '<div class="menu-grid" id="staffMenuGrid">' +
     own.map(function(c){ return menuCard_(c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]); }).join('') +
     '</div>';
+  if (adm.length) {
+    html += '<div class="st-sec" style="margin-top:18px;">管理者メニュー</div>' +
+      '<div class="menu-grid">' +
+      adm.map(function(c){ return menuCard_(c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]); }).join('') +
+      '</div>';
+  }
   if (oth.length) {
-    html += '<div class="card oth-card"><div class="oth-hd" onclick="staffOthersToggle_()"><span>その他の係・管理</span><span class="oth-chev">' + (staffOthersOpen_ ? '閉じる' : '開く ›') + '</span></div>' +
-      '<div class="oth-sub">自分が担当でない係と、管理者向けの機能です</div>' +
+    html += '<div class="card oth-card"><div class="oth-hd" onclick="staffOthersToggle_()"><span>その他の係</span><span class="oth-chev">' + (staffOthersOpen_ ? '閉じる' : '開く ›') + '</span></div>' +
+      '<div class="oth-sub">自分が担当でない係です</div>' +
       (staffOthersOpen_ ? '<div class="oth-rows">' + oth.map(function(c){
         return '<div class="oth-row" onclick="' + c[5] + '"><div class="sup-ic ' + c[2] + '">' + c[1] + '</div><div class="oth-tx"><div class="oth-t">' + c[3] + '</div>' + (c[4] ? '<div class="oth-s">' + c[4] + '</div>' : '') + '</div>' + (c[6] ? '<div class="oth-chips">' + c[6] + '</div>' : '') + '<div class="oth-chev2">›</div></div>';
       }).join('') + '</div>' : '') +
