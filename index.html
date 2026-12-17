@@ -640,6 +640,8 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 <style>
   .view { display: none; } .view.active { display: block; }
   .kakari-ro-banner { background: #fdf0bd; border: 1px solid #f0d9a8; color: #7a5a12; border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 700; margin-bottom: 10px; }
+  .n-doc-row { display:flex; gap:6px; }
+  .n-doc-row button { flex:1; height:42px; border-radius:10px; font-size:14px; font-weight:700; margin:0; padding:0 4px; width:auto; }
   .aa-req-role { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1.5px solid #dfe4ec; border-radius:12px; margin-top:8px; font-size:16px; font-weight:700; }
   .aa-req-role input { width:20px; height:20px; }
   .aa-name-row { display:flex; align-items:baseline; gap:8px; }
@@ -7427,7 +7429,7 @@ function dashNightOpen_(pid){
 var dcPlanId = '';
 function openAttFor_(pid){ curAtt = pid; tabGo('att'); }
 function openNoticeFor_(pid){ if (curViewKey_ === 'planedit' && peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; if (!enterKakariRole_('notice', function(){ openNoticeFor_(pid); })) return; noticePlanId = pid; renderNotice_(); showView_('notice'); window.scrollTo(0,0); }
-async function openNoticeChange_(pid){ if (curViewKey_ === 'planedit' && peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; if (!enterKakariRole_('notice', function(){ openNoticeChange_(pid); })) return; noticePlanId = pid; renderNotice_(); showView_('notice'); window.scrollTo(0,0); var sel = document.getElementById('n-title'); if (sel) { sel.value = '予定変更のお知らせ'; await nTitleChange_(); } }
+function openNoticeChange_(pid){ if (curViewKey_ === 'planedit' && peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; if (!enterKakariRole_('notice', function(){ openNoticeChange_(pid); })) return; noticePlanId = pid; renderNotice_(); showView_('notice'); window.scrollTo(0,0); makeNoticeChange_(); }
 function menuCard_(cls, icon, icCls, title, sub, onclick, badge, cardCls){
   // 【185】チップはタイトル横の inline ではなく、カード右上の .menu-card-chips に置いて全カードで位置を統一する
   var chips = (badge || '').replace(/^\s+/, '');
@@ -7665,15 +7667,15 @@ var d = new Date(pl.date + 'T00:00:00');
 var dow = d.getDay();
 return dow!== 0 && dow!== 6;
 }
-function genNotice1_(pl){
+function genNotice1_(pl, titleArg){
 var md = nMd_(pl.date);
 var d = new Date(pl.date + 'T00:00:00');
 var dateLabel = md? (md.month + '/' + md.day): pl.date;
 var weekday = '(' + WEEKDAYS[d.getDay()] + ')';
 var gs = groups[pl.id] || [];
 var lines = [];
-var planTitle = String(pl.title || '').trim();
-lines.push('【' + dateLabel + weekday + (planTitle || '活動予定のお知らせ') + '】');
+var planTitle = (titleArg != null ? titleArg : PLAN_TITLES[0]);
+lines.push('【' + dateLabel + weekday + planTitle + '】');
 lines.push('');
 var carGroups = nCarRecruitGroups_(pl, gs);
 if (carGroups.length > 0) lines.push('配車のご協力をお願いします。');
@@ -7718,12 +7720,12 @@ nSupportLines_(pl).forEach(function(l){ lines.push(l);});
 nAbsenceLines_().forEach(function(l){ lines.push(l);});
 return lines.join('\n');
 }
-function genNightNotice_(pl){
+function genNightNotice_(pl, titleArg){
 var md = nMd_(pl.date);
 var d = new Date(pl.date + 'T00:00:00');
 var dateLabel = md? (md.month + '/' + md.day): pl.date;
 var weekday = '(' + WEEKDAYS[d.getDay()] + ')';
-var planTitle = String(pl.title || '').trim();
+var planTitle = (titleArg != null ? titleArg : PLAN_TITLES[1]);
 var gs = groups[pl.id] || [];
 var SEP = '--------------------------------------';
 var lines = [];
@@ -8002,23 +8004,6 @@ function cancelStateHtml_(pl){
   return '<p class="note">予定そのものを中止にする（取り消しも）ときは、予定入力画面の「予定の中止」から操作してください。ここでは中止文だけを作ります。</p>';
 }
 // 【191】配信文作成画面のタイトル選択肢（候補＋現在のタイトルが候補に無ければ追加して保持する）
-function nTitleOptions_(pl){
-  var cur = pl ? (pl.title || '') : '';
-  var sel441 = cur || (pl ? (pl.is_night ? PLAN_TITLES[1] : PLAN_TITLES[0]) : '');
-  var opts = [''].concat(PLAN_TITLES);
-  if (cur && opts.indexOf(cur) < 0) opts.push(cur);
-  return opts.map(function(t){ return '<option value="' + esc(t) + '"' + (t === sel441 ? ' selected' : '') + '>' + (t || '（未設定）') + '</option>'; }).join('');
-}
-async function nTitleChange_(){
-  var pl = planById_(noticePlanId); if (!pl) return;
-  var sel = document.getElementById('n-title'); if (!sel) return;
-  var v = sel.value;
-  if ((pl.title || '') === v) return;
-  var r = await sb.from('plans').update({ title: v, updated_at: new Date().toISOString() }).eq('id', pl.id);
-  if (r.error) { alert('タイトルの保存でエラー: ' + r.error.message); sel.value = pl.title || ''; return; }
-  pl.title = v;
-  nSetStatus_('タイトルを保存しました。', true);
-}
 function renderNotice_(){
 var box = document.getElementById('noticeBox'); if (!box) return;
 var pl = planById_(noticePlanId);
@@ -8029,12 +8014,15 @@ box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'st
 (pl? nPlanCardHtml_(pl): '<p class="note">予定がありません</p>') +
 '<div class="card" style="margin-top:10px;">' +
 // 【191】タイトル入力は配信文作成画面で持つ（初期値＝plans.title、変更したら即保存して生成にも使う）
-(pl? '<label class="field"><span>タイトル（配信文の見出し）</span><select id="n-title" onchange="nTitleChange_()">' + nTitleOptions_(pl) + '</select></label>': '') +
+
 '<div id="n-nightcar">' + (pl? nightcarHtml_(pl): '') + '</div>' +
-'<button class="primary" type="button" style="width:100%;" onclick="makeNotice1_()">予定のお知らせを作る</button>' +
+'<div class="n-doc-row">' +
+'<button class="primary" type="button" onclick="makeNotice1_()">予定</button>' +
+'<button class="sub" type="button" onclick="makeNoticeChange_()">変更</button>' +
 '<div style="height:8px"></div>' +
-(titleNight? '': '<button class="primary" type="button" style="width:100%;" onclick="makeNotice2_()">配車のお知らせを作る</button>') +
-'<p class="note">配信文の作成には、配信係の権限でログインが必要です。「予定のお知らせ」は、予定の日付（平日＝ナイター、土日祝と例外日＝通常）で週末／ナイターを判別します。タイトルはここで変更でき、変更すると保存されます。配車は、漏れチェックで問題があると先に警告が出ます（警告は配信文には入りません）。</p>' +
+(titleNight? '': '<button class="sub" type="button" onclick="makeNotice2_()">配車</button>') +
+'</div>' +
+'<p class="note">タップすると、そのお知らせ文が下に出ます。見出しは種類ごとに決まります（予定は通常／ナイターで自動、変更は『予定変更のお知らせ』固定）。配車は、漏れチェックで問題があると先に警告が出ます（警告は配信文には入りません）。</p>' +
 '<p class="note" id="n-gen-status" style="display:' + (noticeStatus? 'block': 'none') + ';margin:4px 0;color:' + (noticeStatusOk? '#2e7d32': '#b03a3a') + ';font-weight:bold;">' + esc(noticeStatus) + '</p>' +
 '<textarea id="n-text" class="notice" rows="14" readonly placeholder="ここに配信文が出ます"></textarea>' +
 '<div style="height:8px"></div>' +
@@ -8070,6 +8058,13 @@ var pl = planById_(noticePlanId); if (!pl) return;
 if (pl.status === '中止') { nSetStatus_('この予定は中止になっています。配信文は作れません。', false); return; }
 var night = isNight2_(pl);
 nSetText_(night? genNightNotice_(pl): genNotice1_(pl), night? 'ナイター文を作りました。': '週末予定を作りました。');
+}
+function makeNoticeChange_(){
+if (!hasRole_('配信')) { requireRole_('配信', function(){ makeNoticeChange_(); }); return; }
+var pl = planById_(noticePlanId); if (!pl) return;
+if (pl.status === '中止') { nSetStatus_('この予定は中止になっています。配信文は作れません。', false); return; }
+var night = isNight2_(pl);
+nSetText_(night? genNightNotice_(pl, PLAN_TITLES[2]): genNotice1_(pl, PLAN_TITLES[2]), '変更のお知らせを作りました。');
 }
 function makeNotice2_(){
 if (!hasRole_('配信')) { requireRole_('配信', function(){ makeNotice2_(); }); return; }
