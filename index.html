@@ -7455,8 +7455,8 @@ function renderStaff_(){
     ['mc-purple', '🤝', 'p', 'サポート割当', '申告期間作成と自動割当', 'openSupAssign()', profBadge_('サポート') + roChip_('supassign'), roGreyCls_('supassign')],
     ['mc-orange', '📚', 'b', 'マスタ管理', '', 'openMasters()', '', roGreyCls_('masters'), 'adm'],
     ['mc-orange', '🔑', 'o', 'アカウント管理', '申請の承認・権限と家族の登録', 'openAcctAdmin()', hasRole_('admin') && pendingReqN ? '<span class="notif-badge">' + pendingReqN + '</span>' : '', hasRole_('admin') ? '' : ' ro-grey', 'adm'],
-    ['mc-orange', '🚪', 'o', '退団時ワークフロー', '割当・係の引き継ぎとアカウント停止', "openLife_('out')", '', hasRole_('admin') ? '' : ' ro-grey', 'adm'],
     ['mc-orange', '🌱', 'o', '入団時ワークフロー', '家族・選手・アカウントの登録', "openLife_('in')", '', hasRole_('admin') ? '' : ' ro-grey', 'adm'],
+    ['mc-orange', '🚪', 'o', '退団時ワークフロー', '割当・係の引き継ぎとアカウント停止', "openLife_('out')", '', hasRole_('admin') ? '' : ' ro-grey', 'adm'],
     ['mc-orange', '📅', 'o', '例外日', '平日でも通常扱いにする日', 'openNightExc_()', profBadge_('配信') + roChip_('nightexc'), roGreyCls_('nightexc')],
     ['mc-green', '👤', 'g', 'スタッフ専用ページ', '', 'openStaffArea()', '', roGreyCls_('stafftop'), 'adm2'],
     ['mc-orange', '📮', 'o', 'ご意見箱', '', 'openFeedback()', hasRole_('admin') && fbOpenN ? '<span class="notif-badge">' + fbOpenN + '</span>' : '', hasRole_('admin') ? '' : ' ro-grey', 'adm']
