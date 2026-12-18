@@ -3781,13 +3781,13 @@ function closeSupPrint_(){
 }
 async function postSupNotice_(){
   var per = supPeriod_(); var m = document.getElementById('snm');
-  if (!per) { if (m) m.textContent = '期間を選んでください。'; return; }
-  if (per.assigned_at) { if (m) m.textContent = 'この期間は割当て済みのため、申告のお知らせは出せません。'; return; }
+  if (!per) { if (m) { m.textContent = '期間を選んでください。'; m.style.color = '#b03a3a'; } return; }
+  if (per.assigned_at) { if (m) { m.textContent = 'この期間は割当て済みのため、申告のお知らせは出せません。'; m.style.color = '#b03a3a'; } return; }
   var dl = (document.getElementById('sn-deadline') || {}).value || '';
-  if (!dl) { if (m) m.textContent = '回答期日を選んでください。'; return; }
+  if (!dl) { if (m) { m.textContent = '回答期日を選んでください。'; m.style.color = '#b03a3a'; } return; }
   if (!window.confirm(supPeriodLabel_(per) + 'の申告のお知らせを出します。よろしいですか？')) return;
   var r = await sb.from('support_notices').insert({ period_id: per.id, deadline: dl });
-  if (r.error) { if (m) m.textContent = '出せませんでした: ' + r.error.message; return; }
+  if (r.error) { if (m) { m.textContent = '出せませんでした: ' + r.error.message; m.style.color = '#b03a3a'; } return; }
   var nr = await sb.from('support_notices').select('*').order('created_at', { ascending: false });
   if (!nr.error && nr.data) supNotices = nr.data;
   peOkPopup_('お知らせを出しました（回答期日：' + dl + '）。もう一度押すと、未回答の人への再送になります。');
@@ -4300,7 +4300,7 @@ async function refreshNightExc_(){
 async function excAdd_(){
   var ds = peVal_('exc-date');
   var note = peVal_('exc-note').trim();
-  if (!ds) { showMsg('日付を選んでください。', true); return; }
+  if (!ds) return '<div class="dash-hd" style="margin-top:2px;"><div style="flex:1;min-width:0;font-weight:700;">日付を選んでください</div>' + right + '</div>';
   if (nightExcSet_()[ds]) { showMsg('その日はすでに登録されています。', true); return; }
   var r = await sb.from('night_exception_dates').insert({ date: ds, note: note });
   if (r.error) { showMsg('追加できませんでした: ' + r.error.message, true); return; }
@@ -4520,6 +4520,7 @@ function repNum_(v){ var n = Number(v); return (isNaN(n) || n < 0) ? 0 : n; }
 function repStatusOf_(r){ if (!r) return ''; if (r.cancelled) return 'cancelled'; if (r.status === '下書き') return 'draft'; if (r.status === '確定') return 'checked'; return 'submitted'; }
 function repIsDaySupport_(date){ var list = supAssign.filter(function(a){ return a.date === date; }); if (!list.length) return true; var fid = myFamId_(); return list.some(function(a){ return a.family_id === fid; }); }
 function repCanEditDate_(date){ return repIsDaySupport_(date) || hasRole_('会計') || hasRole_('admin'); }
+function repIsTargetDay_(ds){ if (!ds) return false; var w = new Date(ds + 'T00:00:00').getDay(); return w === 0 || w === 6 || !!holidays_[ds] || !!nightExcSet_()[ds]; }
 function repVisible_(r){ if (repStatusOf_(r) === 'draft') return repIsDaySupport_(r.date) || hasRole_('admin'); return true; }
 function repStatusLabel_(r){ var st = repStatusOf_(r); return st === 'cancelled' ? '取り消し済み' : (st === 'draft' ? '下書き' : (st === 'checked' ? '完了' : '提出済み')); }
 function repStatusCls_(r){ var st = repStatusOf_(r); return st === 'cancelled' ? 'st-can' : (st === 'draft' ? 'st-draft' : (st === 'checked' ? 'st-chk' : 'st-sub')); }
@@ -4901,7 +4902,7 @@ function repMyUnrepDays_(){
   plans.forEach(function(p){ if (p.status !== '中止') planDates[p.date] = 1; });
   var seen = {}, out = [];
   supAssign.forEach(function(a){
-    if (a.family_id !== fid || a.date >= today || seen[a.date]) return;
+    if (a.family_id !== fid || a.date >= today || seen[a.date] || !repIsTargetDay_(a.date)) return;
     seen[a.date] = 1;
     if (planDates[a.date] && !reportSubmitted_(a.date)) out.push(a.date);
   });
@@ -4932,7 +4933,7 @@ function renderReportList_(box){
   var doneDates = {};
   reports.forEach(function(r){ var s = repStatusOf_(r); if (s === 'submitted' || s === 'checked') doneDates[r.date] = true; });
   var seenD = {};
-  var planOpts = '<option value="" selected>選択してください</option><option value="blank">白紙から作る</option>' + plans.filter(function(pl){ if (doneDates[pl.date] || seenD[pl.date]) return false; var w405 = new Date(pl.date + 'T00:00:00').getDay(); if (w405 !== 0 && w405 !== 6 && !holidays_[pl.date]) return false; seenD[pl.date] = true; return true; }).slice().sort(function(a, b){ return a.date < b.date ? 1 : -1; }).map(function(pl){ return '<option value="' + pl.date + '">' + dateLabel_(pl.date) + '</option>'; }).join('');
+  var planOpts = '<option value="" selected>選択してください</option><option value="blank">白紙から作る</option>' + repDateCandidates_().map(function(ds){ return '<option value="' + ds + '">' + dateLabel_(ds) + '</option>'; }).join('');
   var visReports = reports.filter(function(r){ return repVisible_(r); });
   var counts = { all: visReports.length, draft: 0, submitted: 0, checked: 0, cancelled: 0 };
   visReports.forEach(function(r){ counts[repStatusOf_(r)]++; });
@@ -4971,20 +4972,20 @@ function renderReportList_(box){
 }
 function repNew_(){
   var ds = document.getElementById('rp-newplan').value;
-  if (!ds) { showMsg('日付を選んでください', true); return; }
+  if (!ds) return '<div class="dash-hd" style="margin-top:2px;"><div style="flex:1;min-width:0;font-weight:700;">日付を選んでください</div>' + right + '</div>';
   openReportForm(ds === 'blank' ? '' : ds);
 }
 function repDateCandidates_(){
   var seen = {}, out = [];
   var today430 = todayStr_();
-  plans.forEach(function(pl){
-    var ds = pl.date;
+  var dsList = [];
+  plans.forEach(function(pl){ if (pl.status !== '中止' && pl.date) dsList.push(pl.date); });
+  Object.keys(nightExcSet_()).forEach(function(ds){ dsList.push(ds); });
+  dsList.forEach(function(ds){
     if (!ds || seen[ds]) return;
-    if (pl.status === '中止') return;
     seen[ds] = 1;
     if (ds >= today430) return;
-    var w = new Date(ds + 'T00:00:00').getDay();
-    if (w !== 0 && w !== 6 && !holidays_[ds]) return;
+    if (!repIsTargetDay_(ds)) return;
     if (reportSubmitted_(ds)) return;
     if (!repCanEditDate_(ds)) return;
     out.push(ds);
@@ -5046,8 +5047,12 @@ function repVehiclesAll_(pl){
 }
 function openReportForm(ds){
   clearMsg_();
-  var nd = ds || todayDs_();
-  if (!repCanEditDate_(nd)) { showMsg('その日のサポートだけが報告を作れます', true); return; }
+  var nd = ds || '';
+  if (nd) {
+    if (nd >= todayStr_()) { showMsg('未来の日付では報告を作れません', true); return; }
+    if (!repIsTargetDay_(nd)) { showMsg('その日は報告の対象日ではありません', true); return; }
+    if (!repCanEditDate_(nd)) { showMsg('その日のサポートだけが報告を作れます', true); return; }
+  }
   var exRep351 = reportForDate_(nd);
   if (exRep351) { showMsg('この日の報告はすでにあります', true); repDetailId = exRep351.id; supView = 'report'; renderSupport_(); window.scrollTo(0, 0); return; }
   repDate = nd;
@@ -5431,11 +5436,23 @@ function repPlanSummaryHtml_(ds){
   var glines = pgs.map(function(g){
     return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>';
   }).join('');
-  var right = repEditId
-    ? '<input type="date" value="' + ds + '" onchange="repSync_(); repDate=this.value; renderSupport_();" style="flex:none;width:auto;">'
+  var right = (repEditId || !ds)
+    ? '<input type="date" value="' + ds + '" onchange="repDateChange_(this.value)" style="flex:none;width:auto;">'
     : '<button type="button" class="sub" style="flex:none;" onclick="repPickerOpen_()">変更</button>';
+  if (!ds) return '<div class="dash-hd" style="margin-top:2px;"><div style="flex:1;min-width:0;font-weight:700;">日付を選んでください</div>' + right + '</div>';
   return '<div class="dash-hd" style="margin-top:2px;">' + adDateBlock_(ds) +
     '<div style="flex:1;min-width:0;">' + glines + '</div>' + right + '</div>';
+}
+function repDateChange_(v){
+  repSync_();
+  if (!v) { renderSupport_(); return; }
+  if (v >= todayStr_()) { showMsg('未来の日付では報告を作れません', true); renderSupport_(); return; }
+  if (!repIsTargetDay_(v)) { showMsg('その日は報告の対象日（土日祝と例外日）ではありません', true); renderSupport_(); return; }
+  if (!repCanEditDate_(v)) { showMsg('その日のサポートだけが報告を作れます', true); renderSupport_(); return; }
+  var exRep = reportForDate_(v);
+  if (exRep && exRep.id !== repEditId) { showMsg('この日の報告はすでにあります', true); renderSupport_(); return; }
+  repDate = v;
+  renderSupport_();
 }
 function repAddLegBtnHtml_(){
   return '<div class="btn-row"><button type="button" class="sub" onclick="repAddLeg_()">＋ 区間を追加</button></div>' +
@@ -5455,6 +5472,9 @@ async function saveReport_(){
   var otherRep351 = reportForDate_(repDate);
   if (otherRep351 && (!existing || otherRep351.id !== existing.id)) { alert('この日の報告はすでにあります。'); return; }
   if (!repCanEditDate_(repDate)) { showMsg('その日のサポートだけが保存できます', true); return; }
+  if (!repDate) { showMsg('日付を選んでください', true); return; }
+  if (repDate >= todayStr_()) { showMsg('未来の日付では保存できません', true); return; }
+  if (!repIsTargetDay_(repDate)) { showMsg('その日は報告の対象日ではありません', true); return; }
   var hasPlace = repGroups.some(function(g){ return (g.places || []).some(function(p){ return String(p || '').trim() !== ''; }); });
   var msg = document.getElementById('repm');
   if (!hasPlace) { if (msg) msg.textContent = '活動場所が入っていません。'; return; }
@@ -5547,7 +5567,21 @@ function meSnapTake_(){ var f = document.querySelector('.me-form-inline'); if (!
 function meFormDirty_(){ var f = document.querySelector('.me-form-inline'); if (!f || !meFormSnap_) return false; var s; try { s = JSON.parse(meFormSnap_); } catch (e) { return false; } if (s.k !== meTab + '|' + (meEditId || '') + '|' + (meNewOpen ? '1' : '')) return false; var dirty = false; f.querySelectorAll('input, select, textarea').forEach(function(el){ if (el.id && s.v[el.id] !== el.value) dirty = true; }); return dirty; }
 function meTabGo_(t){ if (t !== meTab && meFormDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; meTab = t; meEditId = null; meNewOpen = false; meFormSnap_ = ''; renderMasters_(); }
 function meBack_(){ if (meFormDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; showView_('staff'); }
-function meNeed_(v, label){ if (v) return true; var m = document.getElementById('meMsg'); if (m) m.textContent = label + 'を入れてください。'; return false; }
+function meNeed_(v, label, fid){
+  var f = fid ? document.getElementById(fid) : null;
+  if (v) { var e0 = document.getElementById('meFerr'); if (e0) e0.remove(); if (f) f.style.borderColor = ''; return true; }
+  var m = document.getElementById('meMsg'); if (m) m.textContent = '';
+  if (f) {
+    f.style.borderColor = '#c0392b';
+    var lab = f.closest ? f.closest('label') : null;
+    var e = document.getElementById('meFerr');
+    if (!e) { e = document.createElement('p'); e.id = 'meFerr'; e.style.cssText = 'color:#b03a3a;font-size:13px;font-weight:700;margin:4px 0 0;'; if (lab && lab.after) lab.after(e); else if (f.after) f.after(e); }
+    if (e) e.textContent = label + 'を入れてください。';
+    if (f.scrollIntoView) f.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (f.focus) f.focus();
+  } else if (m) { m.textContent = label + 'を入れてください。'; }
+  return false;
+}
 function renderMasters_(){
   var box = document.getElementById('mastersBox'); if (!box) return;
   var w = meWarnings2_();
@@ -5626,14 +5660,14 @@ function meRecord_(id){
   return null;
 }
 async function meSortMove_(sel){
-  if (!await requireRoleP_('admin')) { meRenderList_(); return; }
+  if (!await requireRoleP_('admin')) { meRenderList_(true); return; }
   var id = sel.getAttribute('data-mid');
   var pos = parseInt(sel.value, 10);
   var tbl = ME_TABLE2[meTab];
   var cmp401 = function(a, b){ var sa = a.sort == null ? 99999 : a.sort, sb2 = b.sort == null ? 99999 : b.sort; if (sa !== sb2) return sa - sb2; return String(a.name || '').localeCompare(String(b.name || ''), 'ja'); };
   var arr = (meAll[tbl] || []).filter(function(x){ return !x.deleted_at; }).sort(cmp401);
   var idx = -1; arr.forEach(function(x, i){ if (x.id === id) idx = i; });
-  if (idx < 0 || pos === idx + 1 || pos < 1 || pos > arr.length) { meRenderList_(); return; }
+  if (idx < 0 || pos === idx + 1 || pos < 1 || pos > arr.length) { meRenderList_(true); return; }
   var it = arr.splice(idx, 1)[0]; arr.splice(pos - 1, 0, it);
   var bad = null;
   for (var i = 0; i < arr.length; i++) { if (arr[i].sort !== i + 1) { arr[i].sort = i + 1; var rr = await sb.from(tbl).update({ sort: i + 1 }).eq('id', arr[i].id); if (rr.error) { bad = rr.error; break; } } }
@@ -5641,7 +5675,7 @@ async function meSortMove_(sel){
   meAll[tbl] = arr.concat(del401);
   if (bad) { alert('並び順を保存できませんでした: ' + bad.message); await load(); renderMasters_(); return; }
   if (meTab === '場所' && typeof places !== 'undefined') { var mp = {}; arr.forEach(function(x){ mp[x.id] = x.sort; }); places.forEach(function(p){ if (mp[p.id] != null) p.sort = mp[p.id]; }); places.sort(cmp401); }
-  meRenderList_();
+  meRenderList_(true);
 }
 function meOpenForm_(id){
   if (meFormDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return;
@@ -5767,16 +5801,16 @@ function meNum_(id){ var v = parseInt(meVal_(id), 10); return isNaN(v) ? null : 
 async function meSave_(){
   if (!await requireRoleP_('admin')) return;
   var obj = null;
-  if (meTab === '家族') { var n = meVal_('me-name').trim(); if (!meNeed_(n, '姓')) return; obj = { name: n, yomi: meVal_('me-yomi').trim(), kiki: meNum_('me-kiki'), reporter_name: meVal_('me-reporter'), note: meVal_('me-note') }; }
-  else if (meTab === '選手') { var n2 = meVal_('me-name').trim(); if (!meNeed_(n2, '名前')) return; obj = { family_id: meVal_('me-fam'), name: n2, kiki: meNum_('me-kiki'), note: meVal_('me-note') }; }
-  else if (meTab === '車') { var l = meVal_('me-model').trim(); if (!meNeed_(l, '車種')) return; var fid = meVal_('me-fam'); var curCar = meEditId ? meRecord_(meEditId) : null; obj = { family_id: fid || null, is_team_car: !fid, label: l, model: l, driver: curCar ? (curCar.driver || '') : '', capacity_total: curCar ? (curCar.capacity_total != null ? curCar.capacity_total : null) : null, capacity_players: meNum_('me-capp'), capacity_players_equip: meNum_('me-cappe'), can_equip: meVal_('me-caneq') || null, drivers: meVal_('me-drivers') || null, note: meVal_('me-note') }; }
+  if (meTab === '家族') { var n = meVal_('me-name').trim(); if (!meNeed_(n, '姓', 'me-name')) return; obj = { name: n, yomi: meVal_('me-yomi').trim(), kiki: meNum_('me-kiki'), reporter_name: meVal_('me-reporter'), note: meVal_('me-note') }; }
+  else if (meTab === '選手') { var n2 = meVal_('me-name').trim(); if (!meNeed_(n2, '名前', 'me-name')) return; obj = { family_id: meVal_('me-fam'), name: n2, kiki: meNum_('me-kiki'), note: meVal_('me-note') }; }
+  else if (meTab === '車') { var l = meVal_('me-model').trim(); if (!meNeed_(l, '車種', 'me-model')) return; var fid = meVal_('me-fam'); var curCar = meEditId ? meRecord_(meEditId) : null; obj = { family_id: fid || null, is_team_car: !fid, label: l, model: l, driver: curCar ? (curCar.driver || '') : '', capacity_total: curCar ? (curCar.capacity_total != null ? curCar.capacity_total : null) : null, capacity_players: meNum_('me-capp'), capacity_players_equip: meNum_('me-cappe'), can_equip: meVal_('me-caneq') || null, drivers: meVal_('me-drivers') || null, note: meVal_('me-note') }; }
   else if (meTab === '同乗者') { obj = { family_id: meVal_('me-fam'), relation: meVal_('me-relation'), name: meVal_('me-name'), usually: meVal_('me-usually') || null, note: meVal_('me-note') }; }
-  else if (meTab === '場所') { var n3 = meVal_('me-name').trim(); if (!meNeed_(n3, '場所名')) return; var latV = parseFloat(meVal_('me-lat')); var lngV = parseFloat(meVal_('me-lng')); obj = { name: n3, aliases: meVal_('me-aliases'), reservable: meVal_('me-res') === '1', night_ok: meVal_('me-night') === '1', address: meVal_('me-address'), lat: isNaN(latV) ? null : latV, lng: isNaN(lngV) ? null : lngV, note: meVal_('me-note2'), photo_url: meVal_('me-photo'), memo: meVal_('me-note') }; if (!meEditId) { var mxp = 0; (meAll['places'] || []).forEach(function(x){ if (x.sort != null && x.sort > mxp) mxp = x.sort; }); obj.sort = mxp + 1; } }
+  else if (meTab === '場所') { var n3 = meVal_('me-name').trim(); if (!meNeed_(n3, '場所名', 'me-name')) return; var latV = parseFloat(meVal_('me-lat')); var lngV = parseFloat(meVal_('me-lng')); obj = { name: n3, aliases: meVal_('me-aliases'), reservable: meVal_('me-res') === '1', night_ok: meVal_('me-night') === '1', address: meVal_('me-address'), lat: isNaN(latV) ? null : latV, lng: isNaN(lngV) ? null : lngV, note: meVal_('me-note2'), photo_url: meVal_('me-photo'), memo: meVal_('me-note') }; if (!meEditId) { var mxp = 0; (meAll['places'] || []).forEach(function(x){ if (x.sort != null && x.sort > mxp) mxp = x.sort; }); obj.sort = mxp + 1; } }
   else if (meTab === '文面') { obj = { kubun: meVal_('me-kubun'), item: meVal_('me-item'), body: meVal_('me-body'), note: meVal_('me-note') }; }
-  else if (meTab === '係・連絡先') { var n6 = meVal_('me-name').trim(); if (!meNeed_(n6, '名前')) return; obj = { kubun: meVal_('me-kubun'), target: meVal_('me-target'), name: n6, contact: meVal_('me-contact'), note: meVal_('me-note') }; }
-  else if (meTab === '道具') { var n4 = meVal_('me-name').trim(); if (!meNeed_(n4, '品目名')) return; obj = { name: n4, qty_default: meNum_('me-qty') || 1, note: meVal_('me-note') }; if (!meEditId) { var mxe = 0; (meAll['equipment_items'] || []).forEach(function(x){ if (x.sort != null && x.sort > mxe) mxe = x.sort; }); obj.sort = mxe + 1; } }
-  else if (meTab === 'テンプレート') { var n7 = meVal_('me-name').trim(); if (!meNeed_(n7, 'テンプレート名')) return; obj = { name: n7, title: meVal_('me-title'), place: meVal_('me-place'), meet_text: meVal_('me-meet'), dissolve_time: meVal_('me-dtime'), dissolve_place: meVal_('me-dplace'), members_note: meVal_('me-members'), schedule: meVal_('me-schedule'), free_text: meVal_('me-free'), equip_memo: meVal_('me-carmemo'), note: meVal_('me-note') }; }
-  else { var n5 = meVal_('me-name').trim(); if (!meNeed_(n5, '名前')) return; obj = { name: n5, car_target: meVal_('me-cartarget') || null, note: meVal_('me-note'), role: meVal_('me-role') || null }; }
+  else if (meTab === '係・連絡先') { var n6 = meVal_('me-name').trim(); if (!meNeed_(n6, '名前', 'me-name')) return; obj = { kubun: meVal_('me-kubun'), target: meVal_('me-target'), name: n6, contact: meVal_('me-contact'), note: meVal_('me-note') }; }
+  else if (meTab === '道具') { var n4 = meVal_('me-name').trim(); if (!meNeed_(n4, '品目名', 'me-name')) return; obj = { name: n4, qty_default: meNum_('me-qty') || 1, note: meVal_('me-note') }; if (!meEditId) { var mxe = 0; (meAll['equipment_items'] || []).forEach(function(x){ if (x.sort != null && x.sort > mxe) mxe = x.sort; }); obj.sort = mxe + 1; } }
+  else if (meTab === 'テンプレート') { var n7 = meVal_('me-name').trim(); if (!meNeed_(n7, 'テンプレート名', 'me-name')) return; obj = { name: n7, title: meVal_('me-title'), place: meVal_('me-place'), meet_text: meVal_('me-meet'), dissolve_time: meVal_('me-dtime'), dissolve_place: meVal_('me-dplace'), members_note: meVal_('me-members'), schedule: meVal_('me-schedule'), free_text: meVal_('me-free'), equip_memo: meVal_('me-carmemo'), note: meVal_('me-note') }; }
+  else { var n5 = meVal_('me-name').trim(); if (!meNeed_(n5, '名前', 'me-name')) return; obj = { name: n5, car_target: meVal_('me-cartarget') || null, note: meVal_('me-note'), role: meVal_('me-role') || null }; }
   var tbl = ME_TABLE2[meTab];
   var wasEdit = !!meEditId;
   var res = meEditId ? await sb.from(tbl).update(obj).eq('id', meEditId) : await sb.from(tbl).insert(obj);
@@ -7467,8 +7501,7 @@ function renderStaff_(){
   ];
   if (loggedIn) {
     cards.splice(10, 0,
-      ['mc-purple', '📝', 'p', '係登録申請', '', 'openRoleReq()', '', ''],
-      ['mc-purple', '🔒', 'p', 'パスワード変更', '', 'openPwChange_()', '', '']);
+      ['mc-purple', '📝', 'p', '係登録申請', '', 'openRoleReq()', '', '']);
   }
   var own = [], oth = [], adm = [];
   cards.forEach(function(c){
@@ -8319,7 +8352,8 @@ function renderProfile_(){
   box.innerHTML = '<h3 style="margin-top:0;">登録情報</h3>' +
     '<p class="note" style="margin:0 0 4px;">ログインID：' + esc((authUser && authUser.email) || '') + '</p>' +
     '<p class="note" style="margin:0 0 4px;">家族：' + (pf ? esc(famLabel_(pf)) + 'さん' : '未登録') + '</p>' +
-    '<p class="note" style="margin:8px 0 0;">家族の変更は管理者が行います。</p>';
+    '<p class="note" style="margin:8px 0 0;">家族の変更は管理者が行います。</p>' +
+    '<button class="sub" type="button" style="margin-top:10px;" onclick="openPwChange_()">パスワード変更</button>';
 }
 function profBadge_(roleName){
   // 項目68：端末プロファイルの係チェックは廃止し、ログイン中アカウントの実ロール（app_roles）で判定する。未ログインでは出さない。
@@ -8741,7 +8775,7 @@ var step3 = im.profs.length > 0 && im.profs.every(function(p){ return p.disabled
 html += '<div style="margin-top:8px;"><b>' + esc(f? famLabel_(f): '') + 'さん</b> の影響範囲</div>' +
 '<p class="note" style="margin:4px 0;">今後のサポート割当：' + im.futSup.length + '件' + (im.futSup.length? '（' + im.futSup.map(function(a){ return a.date;}).join('、') + '）': '') + '<br>係：' + (im.roles.length? im.roles.map(function(r){ return esc(r.name) + '＝' + esc(r.role);}).join('、'): 'なし') + '<br>アカウント：' + (im.profs.length? im.profs.map(function(p){ return esc(p.display_name) + (p.disabled? '（停止済み）': '');}).join('、'): 'なし') + '<br>車：' + (im.cars.length? im.cars.map(function(c){ return esc(c.label);}).join('、'): 'なし') + '</p></div>';
 html += lifeStepHtml_(1, 'サポート割当の付け替え', step1, 'サポート割当を開く', 'openSupAssign()', '割当が残っている日は、サポート割当画面で別の家族に付け替えてください。付け替えが終わると自動で完了になります。');
-html += lifeStepHtml_(2, '係の引き継ぎ', step2, 'アカウント管理を開く', 'openAcctAdmin()', '後任の人に係を付けてから、この家族の係を外してください。外し終わると自動で完了になります。');
+html += lifeStepHtml_(2, '係の引き継ぎ', step2, 'アカウント管理を開く', 'openAcctAdmin(\'life\')', '後任の人に係を付けてから、この家族の係を外してください。外し終わると自動で完了になります。');
 html += '<div class="card" style="margin-top:10px;"><b>手順3：アカウント停止</b>' + (step3? ' <span style="color:#2e7d32;font-weight:700;">✓ 完了</span>': '') +
 '<p class="note" style="margin:4px 0;">ログインを止めます（データは残ります）。</p>' +
 (step3? '': '<button class="sub" type="button" onclick="lifeStopAccounts_()">アカウントを停止する</button>') + '</div>';
@@ -8774,7 +8808,7 @@ renderLife_();
 peOkPopup_('退団手続きが完了しました');
 }
 function lifeJoinBlank_(){ return { famId: '', surname: '', yomi: '', romaji: '', playerName: '', grade: '1', initial: '', carDone: false, carSkip: false, accounts: [], supChoice: '', done: false};}
-function lifeJoinKiki_(){ var g = parseInt(lifeJoin_.grade, 10) || 1; return (schoolYear_(todayStr_()) - 2026) + 46 - g;}
+function lifeJoinKiki_(){ var g = parseInt(lifeJoin_.grade, 10); if (isNaN(g)) g = 1; return (schoolYear_(todayStr_()) - 2026) + 46 - g;}
 function lifeJoinCollision_(){
 var j = lifeJoin_; var kiki = lifeJoinKiki_();
 return families.some(function(f){ return f.id!== j.famId && f.name === j.surname && famMinKiki_(f.id) === kiki;});
@@ -8784,6 +8818,37 @@ var j = lifeJoin_;
 var base = lifeJoinKiki_() + '-' + String(j.romaji || '').toLowerCase();
 if (lifeJoinCollision_()) base += (j.initial || '');
 return base + digit;
+}
+var lifeJoinRomajiAuto_ = '';
+function romajiOf_(kana){
+  var map = { 'あ':'a','い':'i','う':'u','え':'e','お':'o','か':'ka','き':'ki','く':'ku','け':'ke','こ':'ko','さ':'sa','し':'shi','す':'su','せ':'se','そ':'so','た':'ta','ち':'chi','つ':'tsu','て':'te','と':'to','な':'na','に':'ni','ぬ':'nu','ね':'ne','の':'no','は':'ha','ひ':'hi','ふ':'fu','へ':'he','ほ':'ho','ま':'ma','み':'mi','む':'mu','め':'me','も':'mo','や':'ya','ゆ':'yu','よ':'yo','ら':'ra','り':'ri','る':'ru','れ':'re','ろ':'ro','わ':'wa','を':'wo','ん':'n','が':'ga','ぎ':'gi','ぐ':'gu','げ':'ge','ご':'go','ざ':'za','じ':'ji','ず':'zu','ぜ':'ze','ぞ':'zo','だ':'da','ぢ':'ji','づ':'zu','で':'de','ど':'do','ば':'ba','び':'bi','ぶ':'bu','べ':'be','ぼ':'bo','ぱ':'pa','ぴ':'pi','ぷ':'pu','ぺ':'pe','ぽ':'po','きゃ':'kya','きゅ':'kyu','きょ':'kyo','しゃ':'sha','しゅ':'shu','しょ':'sho','ちゃ':'cha','ちゅ':'chu','ちょ':'cho','にゃ':'nya','にゅ':'nyu','にょ':'nyo','ひゃ':'hya','ひゅ':'hyu','ひょ':'hyo','みゃ':'mya','みゅ':'myu','みょ':'myo','りゃ':'rya','りゅ':'ryu','りょ':'ryo','ぎゃ':'gya','ぎゅ':'gyu','ぎょ':'gyo','じゃ':'ja','じゅ':'ju','じょ':'jo','びゃ':'bya','びゅ':'byu','びょ':'byo','ぴゃ':'pya','ぴゅ':'pyu','ぴょ':'pyo' };
+  var s = String(kana || ''), out = '', i = 0;
+  while (i < s.length) {
+    var two = s.slice(i, i + 2);
+    if (map[two]) { out += map[two]; i += 2; continue; }
+    var c = s[i];
+    if (c === 'っ') { var nx = map[s.slice(i + 1, i + 3)] || map[s[i + 1]] || ''; if (nx) out += nx.charAt(0); i++; continue; }
+    if (c === 'ー') { var last = out.slice(-1); if ('aiueo'.indexOf(last) >= 0) out += last; i++; continue; }
+    if (map[c]) { out += map[c]; i++; continue; }
+    i++;
+  }
+  return out;
+}
+function lifeJoinYomi_(){
+  var yEl = document.getElementById('lj-yomi'); if (!yEl) return;
+  var y = yEl.value.replace(/[ァ-ヶ]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 0x60); });
+  if (y !== yEl.value) yEl.value = y;
+  lifeJoin_.yomi = y;
+  var rEl = document.getElementById('lj-romaji');
+  if (rEl && lifeJoinRomajiAuto_ !== null && (lifeJoin_.romaji === lifeJoinRomajiAuto_ || !lifeJoin_.romaji)) {
+    var r = romajiOf_(y);
+    lifeJoinRomajiAuto_ = r; lifeJoin_.romaji = r; rEl.value = r;
+  }
+}
+function lifeJoinRomaji_(){
+  var el = document.getElementById('lj-romaji');
+  lifeJoin_.romaji = el ? el.value : lifeJoin_.romaji;
+  lifeJoinRomajiAuto_ = null;
 }
 function lifeJoinAcctHtml_(){
 var j = lifeJoin_; if (!j.accounts.length) return '';
@@ -8798,11 +8863,16 @@ return html + '<p>入団手続きが完了しました。</p>' + lifeJoinAcctHtm
 }
 html += '<b>手順1：家族・選手の登録</b>' + (j.famId? ' <span style="color:#2e7d32;font-weight:700;">✓ 完了</span>': '');
 if (!j.famId) {
-html += '<label class="field"><span>姓</span><input type="text" id="lj-surname" value="' + esc(j.surname) + '" onchange="lifeJoin_.surname=this.value"></label>' +
-'<label class="field"><span>よみ（ひらがな）</span><input type="text" id="lj-yomi" value="' + esc(j.yomi) + '" onchange="lifeJoin_.yomi=this.value"></label>' +
-'<label class="field"><span>苗字のローマ字（例：tanaka）</span><input type="text" id="lj-romaji" value="' + esc(j.romaji) + '" onchange="lifeJoin_.romaji=this.value"></label>' +
-'<label class="field"><span>選手の名前</span><input type="text" id="lj-pname" value="' + esc(j.playerName) + '" onchange="lifeJoin_.playerName=this.value"></label>' +
-'<label class="field"><span>学年</span><select id="lj-grade" onchange="lifeJoin_.grade=this.value">' + [1, 2, 3, 4, 5, 6].map(function(g){ return '<option value="' + g + '"' + (String(g) === String(j.grade)? ' selected': '') + '>' + g + '年生（' + ((schoolYear_(todayStr_()) - 2026) + 46 - g) + '期）</option>';}).join('') + '</select></label>' +
+html += '<div style="display:flex;gap:8px;">' +
+'<label class="field" style="flex:1;min-width:0;"><span>姓</span><input type="text" id="lj-surname" value="' + esc(j.surname) + '" onchange="lifeJoin_.surname=this.value"></label>' +
+'<label class="field" style="flex:1;min-width:0;"><span>よみ（ひらがな）</span><input type="text" id="lj-yomi" value="' + esc(j.yomi) + '" oninput="lifeJoinYomi_()"></label></div>' +
+'<p id="lj-yomi-err" style="display:none;color:#b03a3a;font-size:13px;font-weight:700;margin:2px 0 0;"></p>' +
+'<label class="field"><span>苗字のローマ字（例：tanaka）</span><input type="text" id="lj-romaji" value="' + esc(j.romaji) + '" oninput="lifeJoinRomaji_()"></label>' +
+'<p class="note" style="margin:2px 0 6px;">よみから自動で入ります。違うときは直してください（半角英字だけ使えます）。</p>' +
+'<p id="lj-romaji-err" style="display:none;color:#b03a3a;font-size:13px;font-weight:700;margin:2px 0 0;"></p>' +
+'<div style="display:flex;gap:8px;">' +
+'<label class="field" style="flex:1;min-width:0;"><span>選手の名前</span><input type="text" id="lj-pname" value="' + esc(j.playerName) + '" onchange="lifeJoin_.playerName=this.value"></label>' +
+'<label class="field" style="flex:1;min-width:0;"><span>学年</span><select id="lj-grade" onchange="lifeJoin_.grade=this.value">' + [[1, '1年生'], [2, '2年生'], [3, '3年生'], [0, '6年生']].map(function(pr){ return '<option value="' + pr[0] + '"' + (String(pr[0]) === String(j.grade) ? ' selected' : '') + '>' + pr[1] + '（' + ((schoolYear_(todayStr_()) - 2026) + 46 - pr[0]) + '期）</option>'; }).join('') + '</select></label></div>' +
 '<button class="primary" type="button" style="width:100%;" onclick="lifeJoinStep1_()">家族と選手を登録する</button>';
 } else {
 html += '<p class="note" style="margin:4px 0;">' + esc(j.surname) + 'さん（' + lifeJoinKiki_() + '期）を登録済みです。</p>';
@@ -8810,10 +8880,12 @@ html += '<p class="note" style="margin:4px 0;">' + esc(j.surname) + 'さん（' 
 html += '</div>';
 html += '<div class="card" style="margin-top:10px;"><b>手順2：車の登録（任意）</b>' + (j.carDone? ' <span style="color:#2e7d32;font-weight:700;">✓ 登録済み</span>': (j.carSkip? ' <span style="color:#2e7d32;font-weight:700;">✓ 車なし</span>': ''));
 if (j.famId &&!j.carDone &&!j.carSkip) {
-html += '<label class="field"><span>車種</span><input type="text" id="lj-car"></label>' +
-'<label class="field"><span>定員（道具車・サポート道具車時）</span><input type="number" id="lj-cappe" min="0"></label>' +
-'<label class="field"><span>定員（運転手除く）</span><input type="number" id="lj-capp" min="0"></label>' +
-'<button class="sub" type="button" onclick="lifeJoinStep2_()">車を登録する</button> <button class="sub" type="button" onclick="lifeJoin_.carSkip=true; renderLife_();">車なし</button>';
+html += '<div style="display:flex;gap:8px;">' +
+'<label class="field" style="flex:2;min-width:0;"><span>車種</span><input type="text" id="lj-car"></label>' +
+'<label class="field" style="flex:1;min-width:0;"><span>定員（運転手除く）</span><input type="number" id="lj-capp" min="0"></label>' +
+'<label class="field" style="flex:1;min-width:0;"><span>定員（道具車・サポート道具車時）</span><input type="number" id="lj-cappe" min="0"></label></div>' +
+'<button class="primary" type="button" style="width:100%;" onclick="lifeJoinStep2_()">車を登録する</button>' +
+'<button class="sub" type="button" style="width:100%;margin-top:8px;" onclick="lifeJoin_.carSkip=true; renderLife_();">車なし</button>';
 }
 html += '</div>';
 var coll = j.famId? lifeJoinCollision_(): false;
@@ -8844,6 +8916,13 @@ j.surname = (document.getElementById('lj-surname') || {}).value || j.surname;
 j.yomi = (document.getElementById('lj-yomi') || {}).value || j.yomi;
 j.romaji = (document.getElementById('lj-romaji') || {}).value || j.romaji;
 j.playerName = (document.getElementById('lj-pname') || {}).value || j.playerName;
+j.yomi = String(j.yomi || '').replace(/[ァ-ヶ]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 0x60); });
+j.romaji = String(j.romaji || '').replace(/[Ａ-Ｚａ-ｚ]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).toLowerCase().trim();
+var yErr461 = document.getElementById('lj-yomi-err'), rErr461 = document.getElementById('lj-romaji-err');
+var bad461 = false;
+if (j.yomi && !/^[ぁ-んー]+$/.test(j.yomi)) { if (yErr461) { yErr461.textContent = 'よみは、ひらがなで入れてください。'; yErr461.style.display = 'block'; } bad461 = true; } else if (yErr461) { yErr461.style.display = 'none'; }
+if (j.romaji && !/^[a-z]+$/.test(j.romaji)) { if (rErr461) { rErr461.textContent = 'ローマ字は、半角の英字だけで入れてください。'; rErr461.style.display = 'block'; } bad461 = true; } else if (rErr461) { rErr461.style.display = 'none'; }
+if (bad461) return;
 if (!j.surname ||!j.playerName ||!j.romaji) { alert('姓・選手の名前・苗字のローマ字を入れてください。'); return;}
 var kiki = lifeJoinKiki_();
 var rf = await sb.from('families').insert({ name: j.surname, yomi: j.yomi, kiki: kiki}).select();
@@ -8886,7 +8965,8 @@ async function lifeJoinStep4_(include){
 var j = lifeJoin_;
 if (include) {
 var per = supPeriod_();
-if (per &&!per.assigned_at) {
+if (!per || per.assigned_at) { alert('受付中の期間がないか、割当て済みのため、案内は出せません。'); return; }
+if (true) {
 var dl = (document.getElementById('lj-deadline') || {}).value || per.end_date;
 var r = await sb.from('support_notices').insert({ period_id: per.id, deadline: dl});
 if (r.error) { alert('案内を出せませんでした: ' + r.error.message); return;}
@@ -9005,8 +9085,10 @@ async function loadAcctAdmin_(){
     profileRows.forEach(function(p){ profiles[p.user_id] = p.display_name; });
   }
 }
-function openAcctAdmin(){
-  if (!enterKakariRole_('acctadmin', function(){ openAcctAdmin(); })) return;
+var acctFrom_ = '';
+function openAcctAdmin(from){
+  acctFrom_ = from || '';
+  if (!enterKakariRole_('acctadmin', function(){ openAcctAdmin(from); })) return;
   if (!hasRole_('admin')) { showMsg('アカウント管理は管理者だけが開けます。', true); return; }
   loadAcctAdmin_().then(function(){ renderAcctAdmin_(); showView_('acctadmin'); window.scrollTo(0, 0); });
 }
@@ -9108,7 +9190,7 @@ return h + '</div>';
 }).join('');
 var logHtml = '<div style="margin-top:14px;"><button type="button" class="sub" style="width:100%;" onclick="acctLogToggle_()">処理済みの申請ログ（' + done.length + '件）' + (acctLogOpen_? ' ▴': ' ▾') + '</button>' +
 '<div id="aaLogBody" style="display:' + (acctLogOpen_? 'block': 'none') + ';">' + (done.length? doneRows: '<p class="note">処理済みの申請はまだありません。</p>') + '</div></div>';
-box.innerHTML = pendHtml + rolesHtml + personHtml + logHtml +
+box.innerHTML = (acctFrom_ === 'life' ? '<button class="back-link" type="button" onclick="openLife_(\'out\')">‹ 退団時ワークフロー</button>' : '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>') + pendHtml + rolesHtml + personHtml + logHtml +
 '<p class="note" style="margin-top:12px;">アカウント自体の削除は Supabase の管理画面で行います。</p>';
 }
 async function acctApproveAll_(uid){
@@ -9116,6 +9198,14 @@ var qs = acctReqs_.filter(function(q){ return q.user_id === uid && q.status === 
 if (!qs.length) return;
 var checked = {};
 document.querySelectorAll('.aar-' + uid).forEach(function(c){ checked[c.value] =!!c.checked;});
+var prof467 = acctProfOf_(uid);
+var parts467 = qs.map(function(q){
+  var lbl467 = acctRoleReqLabel_(q.role);
+  if (checked[q.id]) return '・' + lbl467 + (q.kind === 'remove' ? ' を外します' : ' を追加します');
+  return '・' + lbl467 + ' の申請は却下として処理されます';
+});
+var nl467 = String.fromCharCode(10);
+if (!window.confirm((prof467 ? prof467.display_name : '') + 'さんの申請を処理します。' + nl467 + parts467.join(nl467) + nl467 + 'よろしいですか？')) return;
 var cmtEl = document.getElementById('aac-' + uid);
 var comment = cmtEl? String(cmtEl.value || '').trim(): '';
 var now = new Date().toISOString();
