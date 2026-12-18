@@ -793,6 +793,9 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .btab { display: flex; flex-direction: column; align-items: center; padding-top: 8px; padding-bottom: 10px; }
   .tb-ic { display: block; width: 23px; height: 23px; margin: 1px auto 2px; }
   .tb-ic svg { width: 100%; height: 100%; display: block; }
+  .camp-pill { display: inline-block; padding: 7px 13px; border-radius: 16px; border: 1.5px solid #c8d4e2; background: #fff; font-size: 13px; margin: 2px; cursor: pointer; }
+  .camp-pill.on { background: #1f4d7a; border-color: #1f4d7a; color: #fff; font-weight: 700; }
+  .camp-pill.on-org { background: #e67e22; border-color: #e67e22; color: #fff; font-weight: 700; }
   .tb-lb { display: block; font-size: 11.5px; line-height: 1.25; }
   #staffTabBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; background: linear-gradient(120deg, #09392d 0%, #0c4a3e 60%, #127a5f 100%); box-shadow: 0 -2px 10px rgba(10,20,40,.25); padding-bottom: env(safe-area-inset-bottom); }
   #staffTabBar .tb-in { display: flex; max-width: 560px; margin: 0 auto; }
@@ -988,6 +991,10 @@ body.parent.pub-on main section#view-pub { display: block !important; }
     <div id="nightExcBox"></div>
   </section>
 
+  <section id="view-camp" class="view">
+    <div id="campBox"></div>
+  </section>
+
   <section id="view-supassign" class="view">
     <div id="supAssignBox"></div>
   </section>
@@ -1121,6 +1128,9 @@ var supPeriods = [], supNg = {}, supAns = {}, supAssign = [], supBreaks = [], su
 var supFoldState = {};
 var supNotices = [];
 var nightExcRows = [];
+/* 【474】合宿 */
+var camps = [], campSched = {}, campDecls = {}, campFees = {}, campTasks = {}, campCars = [], campRiders = {}, campEquip = {};
+var campId_ = null, campCarDay_ = '', campDirty_ = false;
 var bootLoaded = false;
 var supPeriodId = '', supDelPeriodId = '', supView = 'home', supNgSel = {}, saSel = {};
 var peId = '', peGroups = [];
@@ -7519,7 +7529,8 @@ function renderStaff_(){
   ];
   if (loggedIn) {
     cards.splice(10, 0,
-      ['mc-purple', '📝', 'p', '係登録申請', '', 'openRoleReq()', '', '']);
+      ['mc-purple', '📝', 'p', '係登録申請', '', 'openRoleReq()', '', ''],
+      ['mc-green', '🏕️', 'g', '合宿', '申告・配車・段取り', 'openCampList_()', '', '']);
   }
   var own = [], oth = [], adm = [];
   cards.forEach(function(c){
@@ -8225,7 +8236,8 @@ var VIEW_HD_R_ = {
   acctadmin: ['アカウント管理', '申請の承認・権限と家族の登録'],
   life: ['退団・入団ワークフロー', 'アカウントの停止と作成'],
   pwchange: ['パスワード変更', '自分のパスワードを変える'],
-  nightexc: ['例外日', '平日でも通常扱いにする日']
+  nightexc: ['例外日', '平日でも通常扱いにする日'],
+  camp: ['合宿', '申告・配車・段取り']
 };
 function hdSet_(t, sub){
   var hdS = document.getElementById('hdSub'); if (hdS) hdS.textContent = t;
@@ -8256,10 +8268,10 @@ function showView_(v){
   // 【167】係メニュー（view-staff）へ戻る操作は「スタッフ専用を出る」操作でもあるので、スタッフモードを解除する
   if (v === 'staff' && staffModeOn_()) staffModeOff_();
   var msgEl = document.getElementById('msg'); if (msgEl) msgEl.style.display = 'none';
-  ['pub','detail','cars','att','support','staff','assign','staffsel','attdash','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist','coachplace','rolereq','acctadmin','notifs','nightexc','life','pwchange'].forEach(function(k){
+  ['pub','detail','cars','att','support','staff','assign','staffsel','attdash','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist','coachplace','rolereq','acctadmin','notifs','nightexc','life','pwchange','camp'].forEach(function(k){
     document.getElementById('view-' + k).classList.toggle('active', k === v);
   });
-  var tab = (v === 'detail' || v === 'cars' || v === 'notifs') ? 'pub' : ((v === 'assign' || v === 'staffsel' || v === 'attdash' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist' || v === 'coachplace' || v === 'rolereq' || v === 'acctadmin' || v === 'nightexc' || v === 'life' || v === 'pwchange') ? 'staff' : v);
+  var tab = (v === 'detail' || v === 'cars' || v === 'notifs') ? 'pub' : ((v === 'assign' || v === 'staffsel' || v === 'attdash' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist' || v === 'coachplace' || v === 'rolereq' || v === 'acctadmin' || v === 'nightexc' || v === 'life' || v === 'pwchange' || v === 'camp') ? 'staff' : v);
   ['pub','att','support','staff'].forEach(function(k){
     document.getElementById('btab-' + k).classList.toggle('active', k === tab);
   });
@@ -9502,6 +9514,385 @@ function applyData_(d){
   if (d.supNg) d.supNg.forEach(function(r){ var a = ((supNg[r.period_id] = supNg[r.period_id] || {})[r.family_id] = (supNg[r.period_id] || {})[r.family_id] || []); if (a.indexOf(r.date) < 0) a.push(r.date); });
   if (d.supAns) d.supAns.forEach(function(r){ (supAns[r.period_id] = supAns[r.period_id] || {})[r.family_id] = 1; });
 }
+/* [474] 合宿 */
+var CAMP_KINDS_ = { shunshun: '新春合宿', gw: 'GW合宿', aki: '秋合宿', custom: 'その他' };
+var CAMP_TASK_TPL_ = {
+  shunshun: [['宿の予約', '配信'], ['グランド予約', 'グランド'], ['車の手配・配車', '配車'], ['道具の準備（ピッチングマシーン等）', '道具'], ['費用の金額を決める', '会計'], ['費用の徴収', '会計'], ['案内をLINEで送る', '配信']],
+  gw: [['宿の予約', '配信'], ['グランド予約', 'グランド'], ['車の手配・配車', '配車'], ['道具の準備', '道具'], ['食事の手配', '配信'], ['費用の金額を決める', '会計'], ['費用の徴収', '会計'], ['案内をLINEで送る', '配信']],
+  aki: [['宿の予約', '配信'], ['グランド予約', 'グランド'], ['車の手配・配車', '配車'], ['道具の準備', '道具'], ['費用の金額を決める', '会計'], ['費用の徴収', '会計'], ['案内をLINEで送る', '配信']],
+  custom: []
+};
+var campDeclDraft_ = null;
+function campById_(id){ var f = camps.filter(function(c){ return c.id === id; }); return f.length ? f[0] : null; }
+function campDays_(c){
+  var out = []; var d = new Date(String(c.start_date).slice(0, 10) + 'T00:00:00'); var end = new Date(String(c.end_date).slice(0, 10) + 'T00:00:00');
+  while (d <= end) { out.push(d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2)); d.setDate(d.getDate() + 1); }
+  return out;
+}
+function campCanEdit_(){ return hasRole_('配信'); }
+function campDecl_(cid, fid, ds, person){ var m = campDecls[cid + '|' + fid] || {}; return m[ds + '|' + person] || { attend: false, stay: false, car_ok: false }; }
+function campPlayerName_(pid){ for (var fid in players) { var arr = players[fid] || []; for (var i = 0; i < arr.length; i++) if (arr[i].id === pid) return arr[i].name; } return ''; }
+function campFamOfPlayer_(pid){ for (var fid in players) { var arr = players[fid] || []; for (var i = 0; i < arr.length; i++) if (arr[i].id === pid) return fid; } return ''; }
+function campUb_(){ return authUser ? authUser.id : null; }
+async function campReload_(){
+  var rs = await Promise.allSettled([
+    sb.from('camps').select('*').order('start_date'),
+    sb.from('camp_schedule').select('*'),
+    sb.from('camp_decls').select('*'),
+    sb.from('camp_fees').select('*'),
+    sb.from('camp_tasks').select('*').order('sort'),
+    sb.from('camp_cars').select('*').order('sort'),
+    sb.from('camp_car_riders').select('*'),
+    sb.from('camp_equip').select('*')
+  ]);
+  var g = function(i){ return (rs[i].status === 'fulfilled' && rs[i].value && rs[i].value.data) ? rs[i].value.data : []; };
+  camps = g(0).filter(function(r){ return !r.deleted_at; });
+  campSched = {}; g(1).forEach(function(r){ (campSched[r.camp_id] = campSched[r.camp_id] || {})[String(r.date).slice(0, 10)] = r.body || ''; });
+  campDecls = {}; g(2).forEach(function(r){ var k = r.camp_id + '|' + r.family_id; (campDecls[k] = campDecls[k] || {})[String(r.date).slice(0, 10) + '|' + r.person] = r; });
+  campFees = {}; g(3).forEach(function(r){ (campFees[r.camp_id] = campFees[r.camp_id] || {})[r.family_id] = r; });
+  campTasks = {}; g(4).forEach(function(r){ (campTasks[r.camp_id] = campTasks[r.camp_id] || []).push(r); });
+  campCars = g(5);
+  campRiders = {}; g(6).forEach(function(r){ (campRiders[r.camp_car_id] = campRiders[r.camp_car_id] || []).push(r.player_id); });
+  campEquip = {}; g(7).forEach(function(r){ (campEquip[r.camp_id] = campEquip[r.camp_id] || {})[r.item_id] = r; });
+}
+function openCampList_(){ campId_ = null; campDeclDraft_ = null; renderCamp_(); showView_('camp'); window.scrollTo(0, 0); }
+function openCamp_(id){
+  campId_ = id; campDeclDraft_ = null;
+  var c = campById_(id);
+  if (c) { var days = campDays_(c); if (!campCarDay_ || days.indexOf(campCarDay_) < 0) campCarDay_ = days[0]; }
+  renderCamp_(); showView_('camp'); window.scrollTo(0, 0);
+}
+function campRangeLabel_(c){ return dateLabel_(String(c.start_date).slice(0, 10)) + ' 〜 ' + dateLabel_(String(c.end_date).slice(0, 10)); }
+function renderCamp_(){
+  var box = document.getElementById('campBox'); if (!box) return;
+  if (!campId_) {
+    var h = '<p style="margin:2px 0 10px"><a href="#" onclick="tabGo(\'staff\');return false;" style="color:#1f4d7a;font-weight:700;text-decoration:none;">‹ 係メニュー</a></p>';
+    if (campCanEdit_()) h += '<button class="primary" onclick="openCampEdit_(null)">＋ 合宿を作る</button>';
+    if (!camps.length) h += '<div class="card" style="margin-top:12px;">合宿はまだありません。</div>';
+    camps.forEach(function(c){
+      h += '<div class="card" style="margin-top:12px;cursor:pointer;" onclick="openCamp_(\'' + c.id + '\')"><div style="font-weight:800;font-size:16px;">🏕️ ' + esc(c.name) + '</div><div style="color:#5a718c;margin-top:2px;">' + campRangeLabel_(c) + '・' + esc(CAMP_KINDS_[c.kind] || '') + (c.stay_place ? '・' + esc(c.stay_place) : '') + '</div></div>';
+    });
+    box.innerHTML = h; return;
+  }
+  var c = campById_(campId_);
+  if (!c) { campId_ = null; renderCamp_(); return; }
+  var days = campDays_(c);
+  var h = '<p style="margin:2px 0 8px"><a href="#" onclick="openCampList_();return false;" style="color:#1f4d7a;font-weight:700;text-decoration:none;">‹ 合宿一覧</a></p>';
+  h += '<div style="font-weight:800;font-size:19px;">🏕️ ' + esc(c.name) + '</div><div style="color:#5a718c;margin-bottom:10px;">' + campRangeLabel_(c) + '</div>';
+  /* 情報 */
+  h += '<div class="card"><div style="font-weight:800;margin-bottom:6px;">合宿の情報</div><table style="width:100%;border-collapse:collapse;font-size:13.5px;">'
+    + '<tr><td style="color:#5a718c;width:64px;padding:4px 0;">場所</td><td>' + esc(c.grounds || '—') + '</td></tr>'
+    + '<tr><td style="color:#5a718c;padding:4px 0;">宿泊</td><td>' + esc(c.stay_place || '—') + '</td></tr>'
+    + '<tr><td style="color:#5a718c;padding:4px 0;">集合</td><td>' + esc(c.meet_text || '—') + '</td></tr>'
+    + '<tr><td style="color:#5a718c;padding:4px 0;">解散</td><td>' + esc(c.dissolve_text || '—') + '</td></tr>'
+    + (c.fee_yen ? '<tr><td style="color:#5a718c;padding:4px 0;">費用</td><td>家族 ' + Number(c.fee_yen).toLocaleString() + '円</td></tr>' : '')
+    + '</table>';
+  if (campCanEdit_()) h += '<div style="margin-top:10px;display:flex;gap:8px;"><button class="sub" style="flex:1;" onclick="openCampEdit_(\'' + c.id + '\')">情報を編集</button><button class="sub" style="flex:1;color:#b03a3a;" onclick="campDelete_(\'' + c.id + '\')">合宿を削除</button></div>';
+  h += '</div>';
+  /* 申告の集計（係だけ） */
+  if (myRoles.length) {
+    var famSet = {}, stayN = { father: 0, mother: 0, sibling: 0 }, carByDay = {};
+    days.forEach(function(ds){ carByDay[ds] = 0; });
+    Object.keys(campDecls).forEach(function(k){
+      if (k.indexOf(c.id + '|') !== 0) return;
+      famSet[k.split('|')[1]] = 1;
+      var m = campDecls[k];
+      Object.keys(m).forEach(function(dk){
+        var r = m[dk], parts = dk.split('|'), ds = parts[0], person = parts[1];
+        if (r.attend && r.stay) stayN[person] = (stayN[person] || 0) + 1;
+        if (r.car_ok && carByDay[ds] != null) carByDay[ds]++;
+      });
+    });
+    var paidN = 0; var fees = campFees[c.id] || {}; Object.keys(fees).forEach(function(fid){ if (fees[fid].paid) paidN++; });
+    h += '<div class="card"><div style="font-weight:800;margin-bottom:6px;">申告の集計</div><table style="width:100%;border-collapse:collapse;font-size:13.5px;">'
+      + '<tr><td style="color:#5a718c;width:64px;padding:4px 0;">申告</td><td>' + Object.keys(famSet).length + ' / ' + families.length + ' 家族が入力済み</td></tr>'
+      + '<tr><td style="color:#5a718c;padding:4px 0;">宿泊</td><td>父 ' + stayN.father + '人・母 ' + stayN.mother + '人・兄弟姉妹 ' + stayN.sibling + '人（延べ）</td></tr>'
+      + '<tr><td style="color:#5a718c;padding:4px 0;">車</td><td>' + days.map(function(ds){ return dateLabel_(ds) + ' ' + carByDay[ds] + '台'; }).join('／') + '</td></tr>'
+      + (c.fee_yen ? '<tr><td style="color:#5a718c;padding:4px 0;">徴収</td><td>' + paidN + ' / ' + families.length + ' 家族が済み</td></tr>' : '')
+      + '</table></div>';
+  }
+  /* 自分の家の申告 */
+  var mf = myFamId_();
+  if (mf) {
+    if (!campDeclDraft_) {
+      campDeclDraft_ = {};
+      days.forEach(function(ds){ ['father', 'mother', 'sibling'].forEach(function(p){ var r = campDecl_(c.id, mf, ds, p); campDeclDraft_[ds + '|' + p] = { attend: !!r.attend, stay: !!r.stay, car_ok: !!r.car_ok }; }); });
+    }
+    h += '<div class="card"><div style="font-weight:800;">自分の家の申告</div><div style="font-size:12.5px;color:#5a718c;margin:2px 0 6px;">選手は全員参加です。父母と兄弟姉妹の分だけ入れてください。</div>';
+    days.forEach(function(ds){
+      h += '<div style="font-weight:800;margin:10px 0 4px;">' + dateLabel_(ds) + '</div>';
+      [['father', '父'], ['mother', '母']].forEach(function(pr){
+        var d = campDeclDraft_[ds + '|' + pr[0]];
+        var dis = d.attend ? '' : 'opacity:.35;';
+        h += '<div style="display:flex;align-items:center;gap:4px;margin:4px 0;"><span style="width:30px;font-weight:700;">' + pr[1] + '</span>'
+          + '<span class="camp-pill' + (d.attend ? ' on' : '') + '" onclick="campPill_(\'' + ds + '\',\'' + pr[0] + '\',\'attend\')">参加</span>'
+          + '<span class="camp-pill' + (d.stay ? ' on' : '') + '" style="' + dis + '" onclick="campPill_(\'' + ds + '\',\'' + pr[0] + '\',\'stay\')">泊まる</span>'
+          + '<span class="camp-pill' + (d.car_ok ? ' on-org' : '') + '" style="' + dis + '" onclick="campPill_(\'' + ds + '\',\'' + pr[0] + '\',\'car_ok\')">車OK</span></div>';
+      });
+      var sd = campDeclDraft_[ds + '|sibling'];
+      h += '<div style="display:flex;align-items:center;gap:4px;margin:4px 0;"><span style="width:30px;font-weight:700;">兄弟</span><span class="camp-pill' + (sd.stay ? ' on' : '') + '" onclick="campPill_(\'' + ds + '\',\'sibling\',\'stay\')">泊まる</span><span style="font-size:12px;color:#5a718c;">兄弟姉妹が泊まる日だけ</span></div>';
+    });
+    h += '<button class="primary" style="margin-top:12px;" onclick="campDeclSave_()">申告を保存</button></div>';
+  }
+  /* 日ごとの流れ */
+  h += '<div class="card"><div style="font-weight:800;margin-bottom:6px;">日ごとの流れ</div>';
+  days.forEach(function(ds){
+    var body = (campSched[c.id] || {})[ds] || '';
+    h += '<div style="font-weight:700;margin-top:6px;">' + dateLabel_(ds) + '</div>';
+    if (campCanEdit_()) h += '<textarea id="campSch-' + ds + '" rows="3" style="width:100%;box-sizing:border-box;padding:8px;border:1.5px solid #c8d4e2;border-radius:8px;">' + esc(body) + '</textarea><button class="sub" style="width:100%;margin-top:4px;" onclick="campSchSave_(\'' + ds + '\')">この日の流れを保存</button>';
+    else h += '<div style="white-space:pre-wrap;font-size:13.5px;">' + (body ? esc(body) : '（未入力）') + '</div>';
+  });
+  h += '</div>';
+  /* 配車 */
+  h += campCarsHtml_(c, days);
+  /* 道具 */
+  h += campEquipHtml_(c);
+  /* 段取り */
+  h += campTasksHtml_(c);
+  /* 費用 */
+  h += campFeesHtml_(c);
+  box.innerHTML = h;
+}
+function campPill_(ds, person, key){
+  var d = campDeclDraft_[ds + '|' + person]; if (!d) return;
+  if (person !== 'sibling' && key !== 'attend' && !d.attend) return;
+  d[key] = !d[key];
+  if (key === 'attend' && !d.attend) { d.stay = false; d.car_ok = false; }
+  renderCamp_();
+}
+async function campDeclSave_(){
+  var c = campById_(campId_); var mf = myFamId_(); if (!c || !mf || !campDeclDraft_) return;
+  var rows = [];
+  campDays_(c).forEach(function(ds){ ['father', 'mother', 'sibling'].forEach(function(p){ var d = campDeclDraft_[ds + '|' + p]; rows.push({ camp_id: c.id, family_id: mf, date: ds, person: p, attend: p === 'sibling' ? d.stay : !!d.attend, stay: !!d.stay, car_ok: p === 'sibling' ? false : !!d.car_ok, updated_by: campUb_() }); }); });
+  var r = await sb.from('camp_decls').upsert(rows, { onConflict: 'camp_id,family_id,date,person' });
+  if (r.error) { showMsg('申告の保存でエラー: ' + r.error.message, true); return; }
+  await campReload_(); campDeclDraft_ = null; renderCamp_();
+  peOkPopup_('申告を保存しました');
+}
+async function campSchSave_(ds){
+  var c = campById_(campId_); if (!c) return;
+  var ta = document.getElementById('campSch-' + ds); if (!ta) return;
+  var r = await sb.from('camp_schedule').upsert({ camp_id: c.id, date: ds, body: ta.value, updated_by: campUb_() }, { onConflict: 'camp_id,date' });
+  if (r.error) { showMsg('保存でエラー: ' + r.error.message, true); return; }
+  (campSched[c.id] = campSched[c.id] || {})[ds] = ta.value;
+  peOkPopup_('流れを保存しました');
+}
+async function campDelete_(id){
+  if (!window.confirm('この合宿を削除しますか？（申告・配車などのデータも見えなくなります）')) return;
+  var r = await sb.from('camps').update({ deleted_at: new Date().toISOString(), updated_by: campUb_() }).eq('id', id);
+  if (r.error) { showMsg('削除でエラー: ' + r.error.message, true); return; }
+  await campReload_(); campId_ = null; renderCamp_();
+  peOkPopup_('削除しました');
+}
+/* ---- 配車 ---- */
+function campCarsHtml_(c, days){
+  var canEdit = hasRole_('配車');
+  var h = '<div class="card"><div style="font-weight:800;margin-bottom:6px;">配車（日ごと・宿舎まで）</div>';
+  h += '<div style="margin-bottom:8px;">' + days.map(function(ds){ return '<span class="camp-pill' + (campCarDay_ === ds ? ' on' : '') + '" onclick="campCarDaySet_(\'' + ds + '\')">' + dateLabel_(ds) + '</span>'; }).join('') + '</div>';
+  var dayCars = campCars.filter(function(x){ return x.camp_id === c.id && String(x.date).slice(0, 10) === campCarDay_; });
+  if (!dayCars.length) h += '<div style="color:#5a718c;font-size:13px;">この日の車はまだありません。</div>';
+  dayCars.forEach(function(cc){
+    var riders = (campRiders[cc.id] || []).map(function(pid){ return campPlayerName_(pid); }).filter(Boolean);
+    h += '<div style="border-top:1px solid #eef2f6;padding:8px 0;"><div style="font-weight:700;">🚗 ' + esc(cc.label) + (canEdit ? ' <a href="#" onclick="campCarDel_(\'' + cc.id + '\');return false;" style="color:#b03a3a;font-size:12px;">削除</a>' : '') + '</div>'
+      + '<div style="font-size:13px;margin-top:2px;">乗る選手: ' + (riders.length ? riders.map(esc).join('、') : '（未割当）') + '</div>'
+      + (cc.note ? '<div style="font-size:13px;">道具など: ' + esc(cc.note) + '</div>' : '');
+    if (canEdit) {
+      h += '<div style="display:flex;gap:6px;margin-top:6px;"><select id="campRiderSel-' + cc.id + '" style="flex:1;padding:8px;border:1.5px solid #c8d4e2;border-radius:8px;">' + campPlayerOpts_() + '</select><button class="sub" onclick="campRiderAdd_(\'' + cc.id + '\')">乗せる</button></div>'
+        + (campRiders[cc.id] || []).map(function(pid){ return '<span class="camp-pill" style="margin-top:4px;" onclick="campRiderDel_(\'' + cc.id + '\',\'' + pid + '\')">' + esc(campPlayerName_(pid)) + ' ×</span>'; }).join('')
+        + '<div style="display:flex;gap:6px;margin-top:6px;"><input id="campCarNote-' + cc.id + '" value="' + esc(cc.note || '') + '" placeholder="道具など" style="flex:1;padding:8px;border:1.5px solid #c8d4e2;border-radius:8px;"><button class="sub" onclick="campCarNoteSave_(\'' + cc.id + '\')">メモ保存</button></div>';
+    }
+    h += '</div>';
+  });
+  if (canEdit) {
+    h += '<div style="display:flex;gap:6px;margin-top:10px;"><select id="campCarSel" style="flex:1;padding:8px;border:1.5px solid #c8d4e2;border-radius:8px;">' + campCarOpts_() + '</select><button class="sub" onclick="campCarAdd_()">車を追加</button></div>';
+  }
+  h += '</div>';
+  return h;
+}
+function campCarDaySet_(ds){ campCarDay_ = ds; renderCamp_(); }
+function campCarOpts_(){
+  var o = '';
+  cars.forEach(function(car){
+    if (car.active === false) return;
+    var fam = families.filter(function(f){ return f.id === car.family_id; })[0];
+    var lb = car.is_team_car ? (car.label || 'チーム車') : ((fam ? famLabel_(fam) : '') + 'さんの車（' + (car.label || '') + '）');
+    o += '<option value="' + car.id + '">' + esc(lb) + '</option>';
+  });
+  return o;
+}
+function campPlayerOpts_(){
+  var o = '<option value="">選手を選ぶ</option>';
+  families.forEach(function(f){ (players[f.id] || []).forEach(function(p){ o += '<option value="' + p.id + '">' + esc(famLabel_(f)) + ' ' + esc(p.name) + '</option>'; }); });
+  return o;
+}
+async function campCarAdd_(){
+  var c = campById_(campId_); var sel = document.getElementById('campCarSel'); if (!c || !sel || !sel.value) return;
+  var car = cars.filter(function(x){ return x.id === sel.value; })[0]; if (!car) return;
+  var fam = families.filter(function(f){ return f.id === car.family_id; })[0];
+  var lb = car.is_team_car ? (car.label || 'チーム車') : ((fam ? famLabel_(fam) : '') + 'さんの車');
+  var r = await sb.from('camp_cars').insert({ camp_id: c.id, date: campCarDay_, car_id: car.id, label: lb, sort: campCars.length, updated_by: campUb_() });
+  if (r.error) { showMsg('車の追加でエラー: ' + r.error.message, true); return; }
+  await campReload_(); renderCamp_();
+}
+async function campCarDel_(ccid){
+  if (!window.confirm('この車を外しますか？')) return;
+  var r = await sb.from('camp_cars').delete().eq('id', ccid);
+  if (r.error) { showMsg('削除でエラー: ' + r.error.message, true); return; }
+  await campReload_(); renderCamp_();
+}
+async function campCarNoteSave_(ccid){
+  var inp = document.getElementById('campCarNote-' + ccid); if (!inp) return;
+  var r = await sb.from('camp_cars').update({ note: inp.value, updated_by: campUb_() }).eq('id', ccid);
+  if (r.error) { showMsg('保存でエラー: ' + r.error.message, true); return; }
+  await campReload_(); renderCamp_(); peOkPopup_('メモを保存しました');
+}
+async function campRiderAdd_(ccid){
+  var sel = document.getElementById('campRiderSel-' + ccid); if (!sel || !sel.value) return;
+  var c = campById_(campId_);
+  var r = await sb.from('camp_car_riders').insert({ camp_id: c.id, camp_car_id: ccid, player_id: sel.value });
+  if (r.error) { showMsg('追加でエラー: ' + r.error.message, true); return; }
+  await campReload_(); renderCamp_();
+}
+async function campRiderDel_(ccid, pid){
+  var r = await sb.from('camp_car_riders').delete().eq('camp_car_id', ccid).eq('player_id', pid);
+  if (r.error) { showMsg('削除でエラー: ' + r.error.message, true); return; }
+  await campReload_(); renderCamp_();
+}
+/* ---- 道具 ---- */
+function campEquipHtml_(c){
+  var canTool = hasRole_('道具');
+  var eq = campEquip[c.id] || {};
+  var h = '<div class="card"><div style="font-weight:800;margin-bottom:6px;">道具</div>';
+  var shown = eqItems.filter(function(it){ return canTool || (eq[it.id] && eq[it.id].included); });
+  if (!shown.length) h += '<div style="color:#5a718c;font-size:13px;">道具リストはまだありません。</div>';
+  shown.forEach(function(it){
+    var r = eq[it.id] || { included: false, checked: false, checker: '', comment: '' };
+    h += '<div style="border-top:1px solid #eef2f6;padding:7px 0;display:flex;gap:8px;align-items:flex-start;">'
+      + '<input type="checkbox" ' + (r.checked ? 'checked' : '') + ' onchange="campEqCheck_(\'' + it.id + '\',this.checked)" style="width:20px;height:20px;margin-top:2px;">'
+      + '<div style="flex:1;"><div style="font-size:14px;">' + esc(it.name) + (r.checker ? ' <span style="color:#5a718c;font-size:12px;">（' + esc(r.checker) + '）</span>' : '') + '</div>'
+      + '<input id="campEqCmt-' + it.id + '" value="' + esc(r.comment || '') + '" placeholder="コメント" onchange="campEqCmt_(\'' + it.id + '\')" style="width:100%;box-sizing:border-box;padding:6px;border:1px solid #dbe4ee;border-radius:6px;margin-top:4px;">'
+      + (canTool ? '<div style="margin-top:4px;"><span class="camp-pill' + (r.included ? ' on' : '') + '" onclick="campEqInclude_(\'' + it.id + '\')">' + (r.included ? 'リスト入り' : 'リストに入れる') + '</span></div>' : '')
+      + '</div></div>';
+  });
+  h += '</div>';
+  return h;
+}
+async function campEqUpsert_(itemId, patch){
+  var c = campById_(campId_); if (!c) return;
+  var cur = (campEquip[c.id] || {})[itemId] || { included: false, checked: false, checker: '', comment: '' };
+  var row = { camp_id: c.id, item_id: itemId, included: !!cur.included, checked: !!cur.checked, checker: cur.checker || '', comment: cur.comment || '', updated_by: campUb_() };
+  Object.keys(patch).forEach(function(k){ row[k] = patch[k]; });
+  var r = await sb.from('camp_equip').upsert(row, { onConflict: 'camp_id,item_id' });
+  if (r.error) { showMsg('道具の保存でエラー: ' + r.error.message, true); return; }
+  (campEquip[c.id] = campEquip[c.id] || {})[itemId] = row;
+}
+async function campEqCheck_(itemId, on){ await campEqUpsert_(itemId, { checked: on, checker: on ? myDisplayName_() : '' }); renderCamp_(); }
+async function campEqCmt_(itemId){ var inp = document.getElementById('campEqCmt-' + itemId); if (!inp) return; await campEqUpsert_(itemId, { comment: inp.value }); }
+async function campEqInclude_(itemId){ var c = campById_(campId_); var cur = (campEquip[c.id] || {})[itemId] || {}; await campEqUpsert_(itemId, { included: !cur.included }); renderCamp_(); }
+/* ---- 段取り ---- */
+function campTasksHtml_(c){
+  var tasks = (campTasks[c.id] || []).slice().sort(function(a, b){ return (a.sort || 0) - (b.sort || 0); });
+  var h = '<div class="card"><div style="font-weight:800;margin-bottom:6px;">段取りチェックリスト</div>';
+  if (!tasks.length) h += '<div style="color:#5a718c;font-size:13px;">項目はまだありません。</div>';
+  tasks.forEach(function(t){
+    h += '<div style="border-top:1px solid #eef2f6;padding:7px 0;display:flex;gap:8px;align-items:center;">'
+      + '<input type="checkbox" ' + (t.done ? 'checked' : '') + ' onchange="campTaskToggle_(\'' + t.id + '\',this.checked)" style="width:20px;height:20px;">'
+      + '<div style="flex:1;' + (t.done ? 'color:#8aa0b4;text-decoration:line-through;' : '') + '">' + esc(t.label) + '</div>'
+      + (t.owner ? '<span style="font-size:12px;color:#5a718c;">' + esc(t.owner) + '</span>' : '')
+      + (campCanEdit_() ? '<a href="#" onclick="campTaskDel_(\'' + t.id + '\');return false;" style="color:#b03a3a;font-size:12px;">削除</a>' : '')
+      + '</div>';
+  });
+  if (campCanEdit_()) h += '<div style="display:flex;gap:6px;margin-top:10px;"><input id="campTaskLabel" placeholder="項目を追加" style="flex:2;padding:8px;border:1.5px solid #c8d4e2;border-radius:8px;"><input id="campTaskOwner" placeholder="担当" style="flex:1;padding:8px;border:1.5px solid #c8d4e2;border-radius:8px;"><button class="sub" onclick="campTaskAdd_()">追加</button></div>';
+  h += '</div>';
+  return h;
+}
+async function campTaskToggle_(tid, on){
+  var r = await sb.from('camp_tasks').update({ done: on, updated_by: campUb_() }).eq('id', tid);
+  if (r.error) { showMsg('保存でエラー: ' + r.error.message, true); return; }
+  await campReload_(); renderCamp_();
+}
+async function campTaskAdd_(){
+  var c = campById_(campId_); var lb = document.getElementById('campTaskLabel'); if (!c || !lb || !lb.value.trim()) return;
+  var ow = document.getElementById('campTaskOwner');
+  var r = await sb.from('camp_tasks').insert({ camp_id: c.id, label: lb.value.trim(), owner: ow ? ow.value.trim() : '', sort: (campTasks[c.id] || []).length, updated_by: campUb_() });
+  if (r.error) { showMsg('追加でエラー: ' + r.error.message, true); return; }
+  await campReload_(); renderCamp_();
+}
+async function campTaskDel_(tid){
+  if (!window.confirm('この項目を削除しますか？')) return;
+  var r = await sb.from('camp_tasks').delete().eq('id', tid);
+  if (r.error) { showMsg('削除でエラー: ' + r.error.message, true); return; }
+  await campReload_(); renderCamp_();
+}
+/* ---- 費用 ---- */
+function campFeesHtml_(c){
+  var mf = myFamId_();
+  var fees = campFees[c.id] || {};
+  var h = '<div class="card"><div style="font-weight:800;margin-bottom:6px;">費用の徴収（家族単位）</div>';
+  if (!c.fee_yen) h += '<div style="color:#5a718c;font-size:13px;">金額はまだ決まっていません（情報の編集で設定できます）。</div>';
+  else if (hasRole_('会計')) {
+    families.forEach(function(f){
+      var r = fees[f.id] || { paid: false };
+      h += '<div style="border-top:1px solid #eef2f6;padding:7px 0;display:flex;align-items:center;gap:8px;"><div style="flex:1;">' + esc(famLabel_(f)) + 'さん</div><span class="camp-pill' + (r.paid ? ' on' : '') + '" onclick="campFeeToggle_(\'' + f.id + '\')">' + (r.paid ? '徴収済み' : 'まだ') + '</span></div>';
+    });
+  } else if (mf) {
+    var own = fees[mf] || { paid: false };
+    h += '<div>家族 ' + Number(c.fee_yen).toLocaleString() + '円：' + (own.paid ? '<span style="color:#1e7d46;font-weight:700;">徴収済み</span>' : '<span style="color:#b03a3a;font-weight:700;">まだ</span>') + '</div>';
+  }
+  h += '</div>';
+  return h;
+}
+async function campFeeToggle_(fid){
+  var c = campById_(campId_); if (!c) return;
+  var cur = (campFees[c.id] || {})[fid] || { paid: false };
+  var r = await sb.from('camp_fees').upsert({ camp_id: c.id, family_id: fid, paid: !cur.paid, updated_by: campUb_() }, { onConflict: 'camp_id,family_id' });
+  if (r.error) { showMsg('保存でエラー: ' + r.error.message, true); return; }
+  await campReload_(); renderCamp_();
+}
+/* ---- 作成・編集 ---- */
+function openCampEdit_(id){
+  var c = id ? campById_(id) : null;
+  var box = document.getElementById('campBox'); if (!box) return;
+  var v = function(x){ return esc(x || ''); };
+  var h = '<p style="margin:2px 0 10px"><a href="#" onclick="' + (c ? 'openCamp_(\'' + c.id + '\')' : 'openCampList_()') + ';return false;" style="color:#1f4d7a;font-weight:700;text-decoration:none;">‹ 戻る</a></p>'
+    + '<div style="font-weight:800;font-size:17px;margin-bottom:10px;">' + (c ? '合宿の情報を編集' : '合宿を作る') + '</div><div class="card">'
+    + '<label>合宿の種類</label><select id="ce-kind" style="width:100%;padding:10px;border:1.5px solid #c8d4e2;border-radius:8px;margin:4px 0 10px;">'
+    + Object.keys(CAMP_KINDS_).map(function(k){ return '<option value="' + k + '"' + (c && c.kind === k ? ' selected' : '') + '>' + CAMP_KINDS_[k] + '</option>'; }).join('') + '</select>'
+    + '<label>合宿名 *</label><input id="ce-name" value="' + (c ? v(c.name) : '') + '" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #c8d4e2;border-radius:8px;margin:4px 0 10px;">'
+    + '<label>期間 *</label><div style="display:flex;gap:8px;margin:4px 0 10px;"><input id="ce-start" type="date" value="' + (c ? String(c.start_date).slice(0, 10) : '') + '" style="flex:1;padding:10px;border:1.5px solid #c8d4e2;border-radius:8px;"><input id="ce-end" type="date" value="' + (c ? String(c.end_date).slice(0, 10) : '') + '" style="flex:1;padding:10px;border:1.5px solid #c8d4e2;border-radius:8px;"></div>'
+    + '<label>宿泊先</label><input id="ce-stay" value="' + (c ? v(c.stay_place) : '') + '" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #c8d4e2;border-radius:8px;margin:4px 0 10px;">'
+    + '<label>グランド</label><input id="ce-grounds" value="' + (c ? v(c.grounds) : '') + '" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #c8d4e2;border-radius:8px;margin:4px 0 10px;">'
+    + '<label>集合（場所・時刻）</label><input id="ce-meet" value="' + (c ? v(c.meet_text) : '') + '" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #c8d4e2;border-radius:8px;margin:4px 0 10px;">'
+    + '<label>解散（場所・時刻）</label><input id="ce-dissolve" value="' + (c ? v(c.dissolve_text) : '') + '" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #c8d4e2;border-radius:8px;margin:4px 0 10px;">'
+    + '<label>費用（家族あたり・円）</label><input id="ce-fee" type="number" value="' + (c && c.fee_yen ? c.fee_yen : '') + '" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #c8d4e2;border-radius:8px;margin:4px 0 12px;">'
+    + '<button class="primary" onclick="campEditSave_(' + (c ? '\'' + c.id + '\'' : 'null') + ')">' + (c ? '保存する' : 'この内容で作る') + '</button>'
+    + (c ? '' : '<div style="font-size:12.5px;color:#5a718c;margin-top:8px;">作ると、種類に合わせた段取り項目が入ります。</div>')
+    + '</div>';
+  box.innerHTML = h;
+  showView_('camp'); window.scrollTo(0, 0);
+}
+async function campEditSave_(id){
+  var g = function(x){ var e = document.getElementById(x); return e ? e.value.trim() : ''; };
+  var name = g('ce-name'), start = g('ce-start'), end = g('ce-end');
+  if (!name || !start || !end) { showMsg('合宿名と期間は入れてください', true); return; }
+  if (end < start) { showMsg('期間の終わりが始まりより前になっています', true); return; }
+  var row = { name: name, kind: g('ce-kind') || 'custom', start_date: start, end_date: end, stay_place: g('ce-stay') || null, grounds: g('ce-grounds') || null, meet_text: g('ce-meet') || null, dissolve_text: g('ce-dissolve') || null, fee_yen: g('ce-fee') ? parseInt(g('ce-fee'), 10) : null, updated_by: campUb_() };
+  var r;
+  if (id) { r = await sb.from('camps').update(row).eq('id', id); }
+  else { r = await sb.from('camps').insert(row).select('id'); }
+  if (r.error) { showMsg('保存でエラー: ' + r.error.message, true); return; }
+  var newId = id;
+  if (!id) {
+    newId = r.data && r.data[0] ? r.data[0].id : null;
+    var tpl = CAMP_TASK_TPL_[row.kind] || [];
+    if (newId && tpl.length) {
+      await sb.from('camp_tasks').insert(tpl.map(function(t, i){ return { camp_id: newId, label: t[0], owner: t[1], sort: i, updated_by: campUb_() }; }));
+    }
+  }
+  await campReload_();
+  if (newId) openCamp_(newId); else openCampList_();
+  peOkPopup_(id ? '保存しました' : '合宿を作りました');
+}
 // 【418】道具明細は初回描画を待たせず、後から読み込んで関係する画面だけ描き直す
 var eqDetailsP_ = null;
 function loadEqDetailsBg_(){
@@ -9543,7 +9934,15 @@ async function load(){
     q_(sb.from('support_extra_dates').select('*')),
     q_(sb.from('support_notices').select('*').order('created_at', { ascending: false })),
     q_(sb.from('night_exception_dates').select('*').order('date')),
-    q_(sb.from('report_imports').select('*'))
+    q_(sb.from('report_imports').select('*')),
+    q_(sb.from('camps').select('*').order('start_date')),
+    q_(sb.from('camp_schedule').select('*')),
+    q_(sb.from('camp_decls').select('*')),
+    q_(sb.from('camp_fees').select('*')),
+    q_(sb.from('camp_tasks').select('*').order('sort')),
+    q_(sb.from('camp_cars').select('*').order('sort')),
+    q_(sb.from('camp_car_riders').select('*')),
+    q_(sb.from('camp_equip').select('*'))
   ]));
   plans = rs[0].data || [];
   meAll = { families: rs[1].data || [], players: rs[2].data || [], cars: rs[3].data || [], places: rs[4].data || [], staff: rs[9].data || [], equipment_items: rs[12].data || [], absence_contacts: rs[13].data || [], riders: rs[15].data || [], notice_texts: rs[18].data || [], plan_templates: rs[19].data || [] };
@@ -9573,6 +9972,14 @@ async function load(){
   profiles = {}; profileRows = rs[17].data || []; profileRows.forEach(function(p){ profiles[p.user_id] = p.display_name; });
   applyData_({ grounds: rs[5].data || [], reports: rs[8].data || [], staffAvail: rs[10].data || [], supAssign: rs[16].data || [] });
   repImports = rs[25].data || [];
+  camps = live_(rs[26].data);
+  campSched = {}; (rs[27].data || []).forEach(function(r){ (campSched[r.camp_id] = campSched[r.camp_id] || {})[String(r.date).slice(0, 10)] = r.body || ''; });
+  campDecls = {}; (rs[28].data || []).forEach(function(r){ var k = r.camp_id + '|' + r.family_id; (campDecls[k] = campDecls[k] || {})[String(r.date).slice(0, 10) + '|' + r.person] = r; });
+  campFees = {}; (rs[29].data || []).forEach(function(r){ (campFees[r.camp_id] = campFees[r.camp_id] || {})[r.family_id] = r; });
+  campTasks = {}; (rs[30].data || []).forEach(function(r){ (campTasks[r.camp_id] = campTasks[r.camp_id] || []).push(r); });
+  campCars = rs[31].data || [];
+  campRiders = {}; (rs[32].data || []).forEach(function(r){ (campRiders[r.camp_car_id] = campRiders[r.camp_car_id] || []).push(r.player_id); });
+  campEquip = {}; (rs[33].data || []).forEach(function(r){ (campEquip[r.camp_id] = campEquip[r.camp_id] || {})[r.item_id] = r; });
   var recentPeriodIds = supPeriods.filter(function(p){ return p.end_date >= loadFloor; }).map(function(p){ return p.id; });
   var jobs418 = [fetchPlanData_(plans.map(function(p){ return p.id; }), { skipEqDetails: true })];
   if (recentPeriodIds.length) jobs418.push(Promise.allSettled([
