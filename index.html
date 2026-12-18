@@ -5436,10 +5436,16 @@ function repPlanSummaryHtml_(ds){
   var glines = pgs.map(function(g){
     return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>';
   }).join('');
-  var right = (repEditId || !ds)
+  if (!ds) {
+    var cands469 = repDateCandidates_();
+    var sel469 = cands469.length
+      ? '<select onchange="repDateChange_(this.value)" style="flex:none;width:auto;max-width:58%;"><option value="">選んでください</option>' + cands469.map(function(d){ return '<option value="' + d + '">' + dateLabel_(d) + '</option>'; }).join('') + '</select>'
+      : '<div style="flex:none;font-weight:700;">作れる日がありません</div>';
+    return '<div class="dash-hd" style="margin-top:2px;"><div style="flex:1;min-width:0;font-weight:700;">日付を選んでください</div>' + sel469 + '</div>';
+  }
+  var right = repEditId
     ? '<input type="date" value="' + ds + '" onchange="repDateChange_(this.value)" style="flex:none;width:auto;">'
     : '<button type="button" class="sub" style="flex:none;" onclick="repPickerOpen_()">変更</button>';
-  if (!ds) return '<div class="dash-hd" style="margin-top:2px;"><div style="flex:1;min-width:0;font-weight:700;">日付を選んでください</div>' + right + '</div>';
   return '<div class="dash-hd" style="margin-top:2px;">' + adDateBlock_(ds) +
     '<div style="flex:1;min-width:0;">' + glines + '</div>' + right + '</div>';
 }
