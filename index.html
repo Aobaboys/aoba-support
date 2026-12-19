@@ -1037,7 +1037,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   <div class="tb-in">
     <button type="button" id="btab-pub" class="btab active" onclick="tabGo('pub')"><span class="tb-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span><span class="tb-lb">予定</span></button>
     <button type="button" id="btab-att" class="btab" onclick="tabGo('att')"><span class="tb-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="4.5" width="13" height="17" rx="2"/><path d="M9.5 4.5a2.5 2.5 0 0 1 5 0"/><path d="M9 14.5l2 2 4-4.5"/></svg></span><span class="tb-lb">出欠</span></button>
-    <button type="button" id="btab-support" class="btab" onclick="tabGo('support')"><span class="tb-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.4"/><path d="M3.5 19.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><path d="M15.5 5.4a3.4 3.4 0 0 1 0 5.9M17.8 15.3c1.5.7 2.4 2 2.7 4.2"/></svg></span><span class="tb-lb">サポート</span></button>
+    <button type="button" id="btab-support" class="btab" onclick="tabGo('support')"><span class="tb-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.4"/><path d="M3.5 19.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><path d="M15.5 5.4a3.4 3.4 0 0 1 0 5.9M17.8 15.3c1.5.7 2.4 2 2.7 4.2"/></svg></span><span class="tb-lb">マイページ</span></button>
     <button type="button" id="btab-staff" class="btab" onclick="tabGo('staff')"><span class="tb-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="7" height="7" rx="1.8"/><rect x="13" y="4" width="7" height="7" rx="1.8"/><rect x="4" y="13" width="7" height="7" rx="1.8"/><rect x="13" y="13" width="7" height="7" rx="1.8"/></svg></span><span class="tb-lb">係メニュー</span></button>
   </div>
 </div>
@@ -3311,7 +3311,7 @@ function renderSupport_(){
     if (supView === 'roster') hdSet_('サポート予定', '決まったサポートを確認');
     else if (supView === 'apply') hdSet_('サポート予定申告', '都合の悪い日を入れます');
     else if (supView === 'report' || supView === 'repform') hdSet_('活動報告', 'その日の活動を報告します');
-    else hdSet_('サポート', '活動報告と申告');
+    else hdSet_('マイページ', '自分の係とサポート');
   }
   if (supView === 'roster') { renderRoster_(box); return; }
   if (supView === 'apply') { renderApply_(box); return; }
@@ -3335,13 +3335,13 @@ function renderSupport_(){
   var repTxt = !bootLoaded ? '読み込み中…' : (unrep > 0 ? '未提出 ' + unrep + '件' : 'なし');
   var repCls = !bootLoaded ? 'wait' : (unrep > 0 ? 'warn' : 'done');
   box.innerHTML =
-    '<div class="sd-h">あなたのダッシュボード</div>' +
+    myKakariHtml_() +
+    '<div class="sd-h">サポート</div>' +
     '<div class="dash-card" style="margin-bottom:16px;"><div class="dash-tiles sd-tiles" style="margin-top:0;">' +
     '<div class="dash-tile" onclick="supGo_(\'roster\')"><div class="st ' + (nextSup ? 'mid' : 'wait') + '">' + dutyTxt + '</div><div class="sl">次のサポート</div></div>' +
     '<div class="dash-tile" onclick="supGo_(\'report\')"><div class="st ' + repCls + '">' + repTxt + '</div><div class="sl">活動報告</div></div>' +
     '<div class="dash-tile" onclick="supGo_(\'apply\')"><div class="st ' + declCls + '">' + declState + '</div><div class="sl">' + declLabel + '</div></div>' +
     '</div></div>' +
-    '<div class="sd-h">サポートメニュー</div>' +
     '<div class="menu-grid">' +
     menuCard_('mc-green', '📋', 'g', '活動報告', '活動が完了したら、3日以内に報告する', 'supGo_(\'report\')') +
     menuCard_('mc-purple', '🤝', 'p', 'サポート予定', '一覧で表示', 'supGo_(\'roster\')') +
@@ -7506,11 +7506,10 @@ function menuCard_(cls, icon, icCls, title, sub, onclick, badge, cardCls){
 var staffOthersOpen_ = false;
 function staffOthersToggle_(){ staffOthersOpen_ = !staffOthersOpen_; renderStaff_(); }
 function openAcctReports_(){ tabGo('support'); supGo_('report'); }
-function renderStaff_(){
-  var box = document.getElementById('staffList'); if (!box) return;
+function staffCardSets_(){
+  var loggedIn = !!(authUser && !isAnonUser_());
   var eqOpen = eqOpenCount_();
   var fbOpenN = feedback.filter(function(f){ return f.status !== '対応済み'; }).length;
-  var loggedIn = !!(authUser && !isAnonUser_());
   var cards = [
     ['mc-orange', '🗓️', 'o', '予定入力', '週末・ナイターの予定', 'openPlanList()', profBadge_('配信') + roChip_('planedit'), roGreyCls_('planedit')],
     ['mc-orange', '✉️', 'o', '配信文作成', 'LINE配信文作成', 'openNotice()', profBadge_('配信') + roChip_('notice'), roGreyCls_('notice')],
@@ -7541,6 +7540,22 @@ function renderStaff_(){
     if (c[8] === 'adm2' && hasRole_('admin')) { adm.push(c); return; }
     if ((c[7] || '').indexOf('ro-grey') >= 0) oth.push(c); else own.push(c);
   });
+  return { own: own, oth: oth, adm: adm, loggedIn: loggedIn };
+}
+function myKakariHtml_(){
+  var sets = staffCardSets_();
+  var mine = sets.own.filter(function(c){ return (c[6] || '').indexOf('あなたの係') >= 0 || (c[3] === 'スタッフ専用ページ' && myRoles.indexOf('staff') >= 0); }); // 【477】「自分の係」= 実際に持っている係のカードだけ（156の『あなたの係』判定に一致。閲覧のみ・全員向けは入れない）
+  if (!mine.length) return '';
+  return '<div class="st-sec">自分の係</div>' +
+    '<div class="menu-grid">' +
+    mine.map(function(c){ return menuCard_(c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]); }).join('') +
+    '</div>';
+}
+function renderStaff_(){
+  var box = document.getElementById('staffList'); if (!box) return;
+  var loggedIn = !!(authUser && !isAnonUser_());
+  var sets = staffCardSets_();
+  var own = sets.own, oth = sets.oth, adm = sets.adm;
   var html = authCardHtml_() +
     '<div class="st-sec">係メニュー</div>' +
     '<div class="menu-grid" id="staffMenuGrid">' +
@@ -8223,7 +8238,7 @@ var VIEW_HD_R_ = {
   detail: ['活動サポートツール', '青葉ボーイズ ｜ みんなの予定'],
   cars: ['配車を見る', '全員向け表示'],
   att: ['出欠入力', '予定を選んで入力してください'],
-  support: ['サポート', '活動報告と申告'],
+  support: ['マイページ', '自分の係とサポート'],
   staff: ['係メニュー', '配信係・配車係・道具係・サポート係 用'],
   assign: ['配車割当', '車と役割・割振り'],
   staffsel: ['スタッフ割当（グループ別）', 'グループごとに選ぶ'],
