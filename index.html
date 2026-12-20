@@ -7647,8 +7647,7 @@ function renderStaff_(){
       }).join('') + '</div>' : '') +
       '</div>';
   }
-  html += '<div class="note" style="text-align:center;margin-top:16px;">Aoba Hub ' + APP_VER_ + '</div>' +
-    (loggedIn ? '<div style="text-align:center;margin-top:10px;"><a href="javascript:void(0)" onclick="authLogout_()" style="font-size:12px;color:#66707c;">ログアウト</a></div>' : '');
+  html += '<div class="note" style="text-align:center;margin-top:16px;">Aoba Hub ' + APP_VER_ + '</div>';
   box.innerHTML = html;
 }
 function fbListHtml_(){
@@ -8466,15 +8465,15 @@ function profOpenForm_(){
 function renderProfile_(){
   var box = document.getElementById('profBox'); if (!box) return;
   var link = document.getElementById('profLink');
-  if (link) link.innerHTML = '<a href="javascript:void(0)" onclick="profOpenForm_()" style="font-size:12px;color:#66707c;">登録情報を見る</a>';
+  if (link) link.innerHTML = '<a href="javascript:void(0)" onclick="profOpenForm_()" style="font-size:12px;color:#66707c;">アカウント情報を見る</a>';
   if (!profFormOpen_) { box.style.display = 'none'; box.innerHTML = ''; return; }
   var pf = famById_(myFamId_());
   box.style.display = '';
-  box.innerHTML = '<h3 style="margin-top:0;">登録情報</h3>' +
+  box.innerHTML = '<h3 style="margin-top:0;">アカウント情報</h3>' +
     '<div class="prof-row"><div class="prof-lb">ログインID</div><div class="prof-vl">' + esc((authUser && authUser.email) || '') + '</div></div>' +
     '<div class="prof-row"><div class="prof-lb">家族</div><div class="prof-vl">' + (pf ? esc(famLabel_(pf)) + 'さん' : '未登録') + '</div></div>' +
     '<div class="prof-row"><div class="prof-lb">係</div><div class="prof-vl">' + (['配信','配車','道具','グランド','会計','サポート','staff','admin'].filter(function(r){ return myRoles.indexOf(r) >= 0; }).map(roleLabelJa_).join('・') || 'なし') + '</div></div>' +
-    '<button class="sub" type="button" style="margin-top:2px;" onclick="openPwChange_()">パスワード変更</button>';
+    '<div class="btn-row" style="margin-top:2px;"><button class="sub" type="button" onclick="openPwChange_()">パスワード変更</button><button class="sub" type="button" onclick="authLogout_()">ログアウト</button></div>';
 }
 function profBadge_(roleName){
   // 項目68：端末プロファイルの係チェックは廃止し、ログイン中アカウントの実ロール（app_roles）で判定する。未ログインでは出さない。
