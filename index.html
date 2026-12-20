@@ -799,6 +799,11 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 .prof-row { margin:0 0 12px; }
 .prof-lb { font-size:12px; color:#66707c; margin-bottom:2px; }
 .prof-vl { font-size:16px; font-weight:600; color:#1c2b3a; word-break:break-all; }
+  .acct-tbl { width:100%; border-collapse:collapse; font-size:12.5px; }
+  .acct-tbl th, .acct-tbl td { padding:5px 4px; border-bottom:1px solid #e3e9f2; text-align:right; white-space:nowrap; }
+  .acct-tbl th:first-child, .acct-tbl td:first-child { text-align:left; white-space:normal; }
+  .acct-tbl tr.cx td { color:#9aa7b8; text-decoration:line-through; }
+  .acct-tbl tr.tot td { font-weight:700; border-top:2px solid #c9d4e4; }
   .tb-lb { display: block; font-size: 11.5px; line-height: 1.25; }
   #staffTabBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; background: linear-gradient(120deg, #09392d 0%, #0c4a3e 60%, #127a5f 100%); box-shadow: 0 -2px 10px rgba(10,20,40,.25); padding-bottom: env(safe-area-inset-bottom); }
   #staffTabBar .tb-in { display: flex; max-width: 560px; margin: 0 auto; }
@@ -996,6 +1001,10 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 
   <section id="view-camp" class="view">
     <div id="campBox"></div>
+  </section>
+
+  <section id="view-acct" class="view">
+    <div id="acctBox"></div>
   </section>
 
   <section id="view-supassign" class="view">
@@ -7505,7 +7514,70 @@ function menuCard_(cls, icon, icCls, title, sub, onclick, badge, cardCls){
 }
 var staffOthersOpen_ = false;
 function staffOthersToggle_(){ staffOthersOpen_ = !staffOthersOpen_; renderStaff_(); }
-function openAcctReports_(){ tabGo('support'); supGo_('report'); }
+var acctMonth_ = '', acctWaiting_ = [];
+function openAcct_(){ renderAcct_(); showView_('acct'); window.scrollTo(0, 0); }
+function acctYm_(){ var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); }
+function acctMonthRows_(ym){ return repImports.filter(function(x){ return String(x.date || '').slice(0, 7) === ym; }).sort(function(a, b){ return a.date < b.date ? -1 : 1; }); }
+function renderAcct_(){
+  var box = document.getElementById('acctBox'); if (!box) return;
+  if (!hasRole_('会計')) { box.innerHTML = '<div class="card"><p class="note">この画面は会計係と管理者だけが使えます。</p></div>'; return; }
+  var cur = acctYm_();
+  var ym = acctMonth_ || cur;
+  var waiting = reports.filter(function(r){ return repStatusOf_(r) === 'submitted'; }).sort(function(a, b){ return a.date < b.date ? -1 : 1; });
+  acctWaiting_ = waiting;
+  var curRows = acctMonthRows_(cur).filter(function(x){ return !x.cancelled; });
+  var feeSum = curRows.reduce(function(sm, x){ return sm + (x.fee_total || 0); }, 0);
+  var h = '<div class="dash-card" style="margin-bottom:16px;"><div class="dash-tiles sd-tiles" style="margin-top:0;">' +
+    '<div class="dash-tile ' + (waiting.length ? 'c-todo' : 'c-done') + '"><div class="st">' + waiting.length + '件</div><div class="sl">チェック待ち</div></div>' +
+    '<div class="dash-tile"><div class="st">' + curRows.length + '件</div><div class="sl">今月の取込済み</div></div>' +
+    '<div class="dash-tile"><div class="st">' + repYen_(feeSum) + '円</div><div class="sl">今月の費用合計</div></div>' +
+    '</div></div>';
+  h += '<div class="sd-h">チェック待ち（提出済み）</div>';
+  if (!waiting.length) h += '<div class="card"><p class="note">チェック待ちの報告はありません。</p></div>';
+  waiting.forEach(function(r, i){
+    var gs = repGroupsOf_(r); var dv = repDerive_(gs); var dt = repDayTotals_(gs);
+    h += '<div class="card"><div style="font-weight:700;">' + dateLabel_(r.date) + '　' + esc(dv.place || '') + '</div>' +
+      '<div class="note">報告者：' + esc(dv.reporter || '') + '</div>' +
+      '<div class="note">通常 ' + repNum_(dt.distance) + 'km' + (dt.directHome ? '／直帰 ' + repNum_(dt.directHome) + 'km' : '') + '／駐車場 ' + repYen_(dt.parking) + '円／高速 ' + repYen_(dt.toll) + '円／費用合計 ' + repYen_(dt.fee) + '円</div>' +
+      '<div class="btn-row"><button type="button" class="sub" onclick="acctOpenReport_(' + i + ')">詳細を見る</button>' +
+      '<button type="button" class="primary" onclick="acctCheck_(' + i + ')">チェックOK（確定）</button></div></div>';
+  });
+  var months = {}; repImports.forEach(function(x){ if (x.date) months[String(x.date).slice(0, 7)] = 1; }); months[cur] = 1;
+  var mlist = Object.keys(months).sort().reverse();
+  if (mlist.indexOf(ym) < 0) ym = mlist[0];
+  var rows = acctMonthRows_(ym);
+  var tD = 0, tH = 0, tP = 0, tT = 0, tF = 0;
+  var trs = rows.map(function(x){
+    if (!x.cancelled) { tD += x.total_distance || 0; tH += x.direct_home_distance || 0; tP += x.parking_total || 0; tT += x.toll_total || 0; tF += x.fee_total || 0; }
+    return '<tr' + (x.cancelled ? ' class="cx"' : '') + '><td>' + dateLabel_(x.date) + (x.cancelled ? '（中止）' : '') + '<br>' + esc(x.place || '') + '</td><td>' + esc(x.reporter || '') + '</td><td>' + repNum_(x.total_distance || 0) + '</td><td>' + repNum_(x.direct_home_distance || 0) + '</td><td>' + repYen_(x.parking_total || 0) + '</td><td>' + repYen_(x.toll_total || 0) + '</td><td>' + repYen_(x.fee_total || 0) + '</td></tr>';
+  }).join('');
+  h += '<div class="sd-h">取込一覧</div><div class="card">' +
+    '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><select onchange="acctMonthChange_(this.value)">' +
+    mlist.map(function(mo){ return '<option value="' + mo + '"' + (mo === ym ? ' selected' : '') + '>' + mo.replace('-', '年') + '月</option>'; }).join('') +
+    '</select><button type="button" class="sub" onclick="acctCopyImports_()">取込一覧をコピー</button></div>' +
+    (rows.length ? '<div style="overflow-x:auto;"><table class="acct-tbl"><tr><th>日付・場所</th><th>報告者</th><th>通常km</th><th>直帰km</th><th>駐車場</th><th>高速</th><th>費用</th></tr>' + trs +
+    '<tr class="tot"><td>合計</td><td></td><td>' + repNum_(Math.round(tD * 10) / 10) + '</td><td>' + repNum_(Math.round(tH * 10) / 10) + '</td><td>' + repYen_(tP) + '</td><td>' + repYen_(tT) + '</td><td>' + repYen_(tF) + '</td></tr></table></div>'
+    : '<p class="note">この月の取込はありません。</p>') + '</div>';
+  h += '<div class="card" onclick="openCampList_()" style="cursor:pointer;"><b>🏕 合宿の費用徴収</b><div class="note">合宿ごとの徴収済みチェックは、合宿の詳細画面で家族ごとに付けます</div></div>';
+  box.innerHTML = h;
+}
+function acctMonthChange_(v){ acctMonth_ = v; renderAcct_(); }
+function acctOpenReport_(i){ var r = acctWaiting_[i]; if (!r) return; tabGo('support'); supGo_('report'); repOpenDetail_(r.id); }
+async function acctCheck_(i){ var r = acctWaiting_[i]; if (!r) return; await repDetailCheck_(r.id); renderAcct_(); }
+function acctCopyImports_(){
+  var ym = acctMonth_ || acctYm_();
+  var rows = acctMonthRows_(ym).filter(function(x){ return !x.cancelled; });
+  var tD = 0, tH = 0, tP = 0, tT = 0, tF = 0;
+  var lines = ['日付\t場所\t報告者\t通常距離(km)\t直帰距離(km)\t駐車場(円)\t高速(円)\t費用合計(円)'];
+  rows.forEach(function(x){
+    tD += x.total_distance || 0; tH += x.direct_home_distance || 0; tP += x.parking_total || 0; tT += x.toll_total || 0; tF += x.fee_total || 0;
+    lines.push([x.date, x.place || '', x.reporter || '', x.total_distance || 0, x.direct_home_distance || 0, x.parking_total || 0, x.toll_total || 0, x.fee_total || 0].join('\t'));
+  });
+  lines.push(['合計', '', '', Math.round(tD * 10) / 10, Math.round(tH * 10) / 10, tP, tT, tF].join('\t'));
+  var text = lines.join('\n');
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(function(){ peOkPopup_('コピーしました'); }, function(){ peAlert_('コピーできませんでした'); });
+  else peAlert_('このブラウザではコピーできません');
+}
 function staffCardSets_(){
   var loggedIn = !!(authUser && !isAnonUser_());
   var eqOpen = eqOpenCount_();
@@ -7519,7 +7591,7 @@ function staffCardSets_(){
     ['mc-green', '🧺', 'g', '道具リストテンプレート管理', '練習・練習試合・公式戦の品目', 'openEqTemplates_()', profBadge_('道具') + roChip_('equip'), roGreyCls_('equip')],
     ['mc-blue', '📋', 'b', '出欠ダッシュボード', '出欠状況を一覧で確認', 'openAttDash_()', roChip_('attdash'), roGreyCls_('attdash')],
     ['mc-green', '🏟️', 'g', 'グランド予約', '予約状況管理', 'openGround()', profBadge_('グランド') + roChip_('ground'), roGreyCls_('ground')],
-    ['mc-orange', '🧮', 'o', '会計', '活動報告のチェック・取込', 'openAcctReports_()', profBadge_('会計') + roChip_('acct'), roGreyCls_('acct')],
+    ['mc-orange', '🧮', 'o', '会計', '活動報告のチェック・取込', 'openAcct_()', profBadge_('会計') + roChip_('acct'), roGreyCls_('acct')],
     ['mc-purple', '🤝', 'p', 'サポート割当', '申告期間作成と自動割当', 'openSupAssign()', profBadge_('サポート') + roChip_('supassign'), roGreyCls_('supassign')],
     ['mc-orange', '📚', 'b', 'マスタ管理', '', 'openMasters()', '', roGreyCls_('masters'), 'adm'],
     ['mc-orange', '🔑', 'o', 'アカウント管理', '申請の承認・権限と家族の登録', 'openAcctAdmin()', hasRole_('admin') && pendingReqN ? '<span class="notif-badge">' + pendingReqN + '</span>' : '', hasRole_('admin') ? '' : ' ro-grey', 'adm'],
@@ -8255,7 +8327,8 @@ var VIEW_HD_R_ = {
   life: ['退団・入団ワークフロー', 'アカウントの停止と作成'],
   pwchange: ['パスワード変更', '自分のパスワードを変える'],
   nightexc: ['例外日', '平日でも通常扱いにする日'],
-  camp: ['合宿', '申告・配車・段取り']
+  camp: ['合宿', '申告・配車・段取り'],
+  acct: ['会計', 'チェックと取込']
 };
 function hdSet_(t, sub){
   var hdS = document.getElementById('hdSub'); if (hdS) hdS.textContent = t;
@@ -8286,10 +8359,10 @@ function showView_(v){
   // 【167】係メニュー（view-staff）へ戻る操作は「スタッフ専用を出る」操作でもあるので、スタッフモードを解除する
   if (v === 'staff' && staffModeOn_()) staffModeOff_();
   var msgEl = document.getElementById('msg'); if (msgEl) msgEl.style.display = 'none';
-  ['pub','detail','cars','att','support','staff','assign','staffsel','attdash','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist','coachplace','rolereq','acctadmin','notifs','nightexc','life','pwchange','camp'].forEach(function(k){
+  ['pub','detail','cars','att','support','staff','assign','staffsel','attdash','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist','coachplace','rolereq','acctadmin','notifs','nightexc','life','pwchange','camp','acct'].forEach(function(k){
     document.getElementById('view-' + k).classList.toggle('active', k === v);
   });
-  var tab = (v === 'detail' || v === 'cars' || v === 'notifs') ? 'pub' : ((v === 'assign' || v === 'staffsel' || v === 'attdash' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist' || v === 'coachplace' || v === 'rolereq' || v === 'acctadmin' || v === 'nightexc' || v === 'life' || v === 'pwchange' || v === 'camp') ? 'staff' : v);
+  var tab = (v === 'detail' || v === 'cars' || v === 'notifs') ? 'pub' : ((v === 'assign' || v === 'staffsel' || v === 'attdash' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist' || v === 'coachplace' || v === 'rolereq' || v === 'acctadmin' || v === 'nightexc' || v === 'life' || v === 'pwchange' || v === 'camp' || v === 'acct') ? 'staff' : v);
   ['pub','att','support','staff'].forEach(function(k){
     document.getElementById('btab-' + k).classList.toggle('active', k === tab);
   });
