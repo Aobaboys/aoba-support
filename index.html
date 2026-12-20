@@ -1020,8 +1020,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
     <div class="card">
       <h2>みんなの回答</h2>
       <div id="attTable"></div>
-      <p class="note">未回答の家族も一覧に出ます。締め切り前に声かけの目安にしてください。</p>
-    </div>
+      </div>
     <div id="a-picker">
       <div class="att-pick-dim" onclick="pickerClose_()"></div>
       <div class="att-pick-sheet">
@@ -1142,6 +1141,7 @@ var supNotices = [];
 var nightExcRows = [];
 /* 【474】合宿 */
 var camps = [], campSched = {}, campDecls = {}, campFees = {}, campTasks = {}, campCars = [], campRiders = {}, campEquip = {};
+var weightReports = [];
 var campId_ = null, campCarDay_ = '', campDirty_ = false;
 var bootLoaded = false;
 var supPeriodId = '', supDelPeriodId = '', supView = 'home', supNgSel = {}, saSel = {};
@@ -1214,7 +1214,7 @@ function pubListHtml_(){
   if (later.length) html += '<div class="pub-sec-hd">今後の予定</div>' + later.map(pubCardHtml_).join('');
   if (past.length) {
     html += '<div class="pub-past-hd" onclick="togglePast_()">終わった予定' + (historyLoaded ? '' : '（過去2ヶ月分）') + (pubPastOpen ? ' ▾' : ' ›') + '</div>';
-    if (pubPastOpen) html += past.map(pubCardHtml_).join('');
+    if (pubPastOpen) html += past.map(pubCardHtml_).join('') + histBtn_('過去の予定も読み込む（2ヶ月より前）');
   }
   return notifHtml + html;
 }
@@ -1311,7 +1311,7 @@ function renderPubList_(){
   var el = document.getElementById('pubList'); if (!el) return;
   var nb = document.getElementById('pubNewBtn');
   if (nb) nb.innerHTML = hasRole_('配信') ? '<button class="primary" type="button" style="width:auto;height:auto;padding:8px 14px;font-size:14px;border-radius:999px;flex:none;" onclick="openPlanEdit(\'\')">＋ 新規作成</button>' : '';
-  el.innerHTML = pubListHtml_() + histBtn_('過去の予定も読み込む（2ヶ月より前）');
+  el.innerHTML = pubListHtml_();
   renderPubContacts_();
 }
 function render(){
@@ -1929,7 +1929,7 @@ function renderAtt_(){
       var bothOut = (rp.father === '不参加' && rp.mother === '不参加');
       inner += '<span class="fld-label">父</span>' + chips_(pl.id, 'father', PSTS, rp.father, past ? PSTS : (bothOut ? ['可'] : null)) +
         '<span class="fld-label">母</span>' + chips_(pl.id, 'mother', PSTS, rp.mother, past ? PSTS : null) +
-        '<span class="fld-label">配車の可否（車を出せるか）</span>' + chips_(pl.id, 'car', ['可','不可'], rp.car, past ? ['可','不可'] : (bothOut ? ['可'] : null)) +
+        '<span class="fld-label">配車の可否</span>' + chips_(pl.id, 'car', ['可','不可'], rp.car, past ? ['可','不可'] : (bothOut ? ['可'] : null)) +
         (driverChoiceNeeded_(rp, fid) ? '<span class="fld-label">運転する人</span>' + chips_(pl.id, 'driver', ['父','母'], rp.driver, past ? ['父','母'] : null) : '') +
         '<label class="field"><span>同乗者メモ（母や兄弟姉妹が乗る場合など）</span><input type="text" id="r-' + pl.id + '" placeholder="例：母･妹同乗" value="' + esc(attTextDraft[pl.id] ? attTextDraft[pl.id].rider : (saved.rider_memo || '')) + '"' + (past ? ' disabled' : '') + '></label>' +
         (function(){ var rh = ridersM.filter(function(r){ return r.family_id === fid; }); return rh.length ? '<p class="note" style="margin:2px 0 6px;">この家で普段同乗する人：' + rh.map(function(r){ return esc(r.relation); }).join('･') + '（今回も乗る場合は同乗者メモに書いてください）</p>' : ''; })();
@@ -1938,7 +1938,7 @@ function renderAtt_(){
       '<div class="att-savebar">' +
       (past ? '<p class="note" style="color:#b03a3a;font-weight:bold;margin:0 0 8px;">' + (cancelled ? 'この予定は中止のため、出欠は変更できません。' : '過去の予定のため、出欠は変更できません。') + '</p>' : '') +
       '<button class="primary" type="button"' + (past ? ' disabled' : '') + ' onclick="saveAtt(\'' + pl.id + '\')">出欠を保存する</button>' +
-      '<p class="att-save-hint">保存すると「みんなの回答」に反映されます</p></div>';
+      '</div>';
   }
   inner += '<p class="note" id="m-' + pl.id + '" style="margin:8px 0 0;"></p></div>';
   box.innerHTML = inner;
@@ -3043,8 +3043,8 @@ function renderGround_(){
         '<div class="ro-ok" style="margin-top:8px;">' + cells + '</div>' +
         '<h3 style="margin:12px 0 6px;">' + esc(gSelDate) + ' の予約</h3>' + (dayRows || '<p class="note">予約はありません</p>')) +
     '</div>' +
-    (staffModeOn_() ? '' : gGuideCardHtml_()) +
-    histBtn_('過去の予約も読み込む（2ヶ月より前）');
+    histBtn_('過去の予約も読み込む（2ヶ月より前）') +
+    (staffModeOn_() ? '' : gGuideCardHtml_());
 }
 function gMove_(d){
   var parts = gMonth.split('-'); var dt = new Date(Number(parts[0]), Number(parts[1]) - 1 + d, 1);
@@ -3320,12 +3320,14 @@ function renderSupport_(){
     if (supView === 'roster') hdSet_('サポート予定', '決まったサポートを確認');
     else if (supView === 'apply') hdSet_('サポート予定申告', '都合の悪い日を入れます');
     else if (supView === 'report' || supView === 'repform') hdSet_('活動報告', 'その日の活動を報告します');
+    else if (supView === 'weight') hdSet_('体重報告', '今月の体重を入力します');
     else hdSet_('マイページ', '自分の係とサポート');
   }
   if (supView === 'roster') { renderRoster_(box); return; }
   if (supView === 'apply') { renderApply_(box); return; }
   if (supView === 'report') { renderReportList_(box); return; }
   if (supView === 'repform') { renderReportForm_(box); return; }
+  if (supView === 'weight') { renderWeightForm_(box); return; }
   var fid = myFamId_();
   var fam = famById_(fid);
   var today = todayDs_();
@@ -3340,21 +3342,25 @@ function renderSupport_(){
     declCls = fid ? (ans ? 'done' : 'warn') : 'wait';
   }
   var dutyTxt = nextSup ? supFmtDate2_(nextSup.date) : '―';
+  if (nextSup) { var npl = null; for (var ni = 0; ni < plans.length; ni++) { if (plans[ni].date === nextSup.date && plans[ni].status !== '中止') { npl = plans[ni]; break; } } if (npl) { var ngs = groups[npl.id] || []; for (var nj = 0; nj < ngs.length; nj++) { if ((ngs[nj].places || []).length) { dutyTxt += ' ' + ngs[nj].places[0]; break; } } } }
+  var showDeclTile = !bootLoaded || !!(cur && !cur.assigned_at && fid && declState === '未入力');
   if (!bootLoaded) { dutyTxt = '読み込み中…'; declState = '読み込み中…'; declCls = 'wait'; }
-  var repTxt = !bootLoaded ? '読み込み中…' : (unrep > 0 ? '未提出 ' + unrep + '件' : 'なし');
+  var repTxt = !bootLoaded ? '読み込み中…' : (unrep > 0 ? unrep + '件' : 'なし');
   var repCls = !bootLoaded ? 'wait' : (unrep > 0 ? 'warn' : 'done');
+  var mkHtml = myKakariHtml_();
   box.innerHTML =
-    myKakariHtml_() +
-    '<div class="sd-h">サポート</div>' +
+    mkHtml +
+    '<div class="sd-h"' + (mkHtml ? ' style="margin-top:16px;"' : '') + '>サポート</div>' +
     '<div class="dash-card" style="margin-bottom:16px;"><div class="dash-tiles sd-tiles" style="margin-top:0;">' +
     '<div class="dash-tile" onclick="supGo_(\'roster\')"><div class="st ' + (nextSup ? 'mid' : 'wait') + '">' + dutyTxt + '</div><div class="sl">次のサポート</div></div>' +
-    '<div class="dash-tile" onclick="supGo_(\'report\')"><div class="st ' + repCls + '">' + repTxt + '</div><div class="sl">活動報告</div></div>' +
-    '<div class="dash-tile" onclick="supGo_(\'apply\')"><div class="st ' + declCls + '">' + declState + '</div><div class="sl">' + declLabel + '</div></div>' +
+    '<div class="dash-tile" onclick="supGo_(\'report\')"><div class="st ' + repCls + '">' + repTxt + '</div><div class="sl">活動報告の未提出</div></div>' +
+    (showDeclTile ? '<div class="dash-tile" onclick="supGo_(\'apply\')"><div class="st ' + declCls + '">' + declState + '</div><div class="sl">' + declLabel + '</div></div>' : '') +
     '</div></div>' +
     '<div class="menu-grid">' +
-    menuCard_('mc-green', '📋', 'g', '活動報告', '活動が完了したら、3日以内に報告する', 'supGo_(\'report\')') +
-    menuCard_('mc-purple', '🤝', 'p', 'サポート予定', '一覧で表示', 'supGo_(\'roster\')') +
+    menuCard_('mc-green', '📋', 'g', '活動報告', '活動完了後、3日以内に報告', 'supGo_(\'report\')') +
+    menuCard_('mc-purple', '🤝', 'p', 'サポート予定', '', 'supGo_(\'roster\')') +
     menuCard_('mc-orange', '📅', 'o', 'サポート予定申告', '都合の悪い日を入れる（全員）', 'supGo_(\'apply\')') +
+    menuCard_('mc-blue', '⚖️', 'b', '体重報告', '今月の体重を入力', 'supGo_(\'weight\')') +
     '</div>' +
     '<div id="sd-picker" style="display:none;"><div class="att-pick-dim" onclick="sdPickerClose_()"></div>' +
     '<div class="att-pick-sheet"><div class="att-pick-grab"></div>' +
@@ -4238,7 +4244,7 @@ function peApplyNightFields_(){
 async function peCancelUi_(){
   if (!peId) return;
   if (!window.confirm('この予定を「中止」にして、中止文を作ります。よろしいですか？')) return;
-  if (!await requireRoleP_('admin')) return;
+  if (!await requireLifeP_()) return;
   var reason = peVal_('pe-cancel-reason');
   var pl = planById_(peId); if (!pl) return;
   var r = await sb.from('plans').update({ status: '中止', updated_at: new Date().toISOString() }).eq('id', peId);
@@ -4523,7 +4529,7 @@ async function peDelete_(){
   await load(); openPlanEdit('');
 }
 async function setPlanStatus_(st){
-  if (st === '中止' && !await requireRoleP_('admin')) return;
+  if (st === '中止' && !await requireLifeP_()) return;
   if (!peId) return;
   var updRow = { status: st, updated_at: new Date().toISOString() };
   if (st === '確定') { updRow.change_text = ''; updRow.upd_at = new Date().toISOString(); }
@@ -5982,6 +5988,7 @@ function renderStaffArea_(){
     menuCard_('mc-purple', '🗓️', 'p', 'スタッフ予定入力', '自分の予定を入力', 'openStaffAvail()') +
     menuCard_('mc-green', '👥', 'g', 'スタッフ予定一覧', '参加可能なスタッフを見る', 'openStaffList()') +
     menuCard_('mc-green', '🧭', 'g', 'コーチ配置', '活動への配置を決める', 'openCoachPlace()', '<span class="ro-chip">ヘッドコーチ</span>') +
+    menuCard_('mc-blue', '⚖️', 'b', '体重一覧', '選手の体重を確認', 'openWeightList_()') +
     menuCard_('mc-purple', '📩', 'p', '道具リクエスト', '道具係へ頼みたいことを書く' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEqReq()') +
     '</div>' +
     '<div class="st-div"></div><div class="st-sec">メニュー</div>' +
@@ -7081,7 +7088,7 @@ function eqOpenTplEditor_(solo){
 function openEqTemplates_(){
   eqOpenTplEditor_(true);
   showView_('equip');
-  hdSet_('道具テンプレート', '練習・練習試合・公式戦の品目');
+  hdSet_('道具テンプレート', '練習・練習試合・公式戦等');
   window.scrollTo(0, 0);
 }
 function eqTplSoloClose_(){
@@ -7586,12 +7593,12 @@ function staffCardSets_(){
     ['mc-orange', '🗓️', 'o', '予定入力', '週末・ナイターの予定', 'openPlanList()', profBadge_('配信') + roChip_('planedit'), roGreyCls_('planedit')],
     ['mc-orange', '✉️', 'o', '配信文作成', 'LINE配信文作成', 'openNotice()', profBadge_('配信') + roChip_('notice'), roGreyCls_('notice')],
     ['mc-blue', '🚗', 'b', '配車割当', '車と役割・割振り', 'openAssignTop()', profBadge_('配車') + roChip_('assign'), roGreyCls_('assign')],
-    ['mc-blue', '🧑‍🏫', 'b', 'スタッフ割当（グループ別）', 'スタッフをグループごとに選ぶ', 'openStaffSel_()', profBadge_('配車') + roChip_('staffsel'), roGreyCls_('staffsel')],
+    ['mc-blue', '🧑‍🏫', 'b', 'スタッフ割当（グループ別）', 'スタッフをグループごとに選ぶ', 'openStaffSel_()', profBadgeAny_(['配車', '配信']) + roChip_('staffsel'), roGreyCls_('staffsel')],
     ['mc-green', '🧰', 'g', '道具リスト', 'リスト作成・チェック管理' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEquip()', profBadge_('道具') + roChip_('equip'), roGreyCls_('equip')],
-    ['mc-green', '🧺', 'g', '道具リストテンプレート管理', '練習・練習試合・公式戦の品目', 'openEqTemplates_()', profBadge_('道具') + roChip_('equip'), roGreyCls_('equip')],
+    ['mc-green', '🧺', 'g', '道具リストテンプレート管理', '練習・練習試合・公式戦等', 'openEqTemplates_()', profBadge_('道具') + roChip_('equip'), roGreyCls_('equip')],
     ['mc-blue', '📋', 'b', '出欠ダッシュボード', '出欠状況を一覧で確認', 'openAttDash_()', roChip_('attdash'), roGreyCls_('attdash')],
     ['mc-green', '🏟️', 'g', 'グランド予約', '予約状況管理', 'openGround()', profBadge_('グランド') + roChip_('ground'), roGreyCls_('ground')],
-    ['mc-orange', '🧮', 'o', '会計', '活動報告のチェック・取込', 'openAcct_()', profBadge_('会計') + roChip_('acct'), roGreyCls_('acct')],
+    ['mc-orange', '🧮', 'o', '会計', '活動報告チェック', 'openAcct_()', profBadge_('会計') + roChip_('acct'), roGreyCls_('acct')],
     ['mc-purple', '🤝', 'p', 'サポート割当', '申告期間作成と自動割当', 'openSupAssign()', profBadge_('サポート') + roChip_('supassign'), roGreyCls_('supassign')],
     ['mc-orange', '📚', 'b', 'マスタ管理', '', 'openMasters()', '', roGreyCls_('masters'), 'adm'],
     ['mc-orange', '🔑', 'o', 'アカウント管理', '申請の承認・権限と家族の登録', 'openAcctAdmin()', hasRole_('admin') && pendingReqN ? '<span class="notif-badge">' + pendingReqN + '</span>' : '', hasRole_('admin') ? '' : ' ro-grey', 'adm'],
@@ -7608,10 +7615,12 @@ function staffCardSets_(){
   }
   var own = [], oth = [], adm = [];
   cards.forEach(function(c){
-    if (c[8] === 'adm') { if (hasRole_('admin')) adm.push(c); return; }
-    if (c[8] === 'adm2' && hasRole_('admin')) { adm.push(c); return; }
+    if (c[8] === 'adm') { if (hasRole_('admin')) adm.push(c); else if ((c[3] === '入団時ワークフロー' || c[3] === '退団時ワークフロー') && canLife_()) own.push(c); return; }
+    if (c[8] === 'adm2') { if (hasRole_('admin')) adm.push(c); else if (hasRole_('staff')) own.push(c); return; }
     if ((c[7] || '').indexOf('ro-grey') >= 0) oth.push(c); else own.push(c);
   });
+  var rank_ = function(c){ var s = c[6] || ''; if (s.indexOf('あなたの係') >= 0) return 0; if (s.indexOf('閲覧のみ') >= 0) return 1; return 2; };
+  own = own.map(function(c, i){ return [rank_(c), i, c]; }).sort(function(a, b){ return a[0] - b[0] || a[1] - b[1]; }).map(function(x){ return x[2]; });
   return { own: own, oth: oth, adm: adm, loggedIn: loggedIn };
 }
 function myKakariHtml_(){
@@ -7622,6 +7631,87 @@ function myKakariHtml_(){
     '<div class="menu-grid">' +
     mine.map(function(c){ return menuCard_(c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]); }).join('') +
     '</div>';
+}
+// ===== 【495】体重報告（入力は保護者のみ・閲覧は本人の家族とスタッフのみ） =====
+function wtOf_(pid, ym){ for (var i = 0; i < weightReports.length; i++) if (weightReports[i].player_id === pid && weightReports[i].ym === ym) return weightReports[i]; return null; }
+function wtRowsOf_(pid){ return weightReports.filter(function(r){ return r.player_id === pid; }).sort(function(a, b){ return a.ym < b.ym ? 1 : -1; }); }
+function wtPrevOf_(pid, ym){ var rows = wtRowsOf_(pid); for (var i = 0; i < rows.length; i++) if (rows[i].ym < ym) return rows[i]; return null; }
+function wtYmLabel_(ym){ return Number(ym.slice(0, 4)) + '年' + Number(ym.slice(5, 7)) + '月'; }
+function wtDiffTxt_(w, pw){ if (pw == null) return '—'; var d = Math.round((Number(w) - Number(pw)) * 10) / 10; return (d > 0 ? '+' : '') + d.toFixed(1); }
+function renderWeightForm_(box){
+  var fid = myFamId_();
+  var mine = fid ? (players[fid] || []) : [];
+  var ym = todayDs_().slice(0, 7);
+  var back = '<button class="back-link" type="button" onclick="supView=\'home\'; renderSupport_();">‹ マイページ</button>';
+  if (!mine.length) { box.innerHTML = back + '<div class="card" style="margin-top:10px;"><p class="note">選手が登録されていません。</p></div>'; return; }
+  var h = back;
+  mine.forEach(function(p){
+    var cur = wtOf_(p.id, ym);
+    var prev = wtPrevOf_(p.id, ym);
+    var rows = wtRowsOf_(p.id);
+    h += '<div class="card" style="margin-top:10px;"><div style="font-weight:800;font-size:16px;">体重報告</div>' +
+      '<div style="margin-top:4px;font-size:17px;font-weight:800;">' + esc(p.name) + '（' + esc(p.kiki || '') + '期）</div>' +
+      '<div class="fld-label" style="margin-top:12px;">' + wtYmLabel_(ym) + 'の体重</div>' +
+      '<div style="display:flex;align-items:center;gap:8px;margin-top:4px;">' +
+      '<input id="wt-inp-' + p.id + '" type="number" step="0.1" min="10" max="150" style="flex:1;width:auto;height:48px;box-sizing:border-box;font-size:20px;font-weight:700;text-align:right;padding:10px;border:1.5px solid #cbd5e1;border-radius:10px;" value="' + (cur ? cur.weight : '') + '"><span style="font-weight:700;">kg</span>' +
+      '<button class="primary" type="button" style="flex:1;width:auto;" onclick="wtSave_(\'' + p.id + '\')">保存する</button></div>' +
+      (prev ? '<div class="note" style="margin-top:6px;">前回（' + Number(prev.ym.slice(5, 7)) + '月）は ' + prev.weight + ' kg でした</div>' : '') +
+      '<div class="note" style="margin-top:10px;">入力した体重はスタッフだけが見られます。</div></div>';
+    if (rows.length) {
+      h += '<div class="card"><div style="font-weight:800;">これまでの記録</div>' + rows.map(function(r){
+        var pv = wtPrevOf_(p.id, r.ym);
+        return '<div style="font-size:13px;padding:7px 2px;border-bottom:1px solid #eef2f6;display:flex;gap:10px;"><span>' + wtYmLabel_(r.ym) + '</span><b style="margin-left:auto;">' + r.weight + ' kg</b><span style="font-size:11.5px;color:#64748b;min-width:52px;text-align:right;">' + wtDiffTxt_(r.weight, pv ? pv.weight : null) + '</span></div>';
+      }).join('') + '</div>';
+    }
+  });
+  box.innerHTML = h;
+}
+async function wtSave_(pid){
+  var inp = document.getElementById('wt-inp-' + pid); if (!inp) return;
+  var v = parseFloat(inp.value);
+  if (!(v >= 10 && v <= 150)) { showMsg('体重を正しく入力してください', true); return; }
+  var ym = todayDs_().slice(0, 7);
+  var r = await sb.from('weight_reports').upsert({ player_id: pid, ym: ym, weight: v, entered_by: authUser.id }, { onConflict: 'player_id,ym' });
+  if (r.error) { showMsg('保存できませんでした: ' + r.error.message, true); return; }
+  var ex = wtOf_(pid, ym);
+  if (ex) ex.weight = v; else weightReports.push({ player_id: pid, ym: ym, weight: v, entered_by: authUser.id });
+  peOkPopup_('体重を保存しました');
+  renderWeightForm_(document.getElementById('supportBox'));
+}
+function openWeightList_(){ renderWeightList_(); showView_('staffarea'); window.scrollTo(0, 0); }
+function wtToggle_(id){ var e = document.getElementById(id); if (e) e.style.display = e.style.display === 'none' ? '' : 'none'; }
+function renderWeightList_(){
+  staffSubTitle_ = '体重一覧';
+  var box = document.getElementById('staffAreaBox'); if (!box) return;
+  var ym = todayDs_().slice(0, 7);
+  var all = [];
+  families.forEach(function(f){ (players[f.id] || []).forEach(function(p){ all.push({ p: p, f: f }); }); });
+  all.sort(function(a, b){ var ka = parseInt(a.p.kiki, 10) || 0, kb = parseInt(b.p.kiki, 10) || 0; if (ka !== kb) return ka - kb; return String(a.p.name).localeCompare(String(b.p.name), 'ja'); });
+  var doneN = all.filter(function(x){ return !!wtOf_(x.p.id, ym); }).length;
+  var h = '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="openStaffArea();return false;">‹ スタッフ専用トップ</a></div>' +
+    '<div class="card" style="margin-top:10px;"><div style="font-weight:800;font-size:16px;">体重一覧 <span class="mpill ro">スタッフのみ</span></div>' +
+    '<div class="note" style="margin-top:2px;">' + Number(ym.slice(5, 7)) + '月の報告：' + doneN + ' / ' + all.length + '人</div></div>';
+  var curKiki = null;
+  all.forEach(function(x){
+    var p = x.p;
+    if (String(p.kiki) !== String(curKiki)) { if (curKiki !== null) h += '</div>'; curKiki = p.kiki; h += '<div class="card"><div style="font-weight:800;margin-bottom:4px;">' + esc(p.kiki || '') + '期</div>'; }
+    var rows = wtRowsOf_(p.id);
+    var cur = wtOf_(p.id, ym);
+    var latest = rows[0], prevR = rows[1];
+    var chip = cur ? '<span class="mpill ok">' + Number(ym.slice(5, 7)) + '月 済</span>' : '<span class="mpill warn">' + Number(ym.slice(5, 7)) + '月 まだ</span>';
+    var latestTxt = latest ? String(latest.weight) : '―';
+    var diffTxt = !latest ? '' : (cur && prevR ? wtDiffTxt_(latest.weight, prevR.weight) : (cur ? '—' : Number(latest.ym.slice(5, 7)) + '月時点'));
+    h += '<div style="display:flex;align-items:center;gap:8px;padding:9px 2px;border-bottom:1px solid #eef2f6;cursor:pointer;" onclick="wtToggle_(\'wt-h-' + p.id + '\')">' +
+      '<span style="font-weight:800;font-size:17px;">' + esc(p.name) + '</span>' + chip +
+      '<span style="margin-left:auto;font-size:16px;font-weight:800;">' + latestTxt + '</span>' +
+      '<span style="font-size:11.5px;color:#64748b;min-width:52px;text-align:right;">' + diffTxt + '</span></div>';
+    h += '<div id="wt-h-' + p.id + '" style="display:none;background:#f8fafc;border-radius:8px;padding:4px 10px;margin:2px 0 6px;">' +
+      (rows.length ? rows.map(function(r){ var pv = wtPrevOf_(p.id, r.ym); return '<div style="font-size:13px;padding:7px 2px;border-bottom:1px solid #eef2f6;display:flex;gap:10px;"><span>' + wtYmLabel_(r.ym) + '</span><b style="margin-left:auto;">' + r.weight + ' kg</b><span style="font-size:11.5px;color:#64748b;min-width:52px;text-align:right;">' + wtDiffTxt_(r.weight, pv ? pv.weight : null) + '</span></div>'; }).join('') : '<div class="note" style="padding:6px 2px;">まだ報告がありません</div>') +
+      '</div>';
+  });
+  if (curKiki !== null) h += '</div>';
+  h += '<div class="note">体重はスタッフ専用ページの中だけに表示されます。保護者には他の選手の体重は見えません。</div>';
+  box.innerHTML = h;
 }
 function renderStaff_(){
   var box = document.getElementById('staffList'); if (!box) return;
@@ -8472,15 +8562,16 @@ function renderProfile_(){
   box.innerHTML = '<h3 style="margin-top:0;">アカウント情報</h3>' +
     '<div class="prof-row"><div class="prof-lb">ログインID</div><div class="prof-vl">' + esc((authUser && authUser.email) || '') + '</div></div>' +
     '<div class="prof-row"><div class="prof-lb">家族</div><div class="prof-vl">' + (pf ? esc(famLabel_(pf)) + 'さん' : '未登録') + '</div></div>' +
-    '<div class="prof-row"><div class="prof-lb">係</div><div class="prof-vl">' + (['配信','配車','道具','グランド','会計','サポート','staff','admin'].filter(function(r){ return myRoles.indexOf(r) >= 0; }).map(roleLabelJa_).join('・') || 'なし') + '</div></div>' +
+    '<div class="prof-row"><div class="prof-lb">係</div><div class="prof-vl">' + (['会長','副会長','配信','配車','道具','グランド','会計','サポート','staff','admin'].filter(function(r){ return myRoles.indexOf(r) >= 0; }).map(roleLabelJa_).join('・') || 'なし') + '</div></div>' +
     '<div class="btn-row" style="margin-top:2px;"><button class="sub" type="button" onclick="openPwChange_()">パスワード変更</button><button class="sub" type="button" onclick="authLogout_()">ログアウト</button></div>';
 }
+function profBadgeAny_(roles){ for (var i = 0; i < roles.length; i++) { var b = profBadge_(roles[i]); if (b) return b; } return ''; }
 function profBadge_(roleName){
   // 項目68：端末プロファイルの係チェックは廃止し、ログイン中アカウントの実ロール（app_roles）で判定する。未ログインでは出さない。
   // 【156】チップは実際に持っている係（app_roles の実ロール）だけに付ける。管理者は全係を代行できるが担当ではないので、
   // hasRole_ の admin 全ロール扱いでは判定しない（admin ロールしか持たない管理者には付けない）。
   if (!authUser || isAnonUser_()) return '';
-  return myRoles.indexOf(roleName) >= 0 ? ' <span class="mpill ok">あなたの係</span>' : '';
+  return (myRoles.indexOf(roleName) >= 0 || (roleName !== 'admin' && isOfficer_())) ? ' <span class="mpill ok">あなたの係</span>' : '';
 }
 // 【154】係メニューカードの3状態：
 //   own    ＝ 自分の係・管理者 → 通常表示
@@ -8611,7 +8702,10 @@ async function loadMyRoles_(){
   if (!r.error && r.data) myRoles = r.data.map(function(x){ return x.role; });
   kakariReadonlySync_();
 }
-function hasRole_(role){ return myRoles.indexOf('admin') >= 0 || myRoles.indexOf(role) >= 0; }
+function isOfficer_(){ return myRoles.indexOf('会長') >= 0 || myRoles.indexOf('副会長') >= 0; }
+function canLife_(){ return hasRole_('admin') || isOfficer_() || myRoles.indexOf('配信') >= 0; }
+async function requireLifeP_(){ if (canLife_()) return true; return requireRoleP_('admin'); }
+function hasRole_(role){ if (myRoles.indexOf('admin') >= 0) return true; if (role !== 'admin' && isOfficer_()) return true; return myRoles.indexOf(role) >= 0; }
 function gotoLogin_(roleLabel){
   if (authUser && !isAnonUser_()) {
     showMsg('その操作には「' + roleLabel + '」権限が必要です。（今の権限：' + (myRoles.length ? myRoles.map(roleLabelJa_).join('・') : 'なし') + '）', true);
@@ -8861,7 +8955,7 @@ showView_('staff');
 var lifeMode_ = 'out', lifeFamId_ = '', lifeJoin_ = null;
 function openLife_(mode){
 if (!enterKakariRole_('life', function(){ openLife_(mode);})) return;
-if (!hasRole_('admin')) { showMsg('退団・入団の手続きは管理者だけが開けます。', true); return;}
+if (!canLife_()) { showMsg('退団・入団の手続きは権限のある人だけが開けます。', true); return;}
 lifeMode_ = mode;
 if (mode === 'in' &&!lifeJoin_) lifeJoin_ = lifeJoinBlank_();
 loadAcctAdmin_().then(function(){ renderLife_(); showView_('life'); window.scrollTo(0, 0);});
@@ -9098,7 +9192,7 @@ renderLife_();
 // ===== Stage 5 (6)：係の申請（本人）とアカウント管理（管理者） =====
 // 申請できる係（admin は申請対象にしない。管理者はアカウント一覧側で付け外しする）
 var REQ_ROLES_ = ['配信', '配車', '道具', 'グランド', '会計', 'サポート', 'staff'];
-var ALL_ROLES_ = ['配信', '配車', '道具', 'グランド', '会計', 'サポート', 'staff', 'admin'];
+var ALL_ROLES_ = ['配信', '配車', '道具', 'グランド', '会計', 'サポート', '会長', '副会長', 'staff', 'admin'];
 var myReqs_ = [];
 async function loadMyReqs_(){
   myReqs_ = [];
@@ -9424,12 +9518,12 @@ showMsg('保存しました。');
 // ===== 項目55/68：係ページの権限モデル（入場時ログイン・担当外は閲覧のみ） =====
 var KAKARI_ROLES_ = {
   planedit: ['配信'], notice: ['配信'], nightexc: ['配信'],
-  assign: ['配車'], staffsel: ['配車'],
+  assign: ['配車'], staffsel: ['配車', '配信'],
   supassign: ['サポート', '配信'],
   ground: ['グランド'],
   equip: ['道具'], acct: ['会計'],
   masters: ['admin'], feedback: ['admin'],
-  acctadmin: ['admin'], life: ['admin'],
+  acctadmin: ['admin'], life: ['admin', '会長', '副会長', '配信'],
   stafftop: ['staff']
 };
 var pendingEntryCb_ = null;
@@ -10032,7 +10126,8 @@ async function load(){
     q_(sb.from('camp_tasks').select('*').order('sort')),
     q_(sb.from('camp_cars').select('*').order('sort')),
     q_(sb.from('camp_car_riders').select('*')),
-    q_(sb.from('camp_equip').select('*'))
+    q_(sb.from('camp_equip').select('*')),
+    q_(sb.from('weight_reports').select('*'))
   ]));
   plans = rs[0].data || [];
   meAll = { families: rs[1].data || [], players: rs[2].data || [], cars: rs[3].data || [], places: rs[4].data || [], staff: rs[9].data || [], equipment_items: rs[12].data || [], absence_contacts: rs[13].data || [], riders: rs[15].data || [], notice_texts: rs[18].data || [], plan_templates: rs[19].data || [] };
@@ -10070,6 +10165,7 @@ async function load(){
   campCars = rs[31].data || [];
   campRiders = {}; (rs[32].data || []).forEach(function(r){ (campRiders[r.camp_car_id] = campRiders[r.camp_car_id] || []).push(r.player_id); });
   campEquip = {}; (rs[33].data || []).forEach(function(r){ (campEquip[r.camp_id] = campEquip[r.camp_id] || {})[r.item_id] = r; });
+  weightReports = rs[34].data || [];
   var recentPeriodIds = supPeriods.filter(function(p){ return p.end_date >= loadFloor; }).map(function(p){ return p.id; });
   var jobs418 = [fetchPlanData_(plans.map(function(p){ return p.id; }), { skipEqDetails: true })];
   if (recentPeriodIds.length) jobs418.push(Promise.allSettled([
