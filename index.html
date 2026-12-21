@@ -4046,7 +4046,7 @@ function supPeriodEndLbl_(p){
   return (sm && em[1] !== sm[1] ? em[1] + '年' : '') + Number(em[2]) + '月';
 }
 function supShiftDs_(ds, days){ var p = ds.split('-').map(Number); var d = new Date(p[0], p[1] - 1, p[2] + days); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
-function supFixedDeadline_(per){ return per ? supShiftDs_(per.start_date, -14) : ''; }
+function supFixedDeadline_(per){ return per ? supShiftDs_(per.start_date, -21) : ''; }
 function supDeclChip_(){
   var t = todayStr_(); var open = false;
   (typeof supPeriods !== 'undefined' ? supPeriods : []).forEach(function(per){
@@ -4056,7 +4056,7 @@ function supDeclChip_(){
   });
   return open ? '<span class="mpill st-chk blink">申告期間中</span>' : '<span class="mpill ro">申告期間外</span>';
 }
-function supDeclOpenDs_(per){ if (!per) return ''; var p = per.start_date.split('-').map(Number); var d = new Date(p[0], p[1] - 2, p[2]); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function supDeclOpenDs_(per){ return per ? supShiftDs_(per.start_date, -35) : ''; }
 function supDeadlineFor_(pid){
   var found = '';
   (typeof supNotices !== 'undefined' ? supNotices : []).forEach(function(x){ if (!found && x.period_id === pid) found = x.deadline || ''; });
