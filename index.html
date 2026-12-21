@@ -3658,6 +3658,31 @@ function poolFor_(ds){
 /* ===== 541 ナイターサポート ===== */
 function nsCanEdit_(){ return hasRoleEdit_('ナイターサポート'); }
 function nsName_(uid){ return profiles[uid] || '（不明）'; }
+function nsFam_(uid){
+  var row = null;
+  for (var i = 0; i < profileRows.length; i++) if (profileRows[i].user_id === uid) { row = profileRows[i]; break; }
+  return row ? famById_(row.family_id) : null;
+}
+function nsKiki_(uid){ var f = nsFam_(uid); return f ? famMinKiki_(f.id) : 99; }
+function nsSortKey_(uid){ return famSortKey_(nsFam_(uid)); }
+function nsCmpMember_(a, b){
+  var ka = nsKiki_(a.user_id), kb = nsKiki_(b.user_id);
+  if (ka !== kb) return ka - kb;
+  var sa = nsSortKey_(a.user_id), sb2 = nsSortKey_(b.user_id);
+  return sa < sb2 ? -1 : (sa > sb2 ? 1 : 0);
+}
+function nsGroups_(){
+  var sorted = nightMembers.slice().sort(nsCmpMember_);
+  var out = [];
+  sorted.forEach(function(m){
+    var k = nsKiki_(m.user_id);
+    var g = out.length ? out[out.length - 1] : null;
+    if (!g || g.kiki !== k) { g = { kiki: k, members: [] }; out.push(g); }
+    g.members.push(m);
+  });
+  return out;
+}
+function nsKikiLabel_(k){ return k === 99 ? '期不明' : (k + '期'); }
 function nsMonthPlans_(){
   return plans.filter(function(p){ return isNightPlan_(p) && p.status !== '中止' && p.date.slice(0, 7) === nsMonth; })
     .sort(function(a, b){ return a.date < b.date ? -1 : 1; });
@@ -3681,7 +3706,7 @@ async function openNightSup_(){
   if (!nsMembersLoaded_) {
     var r = await q_(sb.from('night_support_members').select('user_id'));
     nightMembers = (r.data || []).map(function(x){ return { user_id: x.user_id, name: nsName_(x.user_id) }; });
-    nightMembers.sort(function(a, b){ return a.name < b.name ? -1 : 1; });
+    nightMembers.sort(nsCmpMember_);
     nsMembersLoaded_ = true;
   }
   if (!nsMonth) {
@@ -3721,9 +3746,9 @@ function nsHeadHtml_(){
   };
   return '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>'
     + '<div style="display:flex;align-items:center;gap:10px;margin:8px 0;">'
-    + '<button type="button" class="sub" style="width:auto;padding:4px 12px;" onclick="nsMoveMonth_(-1)">‹</button>'
+    + '<button type="button" class="sub" style="width:38px;height:38px;min-height:38px;padding:0;border-radius:50%;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;flex:none;" onclick="nsMoveMonth_(-1)">‹</button>'
     + '<b style="font-size:16px;">' + Number(nsMonth.slice(0, 4)) + '年' + Number(nsMonth.slice(5, 7)) + '月</b>'
-    + '<button type="button" class="sub" style="width:auto;padding:4px 12px;" onclick="nsMoveMonth_(1)">›</button></div>'
+    + '<button type="button" class="sub" style="width:38px;height:38px;min-height:38px;padding:0;border-radius:50%;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;flex:none;" onclick="nsMoveMonth_(1)">›</button></div>'
     + '<div class="btn-row" style="margin-bottom:10px;">' + seg('list', '一覧') + seg('input', '入力') + seg('count', '回数') + '</div>';
 }
 function renderNightSup_(){
@@ -3759,9 +3784,11 @@ function nsListHtml_(){
     if (nsOpenPid === p.id) h += nsDetailHtml_(p);
   });
   h += '<div class="note" style="margin-top:10px;">今月の担当回数</div><div style="margin-top:4px;">'
-    + nightMembers.map(function(m){
-        var c = nsCounts_(m.user_id);
-        return '<span class="mpill' + (c.month ? ' ok' : ' ro') + '" style="margin:0 4px 4px 0;">' + m.name + ' ' + c.month + '回</span>';
+    + nsGroups_().map(function(g){
+        return '<span class="note" style="margin-right:4px;">' + nsKikiLabel_(g.kiki) + '</span>' + g.members.map(function(m){
+          var c = nsCounts_(m.user_id);
+          return '<span class="mpill' + (c.month ? ' ok' : ' ro') + '" style="margin:0 4px 4px 0;">' + m.name + ' ' + c.month + '回</span>';
+        }).join('');
       }).join('') + '</div>';
   return h;
 }
@@ -3772,15 +3799,22 @@ function nsDetailHtml_(p){
   var cand = nightMembers.filter(function(m){ return dec[m.user_id] === true; })
     .sort(function(a, b){
       var ca = nsCounts_(a.user_id), cb = nsCounts_(b.user_id);
-      return (ca.month - cb.month) || (ca.total - cb.total) || (a.name < b.name ? -1 : 1);
+      return (ca.month - cb.month) || (ca.total - cb.total) || nsCmpMember_(a, b);
     });
+  var candDisp = cand.slice().sort(nsCmpMember_);
   var cur = nightAssigns[p.id] || '';
   var h = '<div style="background:#f7fafc;border:1px solid #d8e2ec;border-radius:10px;padding:10px 12px;margin:-2px 0 8px;">';
   if (canE) {
-    var opts = '<option value="">未定</option>' + cand.map(function(m, idx){
+    var recId = (cand.length && cur !== cand[0].user_id) ? cand[0].user_id : '';
+    var opts = '<option value="">未定</option>';
+    var lastK = null;
+    candDisp.forEach(function(m){
+      var k = nsKiki_(m.user_id);
+      if (k !== lastK) { if (lastK !== null) opts += '</optgroup>'; opts += '<optgroup label="' + nsKikiLabel_(k) + '">'; lastK = k; }
       var c = nsCounts_(m.user_id);
-      return '<option value="' + m.user_id + '"' + (cur === m.user_id ? ' selected' : '') + '>' + m.name + '（今月' + c.month + '回）' + (idx === 0 && cur !== m.user_id ? ' おすすめ' : '') + '</option>';
-    }).join('');
+      opts += '<option value="' + m.user_id + '"' + (cur === m.user_id ? ' selected' : '') + '>' + m.name + '（今月' + c.month + '回）' + (recId === m.user_id ? ' おすすめ' : '') + '</option>';
+    });
+    if (lastK !== null) opts += '</optgroup>';
     if (cur && !cand.some(function(m){ return m.user_id === cur; })) opts += '<option value="' + cur + '" selected>' + nsName_(cur) + '（○ではありません）</option>';
     h += '<div class="note" style="margin:0 0 4px;">担当を決める（○の人だけ選べます）</div>'
       + '<div style="display:flex;gap:8px;align-items:center;"><select id="ns-asg-sel" style="flex:1;">' + opts + '</select>'
@@ -3788,12 +3822,20 @@ function nsDetailHtml_(p){
   } else {
     h += '<div style="font-size:14px;">担当：' + (cur ? '<b>' + nsName_(cur) + '</b>' : '<span style="color:#e67e22;font-weight:700;">未定</span>') + '</div>';
   }
-  var chips = function(list){
-    return list.length ? list.map(function(m){ return '<span class="mpill ok" style="margin:0 4px 4px 0;">' + m.name + '</span>'; }).join('') : '<span class="note">なし</span>';
+  var chips = function(list, cls){
+    if (!list.length) return '<span class="note">なし</span>';
+    var sorted = list.slice().sort(nsCmpMember_);
+    var out = '', lastK = null;
+    sorted.forEach(function(m){
+      var k = nsKiki_(m.user_id);
+      if (k !== lastK) { out += '<span class="note" style="margin-right:4px;">' + nsKikiLabel_(k) + '</span>'; lastK = k; }
+      out += '<span class="mpill ' + cls + '" style="margin:0 4px 4px 0;">' + m.name + '</span>';
+    });
+    return out;
   };
   var ngs = nightMembers.filter(function(m){ return dec[m.user_id] === false; });
-  h += '<div class="note" style="margin:8px 0 2px;">○の人</div><div>' + chips(cand) + '</div>'
-    + '<div class="note" style="margin:6px 0 2px;">×の人</div><div>' + (ngs.length ? ngs.map(function(m){ return '<span class="mpill ro" style="margin:0 4px 4px 0;">' + m.name + '</span>'; }).join('') : '<span class="note">なし</span>') + '</div>';
+  h += '<div class="note" style="margin:8px 0 2px;">○の人</div><div>' + chips(cand, 'ok') + '</div>'
+    + '<div class="note" style="margin:6px 0 2px;">×の人</div><div>' + chips(ngs, 'ro') + '</div>';
   // 選手の出欠
   var cnt = { go: 0, abs: [], late: [], early: [], none: 0 };
   Object.keys(players).forEach(function(fid){
@@ -3842,7 +3884,7 @@ async function nsAutoAssign_(){
     if (!cand.length) return;
     cand.sort(function(a, b){
       var ca = nsCounts_(a.user_id), cb = nsCounts_(b.user_id);
-      return (ca.month - cb.month) || (ca.total - cb.total) || (a.name < b.name ? -1 : 1);
+      return (ca.month - cb.month) || (ca.total - cb.total) || nsCmpMember_(a, b);
     });
     var pick = cand[0].user_id;
     rows.push({ plan_id: p.id, user_id: pick, updated_by: authUser.id });
@@ -3881,12 +3923,15 @@ function nsInputHtml_(){
   if (isMember) h += '<button type="button" class="primary" style="margin-top:6px;" onclick="nsSaveDecls_()">保存する</button>';
   h += '<div class="note" style="margin:16px 0 6px;">全員の申告状況</div><div style="overflow-x:auto;"><table style="border-collapse:collapse;font-size:13px;white-space:nowrap;">'
     + '<tr><th style="padding:4px 6px;text-align:left;"> </th>' + ps.map(function(p){ return '<th style="padding:4px;">' + Number(p.date.slice(8, 10)) + '</th>'; }).join('') + '</tr>'
-    + nightMembers.map(function(m){
+    + nsGroups_().map(function(g){
+        var gh = '<tr><td colspan="' + (ps.length + 1) + '" style="padding:6px 6px 2px;font-weight:700;background:#f7fafc;border-top:1px solid #eef2f6;">' + nsKikiLabel_(g.kiki) + '</td></tr>';
+        return gh + g.members.map(function(m){
         return '<tr><td style="padding:3px 6px;border-top:1px solid #eef2f6;">' + m.name + '</td>' + ps.map(function(p){
           var v = (nightDecls[p.id] || {})[m.user_id];
           var s = v === true ? '<span style="color:#177245;font-weight:700;">○</span>' : (v === false ? '<span style="color:#c0392b;">×</span>' : '<span style="color:#c3cedb;">−</span>');
           return '<td style="padding:3px 4px;text-align:center;border-top:1px solid #eef2f6;">' + s + '</td>';
         }).join('') + '</tr>';
+        }).join('');
       }).join('') + '</table></div>';
   return h;
 }
@@ -3930,10 +3975,13 @@ function nsCountHtml_(){
   var h = '<p class="note" style="margin:0 0 8px;">月ごとに、誰が何回担当したか。公平さの確認用。</p>'
     + '<div style="overflow-x:auto;"><table style="border-collapse:collapse;font-size:14px;white-space:nowrap;">'
     + '<tr><th style="padding:4px 6px;text-align:left;">メンバー</th>' + months.map(function(m){ return '<th style="padding:4px;">' + Number(m.slice(5, 7)) + '月</th>'; }).join('') + '<th style="padding:4px;">合計</th></tr>'
-    + nightMembers.map(function(m){
+    + nsGroups_().map(function(g){
+        var gh = '<tr><td colspan="' + (months.length + 2) + '" style="padding:6px 6px 2px;font-weight:700;background:#f7fafc;border-top:1px solid #eef2f6;">' + nsKikiLabel_(g.kiki) + '</td></tr>';
+        return gh + g.members.map(function(m){
         var tot = 0;
         var cells = months.map(function(mo){ var n = cntFor(m.user_id, mo); tot += n; return '<td style="padding:4px;text-align:center;border-top:1px solid #eef2f6;">' + n + '</td>'; }).join('');
         return '<tr><td style="padding:4px 6px;border-top:1px solid #eef2f6;">' + m.name + '</td>' + cells + '<td style="padding:4px;text-align:center;border-top:1px solid #eef2f6;font-weight:700;">' + tot + '</td></tr>';
+        }).join('');
       }).join('') + '</table></div>';
   return h;
 }
