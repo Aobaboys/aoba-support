@@ -2554,7 +2554,11 @@ el.innerHTML = html;
 }
 function asGotoRoles_(){ var el = document.getElementById('as-roles'); if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.style.transition = 'box-shadow .3s'; el.style.boxShadow = '0 0 0 3px #177245'; setTimeout(function(){ el.style.boxShadow = ''; }, 1300); }
 function asGotoAssign_(){ var el = document.getElementById('as-cards'); if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.style.transition = 'box-shadow .3s'; el.style.boxShadow = '0 0 0 3px #177245'; setTimeout(function(){ el.style.boxShadow = ''; }, 1300); }
+var asRefreshBusy_ = false;
 function asRefreshBtns_(){
+  if (asRefreshBusy_) return;
+  asRefreshBusy_ = true;
+  try {
   var rb = document.getElementById('as-roles-btn');
   if (rb) {
     var bn = document.getElementById('as-roles-banner');
@@ -2567,6 +2571,7 @@ function asRefreshBtns_(){
     else { ab.className = 'done'; ab.textContent = '割り振りを変更する'; ab.onclick = function(){ asGotoAssign_(); }; }
   }
   renderConfirm2_();
+  } finally { asRefreshBusy_ = false; }
 }
 function renderConfirm2_(){
 var box = document.getElementById('as-confirm'); if (!box) return;
