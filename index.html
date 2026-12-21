@@ -3841,7 +3841,7 @@ function nsDetailHtml_(p){
   Object.keys(players).forEach(function(fid){
     (players[fid] || []).forEach(function(pl){
       var st = (att[p.id] || {})[pl.id];
-      var nm = ((families.find(function(f){ return f.id === fid; }) || {}).name || '') + ' ' + pl.name;
+      var nm = pl.name;
       if (st === '参加') cnt.go++;
       else if (st === '不参加') cnt.abs.push(nm);
       else if (st === '遅刻') cnt.late.push(nm);
