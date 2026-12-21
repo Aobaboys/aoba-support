@@ -7276,8 +7276,8 @@ function renderEquip_(){
     (gs.length > 1 ? grows : '<div class="card" style="margin-top:10px;">' + status + '</div>') +
     inbox +
     (eqMain ? '<div class="card" id="eqMainCard">' + eqMain + '</div>' : '') +
+    (hasRoleEdit_('道具') && !staffModeOn_() ? '<button class="sub" type="button" style="width:100%;margin-top:10px;" onclick="eqDelOpen_()">道具リストを削除する</button>' : '') +
     eqReqCardHtml_(pl) +
-    (hasRoleEdit_('道具') && !staffModeOn_() ? '<button class="sub" type="button" style="width:100%;margin-top:10px;" onclick="eqDelOpen_()">リストを削除する</button>' : '') +
     '<div class="ro-ok" id="eq-picker" style="display:none;"><div class="att-pick-dim" onclick="eqPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 8px;">予定を選ぶ</h3><div id="eq-picker-list"></div></div></div>' +
     '<div class="ro-ok" id="eq-del-picker" style="display:none;"><div class="att-pick-dim" onclick="eqDelClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 8px;">削除するリストを選ぶ</h3><div id="eq-del-list"></div></div></div>';
   var cj395 = document.getElementById('eqCmtInput');
