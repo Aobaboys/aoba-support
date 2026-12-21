@@ -1020,6 +1020,10 @@ body.parent.pub-on main section#view-pub { display: block !important; }
     <div id="supAssignBox"></div>
   </section>
 
+  <section id="view-nightsup" class="view">
+    <div id="nightSupBox"></div>
+  </section>
+
   <section id="view-ground" class="view">
     <div id="groundBox"></div>
   </section>
@@ -1159,6 +1163,7 @@ var nightExcRows = [];
 /* 【474】合宿 */
 var camps = [], campSched = {}, campDecls = {}, campFees = {}, campTasks = {}, campCars = [], campRiders = {}, campEquip = {};
 var weightReports = [];
+var nightDecls = {}, nightAssigns = {}, nightMembers = [], nsMonth = '', nsView = 'list', nsOpenPid = '', nsDraft = null, nsMembersLoaded_ = false;
 var campId_ = null, campCarDay_ = '';
 var campEditSnap_ = null;
 var bootLoaded = false;
@@ -3649,6 +3654,290 @@ function poolFor_(ds){
   });
   return { all: all, single: single };
 }
+
+/* ===== 541 ナイターサポート ===== */
+function nsCanEdit_(){ return hasRoleEdit_('ナイターサポート'); }
+function nsName_(uid){ return profiles[uid] || '（不明）'; }
+function nsMonthPlans_(){
+  return plans.filter(function(p){ return isNightPlan_(p) && p.status !== '中止' && p.date.slice(0, 7) === nsMonth; })
+    .sort(function(a, b){ return a.date < b.date ? -1 : 1; });
+}
+function nsAllNightPlans_(){
+  return plans.filter(function(p){ return isNightPlan_(p) && p.status !== '中止'; })
+    .sort(function(a, b){ return a.date < b.date ? -1 : 1; });
+}
+function nsCounts_(uid){
+  var mo = 0, tot = 0;
+  Object.keys(nightAssigns).forEach(function(pid){
+    if (nightAssigns[pid] !== uid) return;
+    var pl = planById_(pid); if (!pl) return;
+    tot++; if (pl.date.slice(0, 7) === nsMonth) mo++;
+  });
+  return { month: mo, total: tot };
+}
+function nsDow_(ds){ return '日月火水木金土'[new Date(ds + 'T00:00:00').getDay()]; }
+function nsDateLabel_(ds){ return Number(ds.slice(5, 7)) + '/' + Number(ds.slice(8, 10)) + '（' + nsDow_(ds) + '）'; }
+async function openNightSup_(){
+  if (!nsMembersLoaded_) {
+    var r = await q_(sb.from('app_roles').select('user_id').eq('role', 'ナイターサポート'));
+    nightMembers = (r.data || []).map(function(x){ return { user_id: x.user_id, name: nsName_(x.user_id) }; });
+    nightMembers.sort(function(a, b){ return a.name < b.name ? -1 : 1; });
+    nsMembersLoaded_ = true;
+  }
+  if (!nsMonth) {
+    var t = todayStr_().slice(0, 7);
+    var ms = nsAllNightPlans_().map(function(p){ return p.date.slice(0, 7); });
+    nsMonth = ms.indexOf(t) >= 0 ? t : (ms[ms.length - 1] || t);
+  }
+  nsDraft = null;
+  renderNightSup_(); showView_('nightsup'); window.scrollTo(0, 0);
+}
+function nsSetView_(v){ if (v !== 'input') nsDraft = null; if (v === 'input') nsInitDraft_(); nsView = v; renderNightSup_(); }
+function nsMoveMonth_(d){
+  var y = Number(nsMonth.slice(0, 4)), m = Number(nsMonth.slice(5, 7)) + d;
+  if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
+  nsMonth = y + '-' + ('0' + m).slice(-2);
+  nsOpenPid = ''; nsDraft = null; renderNightSup_();
+}
+function nsInitDraft_(){
+  nsDraft = {};
+  if (!authUser) return;
+  nsMonthPlans_().forEach(function(p){
+    var v = (nightDecls[p.id] || {})[authUser.id];
+    nsDraft[p.id] = (v === undefined ? null : v);
+  });
+}
+function nsDirty_(){
+  if (!nsDraft || !authUser) return false;
+  return nsMonthPlans_().some(function(p){
+    var saved = (nightDecls[p.id] || {})[authUser.id];
+    var cur = nsDraft[p.id];
+    return (saved === undefined ? null : saved) !== (cur === undefined ? null : cur);
+  });
+}
+function nsHeadHtml_(){
+  var seg = function(v, label){
+    return '<button type="button" class="' + (nsView === v ? 'primary' : 'sub') + '" style="flex:1;" onclick="nsSetView_(\'' + v + '\')">' + label + '</button>';
+  };
+  return '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>'
+    + '<div style="display:flex;align-items:center;gap:10px;margin:8px 0;">'
+    + '<button type="button" class="sub" style="width:auto;padding:4px 12px;" onclick="nsMoveMonth_(-1)">‹</button>'
+    + '<b style="font-size:16px;">' + Number(nsMonth.slice(0, 4)) + '年' + Number(nsMonth.slice(5, 7)) + '月</b>'
+    + '<button type="button" class="sub" style="width:auto;padding:4px 12px;" onclick="nsMoveMonth_(1)">›</button></div>'
+    + '<div class="btn-row" style="margin-bottom:10px;">' + seg('list', '一覧') + seg('input', '入力') + seg('count', '回数') + '</div>';
+}
+function renderNightSup_(){
+  var box = document.getElementById('nightSupBox'); if (!box) return;
+  var h = nsHeadHtml_();
+  if (nsView === 'list') h += nsListHtml_();
+  else if (nsView === 'input') h += nsInputHtml_();
+  else h += nsCountHtml_();
+  box.innerHTML = h;
+}
+function nsPlaceLabel_(pid){
+  var gs = groups[pid] || [];
+  var ps = [];
+  gs.forEach(function(g){ (g.places || []).forEach(function(x){ if (ps.indexOf(x) < 0) ps.push(x); }); });
+  return ps.join('・');
+}
+function nsListHtml_(){
+  var ps = nsMonthPlans_();
+  var canE = nsCanEdit_();
+  var h = '';
+  if (!ps.length) return '<p class="note">この月のナイター予定はありません。</p>';
+  var unassigned = ps.some(function(p){ return !nightAssigns[p.id]; });
+  if (canE && unassigned) h += '<button type="button" class="primary" style="margin-bottom:6px;" onclick="nsAutoAssign_()">未定の日を自動で割り当てる</button>'
+    + '<p class="note" style="margin:0 0 8px;">自動割当：○の人から、前のナイター日と同じ人にならないように、回数の少ない順で決めます。</p>';
+  ps.forEach(function(p){
+    var uid = nightAssigns[p.id];
+    var okN = nightMembers.filter(function(m){ return (nightDecls[p.id] || {})[m.user_id] === true; }).length;
+    h += '<div onclick="nsToggleDay_(\'' + p.id + '\')" style="display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #d8e2ec;border-radius:10px;padding:9px 12px;margin-bottom:6px;cursor:pointer;">'
+      + '<div style="text-align:center;min-width:52px;"><div style="font-weight:700;font-size:15px;">' + nsDateLabel_(p.date) + '</div></div>'
+      + '<div style="flex:1;min-width:0;"><div style="font-size:14px;">' + nsPlaceLabel_(p.id) + '</div>'
+      + '<div class="note" style="margin:2px 0 0;">担当：' + (uid ? '<b>' + nsName_(uid) + '</b>' : '<span style="color:#e67e22;font-weight:700;">未定</span>') + ' ｜ ○ ' + okN + '人</div></div>'
+      + '<div style="color:#8a97a5;">›</div></div>';
+    if (nsOpenPid === p.id) h += nsDetailHtml_(p);
+  });
+  h += '<div class="note" style="margin-top:10px;">今月の担当回数</div><div style="margin-top:4px;">'
+    + nightMembers.map(function(m){
+        var c = nsCounts_(m.user_id);
+        return '<span class="mpill' + (c.month ? ' ok' : ' ro') + '" style="margin:0 4px 4px 0;">' + m.name + ' ' + c.month + '回</span>';
+      }).join('') + '</div>';
+  return h;
+}
+function nsToggleDay_(pid){ nsOpenPid = (nsOpenPid === pid ? '' : pid); renderNightSup_(); }
+function nsDetailHtml_(p){
+  var canE = nsCanEdit_();
+  var dec = nightDecls[p.id] || {};
+  var cand = nightMembers.filter(function(m){ return dec[m.user_id] === true; })
+    .sort(function(a, b){
+      var ca = nsCounts_(a.user_id), cb = nsCounts_(b.user_id);
+      return (ca.month - cb.month) || (ca.total - cb.total) || (a.name < b.name ? -1 : 1);
+    });
+  var cur = nightAssigns[p.id] || '';
+  var h = '<div style="background:#f7fafc;border:1px solid #d8e2ec;border-radius:10px;padding:10px 12px;margin:-2px 0 8px;">';
+  if (canE) {
+    var opts = '<option value="">未定</option>' + cand.map(function(m, idx){
+      var c = nsCounts_(m.user_id);
+      return '<option value="' + m.user_id + '"' + (cur === m.user_id ? ' selected' : '') + '>' + m.name + '（今月' + c.month + '回）' + (idx === 0 && cur !== m.user_id ? ' おすすめ' : '') + '</option>';
+    }).join('');
+    if (cur && !cand.some(function(m){ return m.user_id === cur; })) opts += '<option value="' + cur + '" selected>' + nsName_(cur) + '（○ではありません）</option>';
+    h += '<div class="note" style="margin:0 0 4px;">担当を決める（○の人だけ選べます）</div>'
+      + '<div style="display:flex;gap:8px;align-items:center;"><select id="ns-asg-sel" style="flex:1;">' + opts + '</select>'
+      + '<button type="button" class="primary" style="width:auto;padding:8px 14px;" onclick="nsSaveAssign_(\'' + p.id + '\')">保存</button></div>';
+  } else {
+    h += '<div style="font-size:14px;">担当：' + (cur ? '<b>' + nsName_(cur) + '</b>' : '<span style="color:#e67e22;font-weight:700;">未定</span>') + '</div>';
+  }
+  var chips = function(list){
+    return list.length ? list.map(function(m){ return '<span class="mpill ok" style="margin:0 4px 4px 0;">' + m.name + '</span>'; }).join('') : '<span class="note">なし</span>';
+  };
+  var ngs = nightMembers.filter(function(m){ return dec[m.user_id] === false; });
+  h += '<div class="note" style="margin:8px 0 2px;">○の人</div><div>' + chips(cand) + '</div>'
+    + '<div class="note" style="margin:6px 0 2px;">×の人</div><div>' + (ngs.length ? ngs.map(function(m){ return '<span class="mpill ro" style="margin:0 4px 4px 0;">' + m.name + '</span>'; }).join('') : '<span class="note">なし</span>') + '</div>';
+  // 選手の出欠
+  var cnt = { go: 0, abs: [], late: [], early: [], none: 0 };
+  Object.keys(players).forEach(function(fid){
+    (players[fid] || []).forEach(function(pl){
+      var st = (att[p.id] || {})[pl.id];
+      var nm = ((families.find(function(f){ return f.id === fid; }) || {}).name || '') + ' ' + pl.name;
+      if (st === '参加') cnt.go++;
+      else if (st === '不参加') cnt.abs.push(nm);
+      else if (st === '遅刻') cnt.late.push(nm);
+      else if (st === '早退') cnt.early.push(nm);
+      else cnt.none++;
+    });
+  });
+  var names = function(label, arr){ return arr.length ? '<div style="font-size:14px;margin-top:2px;">' + label + '：' + arr.join('・') + '</div>' : ''; };
+  h += '<div style="border-top:1px solid #d8e2ec;margin-top:10px;padding-top:8px;">'
+    + '<div class="note" style="margin:0 0 4px;">選手の出欠（' + nsDateLabel_(p.date) + '）</div>'
+    + '<div style="font-size:14px;">参加 ' + cnt.go + '人 ｜ 欠席 ' + cnt.abs.length + '人 ｜ 遅刻 ' + cnt.late.length + '人 ｜ 早退 ' + cnt.early.length + '人 ｜ 未回答 ' + cnt.none + '人</div>'
+    + names('欠席', cnt.abs) + names('遅刻', cnt.late) + names('早退', cnt.early)
+    + '</div></div>';
+  return h;
+}
+async function nsSaveAssign_(pid){
+  var sel = document.getElementById('ns-asg-sel'); if (!sel) return;
+  var uid = sel.value;
+  var r;
+  if (uid) r = await sb.from('night_support_assigns').upsert({ plan_id: pid, user_id: uid, updated_by: authUser.id }, { onConflict: 'plan_id' });
+  else r = await sb.from('night_support_assigns').delete().eq('plan_id', pid);
+  if (r.error) { showMsg('保存できませんでした: ' + r.error.message, true); return; }
+  if (uid) nightAssigns[pid] = uid; else delete nightAssigns[pid];
+  peOkPopup_('保存しました');
+  renderNightSup_();
+}
+async function nsAutoAssign_(){
+  if (!nsCanEdit_()) return;
+  var all = nsAllNightPlans_();
+  var prev = '';
+  var rows = [];
+  var changed = {};
+  all.forEach(function(p){
+    var cur = nightAssigns[p.id];
+    if (cur) { prev = cur; return; }
+    if (p.date.slice(0, 7) !== nsMonth) return;
+    var dec = nightDecls[p.id] || {};
+    var cand = nightMembers.filter(function(m){ return dec[m.user_id] === true && m.user_id !== prev; });
+    if (!cand.length) cand = nightMembers.filter(function(m){ return dec[m.user_id] === true; });
+    if (!cand.length) return;
+    cand.sort(function(a, b){
+      var ca = nsCounts_(a.user_id), cb = nsCounts_(b.user_id);
+      return (ca.month - cb.month) || (ca.total - cb.total) || (a.name < b.name ? -1 : 1);
+    });
+    var pick = cand[0].user_id;
+    rows.push({ plan_id: p.id, user_id: pick, updated_by: authUser.id });
+    changed[p.id] = pick;
+    prev = pick;
+    nightAssigns[p.id] = pick;
+  });
+  if (!rows.length) { showMsg('割り当てられる日がありませんでした（○の人がいない日は未定のままです）', true); return; }
+  var r = await sb.from('night_support_assigns').upsert(rows, { onConflict: 'plan_id' });
+  if (r.error) {
+    Object.keys(changed).forEach(function(pid){ delete nightAssigns[pid]; });
+    showMsg('保存できませんでした: ' + r.error.message, true); return;
+  }
+  peOkPopup_('自動で割り当てました');
+  renderNightSup_();
+}
+function nsInputHtml_(){
+  var ps = nsMonthPlans_();
+  if (!nsDraft) nsInitDraft_();
+  var h = '';
+  if (!authUser) return '<p class="note">ログインすると申告できます。</p>';
+  var isMember = nightMembers.some(function(m){ return m.user_id === authUser.id; });
+  if (!isMember) h += '<p class="note" style="margin:0 0 8px;">ナイターサポートのメンバーではないため、申告は表示のみです。</p>';
+  if (!ps.length) h += '<p class="note">この月のナイター予定はありません。</p>';
+  ps.forEach(function(p){
+    var v = nsDraft[p.id];
+    var btn = function(val, label){
+      var on = v === val;
+      return '<button type="button" ' + (isMember ? 'onclick="nsSetDecl_(\'' + p.id + '\',' + val + ')"' : 'disabled') + ' style="width:44px;padding:6px 0;border-radius:8px;border:1px solid ' + (on ? '#177245' : '#c3cedb') + ';background:' + (on ? '#e6f4ec' : '#fff') + ';color:' + (on ? '#177245' : '#5a6a7a') + ';font-weight:' + (on ? '700' : '400') + ';font-size:16px;">' + label + '</button>';
+    };
+    h += '<div style="display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #d8e2ec;border-radius:10px;padding:8px 12px;margin-bottom:6px;">'
+      + '<div style="text-align:center;min-width:52px;"><div style="font-weight:700;font-size:15px;">' + nsDateLabel_(p.date) + '</div></div>'
+      + '<div style="flex:1;font-size:14px;">' + nsPlaceLabel_(p.id) + '</div>'
+      + btn(true, '○') + btn(false, '×') + '</div>';
+  });
+  if (isMember) h += '<button type="button" class="primary" style="margin-top:6px;" onclick="nsSaveDecls_()">保存する</button>';
+  h += '<div class="note" style="margin:16px 0 6px;">全員の申告状況</div><div style="overflow-x:auto;"><table style="border-collapse:collapse;font-size:13px;white-space:nowrap;">'
+    + '<tr><th style="padding:4px 6px;text-align:left;"> </th>' + ps.map(function(p){ return '<th style="padding:4px;">' + Number(p.date.slice(8, 10)) + '</th>'; }).join('') + '</tr>'
+    + nightMembers.map(function(m){
+        return '<tr><td style="padding:3px 6px;border-top:1px solid #eef2f6;">' + m.name + '</td>' + ps.map(function(p){
+          var v = (nightDecls[p.id] || {})[m.user_id];
+          var s = v === true ? '<span style="color:#177245;font-weight:700;">○</span>' : (v === false ? '<span style="color:#c0392b;">×</span>' : '<span style="color:#c3cedb;">−</span>');
+          return '<td style="padding:3px 4px;text-align:center;border-top:1px solid #eef2f6;">' + s + '</td>';
+        }).join('') + '</tr>';
+      }).join('') + '</table></div>';
+  return h;
+}
+function nsSetDecl_(pid, val){ if (!nsDraft) nsInitDraft_(); nsDraft[pid] = (nsDraft[pid] === val ? null : val); renderNightSup_(); }
+async function nsSaveDecls_(){
+  if (!authUser || !nsDraft) return;
+  var ups = [], dels = [];
+  nsMonthPlans_().forEach(function(p){
+    var saved = (nightDecls[p.id] || {})[authUser.id];
+    var cur = nsDraft[p.id];
+    if ((saved === undefined ? null : saved) === (cur === undefined ? null : cur)) return;
+    if (cur === null) dels.push(p.id); else ups.push({ plan_id: p.id, user_id: authUser.id, can: cur });
+  });
+  if (ups.length) {
+    var r1 = await sb.from('night_support_decls').upsert(ups, { onConflict: 'plan_id,user_id' });
+    if (r1.error) { showMsg('保存できませんでした: ' + r1.error.message, true); return; }
+  }
+  for (var i = 0; i < dels.length; i++) {
+    var r2 = await sb.from('night_support_decls').delete().eq('plan_id', dels[i]).eq('user_id', authUser.id);
+    if (r2.error) { showMsg('保存できませんでした: ' + r2.error.message, true); return; }
+  }
+  ups.forEach(function(u){ (nightDecls[u.plan_id] = nightDecls[u.plan_id] || {})[u.user_id] = u.can; });
+  dels.forEach(function(pid){ if (nightDecls[pid]) delete nightDecls[pid][authUser.id]; });
+  nsDraft = null;
+  peOkPopup_('保存しました');
+  renderNightSup_();
+}
+function nsCountHtml_(){
+  var months = [];
+  nsAllNightPlans_().forEach(function(p){ var m = p.date.slice(0, 7); if (months.indexOf(m) < 0) months.push(m); });
+  months.sort();
+  var cntFor = function(uid, mo){
+    var n = 0;
+    Object.keys(nightAssigns).forEach(function(pid){
+      if (nightAssigns[pid] !== uid) return;
+      var pl = planById_(pid);
+      if (pl && pl.date.slice(0, 7) === mo) n++;
+    });
+    return n;
+  };
+  var h = '<p class="note" style="margin:0 0 8px;">月ごとに、誰が何回担当したか。公平さの確認用。</p>'
+    + '<div style="overflow-x:auto;"><table style="border-collapse:collapse;font-size:14px;white-space:nowrap;">'
+    + '<tr><th style="padding:4px 6px;text-align:left;">メンバー</th>' + months.map(function(m){ return '<th style="padding:4px;">' + Number(m.slice(5, 7)) + '月</th>'; }).join('') + '<th style="padding:4px;">合計</th></tr>'
+    + nightMembers.map(function(m){
+        var tot = 0;
+        var cells = months.map(function(mo){ var n = cntFor(m.user_id, mo); tot += n; return '<td style="padding:4px;text-align:center;border-top:1px solid #eef2f6;">' + n + '</td>'; }).join('');
+        return '<tr><td style="padding:4px 6px;border-top:1px solid #eef2f6;">' + m.name + '</td>' + cells + '<td style="padding:4px;text-align:center;border-top:1px solid #eef2f6;font-weight:700;">' + tot + '</td></tr>';
+      }).join('') + '</table></div>';
+  return h;
+}
+
 function openSupAssign(){ if (!enterKakariRole_('supassign', function(){ openSupAssign(); })) return; saSel = {}; renderSupAssign_(); showView_('supassign'); window.scrollTo(0,0); loadSupCounts_(); }
 async function loadSupCounts_(){
   var r = await q_(sb.from('support_assignments').select('*').gte('date', '2027-01-01').order('date'));
@@ -6663,7 +6952,7 @@ function renderFeedback_(){
     '<p class="note" style="margin:0 0 8px;">投稿は全画面の 📮 ボタンからできます。</p>' + fbListHtml_() + '</div>';
 }
 /* ===== ご意見箱 FAB＋ボトムシート（全画面共通） ===== */
-var FB_VIEW_LABELS_ = { pub: '予定一覧', detail: '予定詳細', cars: '配車のお知らせ', att: '出欠', support: 'サポート', staff: '係メニュー', assign: '配車割当', ground: 'グランド予約', supassign: 'サポート割当', planedit: '予定入力', masters: 'マスタ管理', staffarea: 'スタッフ専用', stafflist: 'スタッフ予定一覧', coachplace: 'コーチ配置', feedback: 'ご意見箱', notifs: 'お知らせ', equip: '道具リスト', notice: '配信文作成' };
+var FB_VIEW_LABELS_ = { pub: '予定一覧', detail: '予定詳細', cars: '配車のお知らせ', att: '出欠', support: 'サポート', staff: '係メニュー', assign: '配車割当', ground: 'グランド予約', supassign: 'サポート割当', nightsup: 'ナイターサポート', planedit: '予定入力', masters: 'マスタ管理', staffarea: 'スタッフ専用', stafflist: 'スタッフ予定一覧', coachplace: 'コーチ配置', feedback: 'ご意見箱', notifs: 'お知らせ', equip: '道具リスト', notice: '配信文作成' };
 var fbKindVal_ = '不具合';
 function fbViewName_(){ return FB_VIEW_LABELS_[curViewKey_] || curViewKey_ || ''; }
 var fbNameDraft_ = '';
@@ -7816,6 +8105,7 @@ function staffCardSets_(){
     ['mc-green', '🏟️', 'g', 'グランド予約', '予約状況管理', 'openGround()', profBadge_('グランド') + officerChip_('ground') + roChip_('ground'), roGreyCls_('ground')],
     ['mc-orange', '🧮', 'o', '会計', '活動報告チェック', 'openAcct_()', profBadge_('会計') + officerChip_('acct') + roChip_('acct'), roGreyCls_('acct')],
     ['mc-purple', '🤝', 'p', 'サポート割当', '申告期間作成と自動割当', 'openSupAssign()', profBadge_('サポート') + officerChip_('supassign') + roChip_('supassign'), roGreyCls_('supassign')],
+    ['mc-purple', '🌙', 'p', 'ナイターサポート', '申告と担当・出欠確認', 'openNightSup_()', profBadge_('ナイターサポート') + officerChip_('nightsup') + roChip_('nightsup'), roGreyCls_('nightsup')],
     ['mc-orange', '📚', 'b', 'マスタ管理', '', 'openMasters()', '', roGreyCls_('masters'), 'adm'],
     ['mc-orange', '🔑', 'o', 'アカウント申請承認', '申請の承認・権限と家族の登録', 'openAcctAdmin()', hasRole_('admin') && pendingReqN ? '<span class="notif-badge">' + pendingReqN + '</span>' : '', '', 'adm'],
     ['mc-orange', '🌱', 'o', '入団ワークフロー', '家族・選手・アカウントの登録', "openLife_('in')", officerChip_('life'), '', 'adm'],
@@ -7936,14 +8226,14 @@ function renderWeightList_(){
 }
 
 // [503] 係メニュー再構成：係ごとのグループ制（ログイン時のみ。全カード常時表示）
-var MENU_TITLE_503_ = { planedit: '予定入力', notice: '配信文作成', staffsel: 'スタッフ割当', nightexc: '例外日設定', assign: '配車割当', equip: '道具リスト', template: '道具リストテンプレート管理', ground: 'グランド予約', acct: '会計', supassign: 'サポート割当', attdash: '出欠ダッシュボード', req: '係登録申請', camp: '合宿', lifein: '入団ワークフロー', lifeout: '退団ワークフロー', acctadmin: 'アカウント申請承認', masters: 'マスタ管理', stafftop: 'スタッフ専用ページ', feedback: 'ご意見箱' };
+var MENU_TITLE_503_ = { planedit: '予定入力', notice: '配信文作成', staffsel: 'スタッフ割当', nightexc: '例外日設定', assign: '配車割当', equip: '道具リスト', template: '道具リストテンプレート管理', ground: 'グランド予約', acct: '会計', supassign: 'サポート割当', nightsup: 'ナイターサポート', attdash: '出欠ダッシュボード', req: '係登録申請', camp: '合宿', lifein: '入団ワークフロー', lifeout: '退団ワークフロー', acctadmin: 'アカウント申請承認', masters: 'マスタ管理', stafftop: 'スタッフ専用ページ', feedback: 'ご意見箱' };
 var MENU_GROUPS_503_ = [
   ['配信係', ['planedit', 'notice', 'staffsel', 'nightexc']],
   ['配車係', ['assign']],
   ['道具係', ['equip', 'template']],
   ['グランド係', ['ground', 'groundhow']],
   ['会計係', ['acct']],
-  ['サポート係', ['supassign']],
+  ['サポート係', ['supassign', 'nightsup']],
   ['共通', ['attdash', 'req']],
   ['イベント', ['camp', 'cup', 'nyudan', 'sotsudan', 'sanso']],
   ['会長・副会長', ['lifein', 'lifeout']],
@@ -8717,6 +9007,7 @@ var VIEW_HD_R_ = {
   attdash: ['出欠ダッシュボード', '未回答・遅刻・欠席・早退'],
   ground: ['グランド予約', '予約とキャンセル期日'],
   supassign: ['サポート割当', '期間と自動割当'],
+  nightsup: ['ナイターサポート', '火・木の平日ナイター'],
   planedit: ['予定入力', '週末・ナイターの予定'],
   masters: ['マスタ管理', '確認・編集と書き出し'],
   feedback: ['ご意見箱', '届いた声を見る'],
@@ -8779,6 +9070,7 @@ function showView_(v){
 }
 function leaveGuardOk_(t){
   if (t !== 'planedit' && curViewKey_ === 'planedit' && peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return false;
+  if (t !== 'nightsup' && curViewKey_ === 'nightsup' && nsDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return false;
   if (t !== 'att' && curViewKey_ === 'att' && Object.keys(attDirtyPlans).length && !window.confirm('出欠の未保存の変更があります。移動すると入力は保持されません。移動しますか？')) return false;
   if (t !== 'assign' && curViewKey_ === 'assign' && (asDirty || asRolesDirty_()) && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return false;
   if (t !== 'staffsel' && curViewKey_ === 'staffsel' && ssDirty && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return false;
@@ -8900,7 +9192,7 @@ function profBadge_(roleName){
 //   own    ＝ 自分の係・管理者 → 通常表示
 //   ref    ＝ 権限なしでも閲覧のみで開ける（道具リスト／グランド予約／出欠ダッシュボード）→ 「閲覧のみ」チップのみ（グレーにしない）
 //   locked ＝ その係でログインしないと開けない → グレーのみ（チップなし）。タップしても開かない
-var KAKARI_OPEN2_ = { equip: 1, ground: 1, attdash: 1, groundhow: 1 };
+var KAKARI_OPEN2_ = { equip: 1, ground: 1, attdash: 1, groundhow: 1, nightsup: 1 };
 function cardState_(viewKey){
   if (hasRole_('admin')) return 'own';
   var roles = KAKARI_ROLES_[viewKey];
@@ -9542,7 +9834,7 @@ renderLife_();
 // ===== Stage 5 (6)：係の申請（本人）とアカウント管理（管理者） =====
 // 申請できる係（admin は申請対象にしない。管理者はアカウント一覧側で付け外しする）
 var REQ_ROLES_ = ['配信', '配車', '道具', 'グランド', '会計', 'サポート', 'staff'];
-var ALL_ROLES_ = ['配信', '配車', '道具', 'グランド', '会計', 'サポート', '会長', '副会長', 'staff', 'admin'];
+var ALL_ROLES_ = ['配信', '配車', '道具', 'グランド', '会計', 'サポート', 'ナイターサポート', '会長', '副会長', 'staff', 'admin'];
 var myReqs_ = [];
 async function loadMyReqs_(){
   myReqs_ = [];
@@ -9872,6 +10164,7 @@ var KAKARI_ROLES_ = {
   planedit: ['配信'], notice: ['配信'], nightexc: ['配信'],
   assign: ['配車'], staffsel: ['配車', '配信'],
   supassign: ['サポート', '配信'],
+  nightsup: ['ナイターサポート'],
   ground: ['グランド'],
   groundhow: ['グランド'],
   equip: ['道具'], acct: ['会計'],
@@ -10526,7 +10819,9 @@ async function load(){
     q_(sb.from('camp_cars').select('*').order('sort')),
     q_(sb.from('camp_car_riders').select('*')),
     q_(sb.from('camp_equip').select('*')),
-    q_(sb.from('weight_reports').select('*'))
+    q_(sb.from('weight_reports').select('*')),
+    q_(sb.from('night_support_decls').select('*')),
+    q_(sb.from('night_support_assigns').select('*'))
   ]));
   plans = rs[0].data || [];
   meAll = { families: rs[1].data || [], players: rs[2].data || [], cars: rs[3].data || [], places: rs[4].data || [], staff: rs[9].data || [], equipment_items: rs[12].data || [], absence_contacts: rs[13].data || [], riders: rs[15].data || [], notice_texts: rs[18].data || [], plan_templates: rs[19].data || [] };
@@ -10565,6 +10860,8 @@ async function load(){
   campRiders = {}; (rs[32].data || []).forEach(function(r){ (campRiders[r.camp_car_id] = campRiders[r.camp_car_id] || []).push(r.player_id); });
   campEquip = {}; (rs[33].data || []).forEach(function(r){ (campEquip[r.camp_id] = campEquip[r.camp_id] || {})[r.item_id] = r; });
   weightReports = rs[34].data || [];
+  nightDecls = {}; (rs[35].data || []).forEach(function(r){ (nightDecls[r.plan_id] = nightDecls[r.plan_id] || {})[r.user_id] = r.can; });
+  nightAssigns = {}; (rs[36].data || []).forEach(function(r){ nightAssigns[r.plan_id] = r.user_id; });
   var recentPeriodIds = supPeriods.filter(function(p){ return p.end_date >= loadFloor; }).map(function(p){ return p.id; });
   var jobs418 = [fetchPlanData_(plans.map(function(p){ return p.id; }), { skipEqDetails: true })];
   if (recentPeriodIds.length) jobs418.push(Promise.allSettled([
