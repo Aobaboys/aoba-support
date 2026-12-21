@@ -4266,6 +4266,43 @@ function peCalPick_(ds){
   var dEl = document.getElementById('pe-date'); if (dEl) dEl.value = ds;
 }
 function peTimeVal_(s){ var m = String(s || '').match(/(\d{1,2})[:：](\d{1,2})/); return m ? ('0' + Number(m[1])).slice(-2) + ':' + ('0' + Number(m[2])).slice(-2) : ''; }
+// 【529】ナイターの道具車立候補（出欠の equip_ok）を予定入力で引く。追加のDB読み取りはしない。
+function peNightVols_(){
+  if (!peId) return [];
+  var out = [];
+  Object.keys(resp[peId] || {}).forEach(function(fid){
+    var r = resp[peId][fid];
+    if (!r || !r.equip_ok) return;
+    var f = famById_(fid); if (!f) return;
+    var drv = r.driver || (r.father_status === '参加' && r.mother_status !== '参加' ? '父' : (r.mother_status === '参加' && r.father_status !== '参加' ? '母' : ''));
+    out.push({ fid: fid, f: f, text: famLabel_(f) + drv + '車' });
+  });
+  out.sort(function(a, b){ return famCmp_(a.f, b.f); });
+  return out;
+}
+// 【529】道具車メモの真上に出す立候補チップ。新規（未保存）の予定では応答が無いので出さない。
+function peCarChipsHtml_(gi){
+  if (!peId) return '';
+  var vols = peNightVols_();
+  if (!vols.length) return '<div class="pe-f-carmemo"><span class="note">道具車の立候補：まだありません</span></div>';
+  return '<div class="pe-f-carmemo"><span class="note">道具車の立候補（タップでメモに入ります）</span>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px;">' +
+    vols.map(function(v){ return '<button type="button" class="sub" style="border-radius:999px;padding:6px 13px;" onclick="peCarChip_(' + gi + ',\'' + v.fid + '\')">' + esc(v.text) + '</button>'; }).join('') +
+    '</div></div>';
+}
+// 【529】チップをタップしたら、そのグループの道具車メモへ追記する（空なら設定、既存文は壊さず末尾に「、」で追加。同じ家は二重に入れない）。
+function peCarChip_(gi, fid){
+  var v = null;
+  peNightVols_().forEach(function(x){ if (x.fid === fid) v = x; });
+  if (!v) return;
+  var blocks = document.querySelectorAll('#planEditBox .group-block');
+  var b = blocks[gi]; if (!b) return;
+  var ta = b.querySelector('.pe-car'); if (!ta) return;
+  var cur = ta.value || '';
+  if (!cur) ta.value = v.text;
+  else if (cur.indexOf(v.text) < 0) ta.value = cur + '、' + v.text;
+  if (peGroups[gi]) peGroups[gi].carmemo = ta.value;
+}
 function peGroupHtml_(g, gi){
   var placeInputs = g.places.map(function(pv, pi){
     return '<label class="field" style="margin-bottom:6px;"><span class="pe-dd-wrap"><input type="text" class="pe-place" placeholder="例：美しが丘公園G" value="' + esc(pv) + '">' + peDdBtn_() + peDdPanel_() + '</span></label>';
@@ -4296,6 +4333,7 @@ function peGroupHtml_(g, gi){
     '</div>' +
     '<label class="field"><span>スケジュール本文</span><textarea class="pe-schedule" placeholder="到着・練習・試合などの流れを書きます">' + esc(g.schedule) + '</textarea></label>' +
     '<label class="field"><span>自由記入（ナイター文の※書きなど）</span><textarea class="pe-free" placeholder="その回だけの注意書きを書きます">' + esc(g.free) + '</textarea></label>' +
+    peCarChipsHtml_(gi) +
     '<label class="field pe-f-carmemo"><span>道具車メモ（ナイター文用・自由記載）</span><textarea class="pe-car" placeholder="例：往復2年生: ○○父車">' + esc(g.carmemo) + '</textarea></label>' +
     '<button class="sub danger" type="button" onclick="peDelGroup_(' + gi + ')">このグループを消す</button>' +
     '</div>';
