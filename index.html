@@ -4048,13 +4048,14 @@ function supPeriodEndLbl_(p){
 function supShiftDs_(ds, days){ var p = ds.split('-').map(Number); var d = new Date(p[0], p[1] - 1, p[2] + days); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function supFixedDeadline_(per){ return per ? supShiftDs_(per.start_date, -21) : ''; }
 function supDeclChip_(){
-  var t = todayStr_(); var open = false;
+  var t = todayStr_(); var open = false; var unans = false;
+  var fid = (typeof myFamId_ === 'function') ? myFamId_() : '';
   (typeof supPeriods !== 'undefined' ? supPeriods : []).forEach(function(per){
     if (!per || !per.start_date) return;
     var op = supDeclOpenDs_(per), dl = supDeadlineFor_(per.id);
-    if (op && dl && t >= op && t <= dl) open = true;
+    if (op && dl && t >= op && t <= dl) { open = true; if (!fid || !((typeof supAns !== 'undefined' ? supAns : {})[per.id] || {})[fid]) unans = true; }
   });
-  return open ? '<span class="mpill st-chk blink">申告期間中</span>' : '<span class="mpill ro">申告期間外</span>';
+  return open ? '<span class="mpill st-chk' + (unans ? ' blink' : '') + '">申告期間中</span>' : '<span class="mpill ro">申告期間外</span>';
 }
 function supDeclOpenDs_(per){ return per ? supShiftDs_(per.start_date, -35) : ''; }
 function supDeadlineFor_(pid){
@@ -4184,7 +4185,7 @@ function renderSupAssign_(){
   if (latestSave) saveInfo = '最終保存：' + fmtAt_(latestSave.updated_at) + (latestSave.updated_by ? '（' + userName_(latestSave.updated_by) + '）' : '');
   box.innerHTML = '<button class="back-link" type="button" onclick="supAssignBack_()">‹ 係メニュー</button>' +
     '<div class="card support-admin" style="margin-top:10px;">' +
-    '<p class="note">期間は開始の約6週間前に自動で作られます（3ヶ月分の土日・祝日が対象日になります）。申告は開始の1ヶ月前から、開始の2週間前まで入力できます。</p>' +
+    '<p class="note">期間は開始の約6週間前に自動で作られます（3ヶ月分の土日・祝日が対象日になります）。申告は開始の5週間前から、開始の3週間前まで入力できます。</p>' +
     '<div style="font-weight:700;cursor:pointer;margin-top:14px;" onclick="supFold_(this,\'breaks\')">活動休み <span>' + (supFoldState.breaks ? '\u25B4' : '\u25BE') + '</span></div>' +
     '<div style="display:' + (supFoldState.breaks ? '' : 'none') + ';margin-top:8px;">' +
     '<p class="note">活動のない期間を登録すると、その期間の日は割当ての対象日から外れます。登録した時点で、その期間に入っている割当ては消えます（消した件数は登録後に知らせます）。</p>' +
@@ -4206,7 +4207,7 @@ function renderSupAssign_(){
     '<div style="display:flex;gap:8px;align-items:flex-end;"><label class="field" style="flex:1;margin:0;min-width:0;"><span>対象期間</span><select onchange="supPeriodSwitch_(this.value)">' + perOpts + '</select></label>' +
     '<button class="primary sup-auto" type="button" style="flex:none;width:auto;" onclick="autoSup_()">自動割当て</button></div>' +
     '<p class="note">各日に全学年の中から2家を、都合の悪い日を避けて、回数が均等になるように選びます（44期は1日1家まで。3年生は8月末まで対象です）。すでに割当がある期間は上書きされます。</p>' +
-    '<div style="display:flex;gap:8px;align-items:flex-end;margin-top:10px;"><label class="field" style="flex:1;margin:0;min-width:0;"><span>申告お知らせの回答期日（期間の開始2週間前で固定）</span><input type="date" id="sn-deadline" value="' + snDef + '" readonly></label>' +
+    '<div style="display:flex;gap:8px;align-items:flex-end;margin-top:10px;"><label class="field" style="flex:1;margin:0;min-width:0;"><span>申告お知らせの回答期日（期間の開始3週間前で固定）</span><input type="date" id="sn-deadline" value="' + snDef + '" readonly></label>' +
     '<button class="sub" type="button" style="flex:none;" onclick="postSupNotice_()">申告のお知らせを出す</button></div>' +
     '<p class="note" id="snm" style="margin:6px 0 0;"></p>' +
     '<div style="height:8px"></div>' + (saveInfo ? '<p class="note" style="margin:0 0 6px;">' + esc(saveInfo) + '</p>' : '') + (saDirty_() ? '<p class="note" style="color:#b03a3a;font-weight:700;margin:0 0 6px;">※ まだ保存していない変更があります。「割当てを保存する」を押してください。</p>' : '') + rowsHtml + '<div style="height:8px"></div>' +
