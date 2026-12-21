@@ -7885,7 +7885,14 @@ async function eqSaveEdit2_(publish){
   var nPlaces = (g.places || []).length;
   var listId = e.listId;
   var exList365 = listId ? (eqLists.filter(function(x){ return x.id === listId; })[0] || null) : eqListFor_(eqPlanId, eqGkey);
-  if (exList365 && !window.confirm('既存のデータを上書きします。よろしいですか？')) return;
+  if (exList365) {
+    var msg556 = null;
+    if (listId) {
+      if (publish) msg556 = eqEditDirty_ ? '上書き保存して確定します。よろしいですか？' : '確定しますがよろしいですか？';
+      else if (eqEditDirty_) msg556 = '上書き保存します。よろしいですか？';
+    } else msg556 = '既存のデータを上書きします。よろしいですか？';
+    if (msg556 && !window.confirm(msg556)) return;
+  }
   if (listId) {
     var r0 = await sb.from('eq_lists').update({ state: '下書き', updated_at: new Date().toISOString(), done_by: '', done_at: null }).eq('id', listId); // 【193】created_by は元の作成者のまま（誰が編集したかは最終更新で分かる）
     if (r0.error) { alert('保存できませんでした: ' + r0.error.message); return; }
