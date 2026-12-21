@@ -1720,14 +1720,15 @@ function attDeadlineLabel_(pl){
   return dl;
 }
 function attPlanCardHtml_(pl){
-  var dl = attDeadlineLabel_(pl);
+  // 【505】締切は出さない（配車の締め切り期日はこのカードに載せない）。集合場所が活動場所と同じなら繰り返さない
   var gl = (groups[pl.id] || []).map(function(g){
+    var mp = g.meet_place || '';
+    if (mp && (g.places || []).indexOf(mp) >= 0) mp = '';
     return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
-      '<div class="att-pcard-s">' + esc(g.start_time || '') + (g.meet_place ? ' ' + esc(g.meet_place) : '') + '</div>';
+      '<div class="att-pcard-s">' + esc(g.start_time || '') + (mp ? ' ' + esc(mp) : '') + '</div>';
   }).join('');
   return '<div class="att-pcard">' + dateBlock_(pl.date) +
-    '<div class="att-pcard-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(pl) + '</div>' + gl +
-    (dl ? '<div class="att-pcard-s">締切 ' + esc(dl) + '</div>' : '') + '</div>' +
+    '<div class="att-pcard-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(pl) + '</div>' + gl + '</div>' +
     '<button type="button" class="att-pcard-chg">変更</button></div>';
 }
 function todayStr_(){
@@ -4095,6 +4096,9 @@ function openPlanEditNow_(pid){
   if (!peGroups.length) peGroups = [blankGroup_(0)];
   renderPlanEdit_(); showView_('planedit'); window.scrollTo(0,0);
   if (pl) { var dEl = document.getElementById('pe-date'); if (dEl) dEl.value = pl.date; setPePlanFields_(pl); }
+  else { // 【504】新規で開くときは日付・期限を引き継がない（393の保持は編集中の再描画専用。新規は白紙が正）
+    ['pe-date', 'pe-dl-date', 'pe-dl-time'].forEach(function(id){ var el2 = document.getElementById(id); if (el2) el2.value = ''; });
+    peNight = false; var pnl2 = document.getElementById('pe-night-label'); if (pnl2) pnl2.textContent = ''; peApplyNightFields_(); }
   peOpenGroupCount = pl ? (groups[pl.id] || []).length : 0;
   peDeletedGroups = 0;
   peSnap_();
@@ -4187,10 +4191,7 @@ function renderPlanEdit_(){
     '<div class="card plan-admin" style="margin-top:10px;">' +
     '<h2 style="margin-top:0;">' + (pl ? '予定を直す' : '予定を作る') + '</h2>' +
     peCalHtml_() +
-    // 【198】ナイターのチェックは日付と同じ行に（191で足した独立した1行を廃止）
-    '<div style="display:flex;gap:12px;align-items:flex-end;">' +
-    '<label class="field" style="flex:0 0 45%;min-width:0;"><span>日付</span><input type="date" id="pe-date" onchange="peDateChange_()"></label>' +
-    '<span id=\"pe-night-label\" style=\"flex:1;min-width:0;font-size:13px;font-weight:700;color:#46617c;padding-bottom:14px;\"></span></div>' +
+    // 【504】並びはカレンダー→新規/コピーボタン→日付（過去コピーのあと日付を入れ直す流れに合わせる）
     '<div style="display:flex;gap:8px;margin:2px 0 10px;">' +
       '<button class="sub" type="button" style="flex:1;" onclick="openPlanEdit(\'\')">入力を消して新規にする</button>' +
       '<button class="sub" type="button" style="flex:1;" onclick="peCopyToggle_()">過去の予定をコピー</button>' +
@@ -4198,6 +4199,10 @@ function renderPlanEdit_(){
     '<div id="pe-copy-list" style="display:none;margin-bottom:10px;">' +
       (pastPlans.length ? pastPlans.map(function(x){ return '<div class="mod-row" style="cursor:pointer;" onclick="peCopy_(\'' + x.id + '\')"><b>' + dateLabel_(x.date) + '</b> をコピー</div>'; }).join('') : '<p class="note">過去の予定はまだありません</p>') +
     '</div>' +
+    // 【198】ナイターのチェックは日付と同じ行に（191で足した独立した1行を廃止）
+    '<div style="display:flex;gap:12px;align-items:flex-end;">' +
+    '<label class="field" style="flex:0 0 45%;min-width:0;"><span>日付</span><input type="date" id="pe-date" onchange="peDateChange_()"></label>' +
+    '<span id=\"pe-night-label\" style=\"flex:1;min-width:0;font-size:13px;font-weight:700;color:#46617c;padding-bottom:14px;\"></span></div>' +
     // 【191】タイトル入力は配信文作成画面へ移動。予定入力ではナイターフラグだけを持つ（チェックは【198】で日付と同じ行へ）
     '<div id="pe-tpl-row" style="display:none;"><span class="note">テンプレート（選ぶと、いちばん上のグループに入ります）</span>' +
       '<div id="pe-tpl-list" style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px;">' +
@@ -4376,7 +4381,11 @@ function peCopyToggle_(){ var el = document.getElementById('pe-copy-list'); if (
 function peCopy_(pid){
   if (peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return;
   refreshPlans_().then(function(){
-    openPlanEditNow_(pid); peId = ''; peOpenGroupCount = 0; peDeletedGroups = 0; peAfterSave = false; renderPlanEdit_(); peSnap_();
+    openPlanEditNow_(pid); peId = ''; peOpenGroupCount = 0; peDeletedGroups = 0; peAfterSave = false;
+    // 【504】日付と配車協力期限はコピーしない（コピー後に日付を入れ直すのが前提の並び）。カレンダーは今月に戻す
+    peCalYm = curMonth_();
+    ['pe-date', 'pe-dl-date', 'pe-dl-time'].forEach(function(id){ var el = document.getElementById(id); if (el) el.value = ''; });
+    renderPlanEdit_(); peSnap_();
     peOkPopup_('コピーしました。日付を決めて保存してください');
   });
 }
