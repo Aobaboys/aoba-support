@@ -7277,7 +7277,9 @@ function renderEquip_(){
     inbox +
     (eqMain ? '<div class="card" id="eqMainCard">' + eqMain + '</div>' : '') +
     eqReqCardHtml_(pl) +
-    '<div class="ro-ok" id="eq-picker" style="display:none;"><div class="att-pick-dim" onclick="eqPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 8px;">予定を選ぶ</h3><div id="eq-picker-list"></div></div></div>';
+    (hasRoleEdit_('道具') && !staffModeOn_() ? '<button class="sub" type="button" style="width:100%;margin-top:10px;" onclick="eqDelOpen_()">リストを削除する</button>' : '') +
+    '<div class="ro-ok" id="eq-picker" style="display:none;"><div class="att-pick-dim" onclick="eqPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 8px;">予定を選ぶ</h3><div id="eq-picker-list"></div></div></div>' +
+    '<div class="ro-ok" id="eq-del-picker" style="display:none;"><div class="att-pick-dim" onclick="eqDelClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 8px;">削除するリストを選ぶ</h3><div id="eq-del-list"></div></div></div>';
   var cj395 = document.getElementById('eqCmtInput');
   if (cj395 && eqCmtKeep395) cj395.value = eqCmtKeep395;
   Object.keys(eqTextKeep518 || {}).forEach(function(id){ var t = document.getElementById(id); if (t) t.value = eqTextKeep518[id]; });
@@ -7403,9 +7405,7 @@ function eqMgmtHtml2_(list){
   var btns = '';
   var eqEditing514 = !!(eqEdit && eqEdit.mode === 'list' && eqEdit.listId === list.id);
   if (list.state === '下書き') {
-    btns = '<button class="' + (eqEditing514 ? 'primary' : 'sub') + '" type="button" style="flex:1;" onclick="eqOpenEditor_(\'edit\')">編集する</button>' +
-      '<button class="' + (eqEditing514 ? 'sub' : 'primary') + '" type="button" style="flex:1;" onclick="eqPublish2_()">確定する</button>' +
-      '<button class="sub" type="button" style="flex:1;" onclick="eqDeleteList2_()">削除する</button>';
+    btns = '<button class="' + (eqEditing514 ? 'sub' : 'primary') + '" type="button" style="flex:1;" onclick="eqOpenEditor_(\'edit\')">編集する</button>';
   } else if (list.state === '確定') {
     // 【189】確定状態のボタンは「下書きに戻す」だけにする（編集は下書きに戻してから行う）
     btns = '<button class="sub" type="button" style="flex:1;" onclick="eqUnpublish2_()">下書きに戻す</button>';
@@ -7637,6 +7637,35 @@ async function eqDeleteEdit2_(){
   eqListId = e.listId;
   await eqDeleteList2_();
 }
+function eqDelOpen_(){
+  var box = document.getElementById('eq-del-picker'); if (!box) return;
+  var list = document.getElementById('eq-del-list');
+  var drafts = eqLists.filter(function(l){ return l.state === '下書き'; }).slice().sort(function(a, b){
+    var pa = planById_(a.plan_id), pb = planById_(b.plan_id);
+    var da = pa ? pa.date : '', db = pb ? pb.date : '';
+    return da < db ? -1 : (da > db ? 1 : 0);
+  });
+  if (!drafts.length) list.innerHTML = '<p class="note">下書きの道具リストはありません。</p>';
+  else list.innerHTML = drafts.map(function(l){
+    var pl = planById_(l.plan_id);
+    var g = (groups[l.plan_id] || []).filter(function(x){ return (x.num || '') === (l.group_num || ''); })[0];
+    return '<div class="att-pick-row" onclick="eqDelPick_(\'' + l.id + '\')">' + (pl ? dateBlock_(pl.date) : '') + '<div class="att-pick-main"><div class="att-pick-g">' + esc(((l.group_num || '') + ' ' + (g ? (g.places || []).join('・') : '')).trim()) + '</div></div>' + eqBadge2_(l.state) + '</div>';
+  }).join('');
+  box.style.display = 'block';
+}
+function eqDelClose_(){ var b = document.getElementById('eq-del-picker'); if (b) b.style.display = 'none'; }
+async function eqDelPick_(id){
+  eqDelClose_();
+  if (!await requireRoleEditP_('道具')) return;
+  if (!window.confirm('この道具リストを削除しますか？（削除すると元に戻せません）')) return;
+  var r = await sb.from('eq_lists').delete().eq('id', id);
+  if (r.error) { alert('エラー: ' + r.error.message); return; }
+  eqLists = eqLists.filter(function(l){ return l.id !== id; });
+  delete eqListItems[id]; delete eqLChecks[id]; delete eqDoneMap[id]; delete eqCmts[id];
+  if (eqListId === id) { eqListId = ''; eqLocal = null; eqEdit = null; eqEditDirty_ = false; }
+  await load(); renderEquip_();
+  peOkPopup_('道具リストを削除しました。');
+}
 async function eqReopen2_(){
   if (!await requireRoleEditP_('道具')) return;
   var actor = eqActor_() || '道具係';
@@ -7785,9 +7814,8 @@ function eqEditHtml_(pl, g){
   } else {
     html += '<div style="display:flex;gap:8px;margin-top:10px;">' +
       '<button class="primary" type="button" style="flex:1;" onclick="eqSaveEdit2_(false)">保存する</button>' +
-      '<button class="sub" type="button" style="flex:1;" onclick="eqSaveEdit2_(true)">確定する</button>' +
-      '<button class="sub" type="button" style="flex:1;" onclick="eqEditCancel_()">キャンセル</button>' +
-      (e.listId ? '<button class="sub danger" type="button" style="flex:1;" onclick="eqDeleteEdit2_()">削除する</button>' : '') + '</div>';
+      (e.listId ? '<button class="sub" type="button" style="flex:1;" onclick="eqSaveEdit2_(true)">保存して確定する</button>' : '') +
+      '<button class="sub" type="button" style="flex:1;" onclick="eqEditCancel_()">キャンセル</button>' + '</div>';
   }
   return html;
 }
