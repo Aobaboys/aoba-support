@@ -3679,7 +3679,7 @@ function nsDow_(ds){ return '日月火水木金土'[new Date(ds + 'T00:00:00').g
 function nsDateLabel_(ds){ return Number(ds.slice(5, 7)) + '/' + Number(ds.slice(8, 10)) + '（' + nsDow_(ds) + '）'; }
 async function openNightSup_(){
   if (!nsMembersLoaded_) {
-    var r = await q_(sb.from('app_roles').select('user_id').eq('role', 'ナイターサポート'));
+    var r = await q_(sb.from('night_support_members').select('user_id'));
     nightMembers = (r.data || []).map(function(x){ return { user_id: x.user_id, name: nsName_(x.user_id) }; });
     nightMembers.sort(function(a, b){ return a.name < b.name ? -1 : 1; });
     nsMembersLoaded_ = true;
