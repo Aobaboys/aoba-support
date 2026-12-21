@@ -4563,7 +4563,7 @@ function openPlanEditNow_(pid){
   }) : [blankGroup_(0)];
   if (!peGroups.length) peGroups = [blankGroup_(0)];
   renderPlanEdit_(); showView_('planedit'); window.scrollTo(0,0);
-  if (pl) { var dEl = document.getElementById('pe-date'); if (dEl) dEl.value = pl.date; setPePlanFields_(pl); }
+  if (pl) { var dEl = document.getElementById('pe-date'); if (dEl) dEl.value = pl.date; setPePlanFields_(pl); peDateChange_(); }
   else { // 【504】新規で開くときは日付・期限を引き継がない（393の保持は編集中の再描画専用。新規は白紙が正）
     ['pe-date', 'pe-dl-date', 'pe-dl-time'].forEach(function(id){ var el2 = document.getElementById(id); if (el2) el2.value = ''; });
     peNight = false; var pnl2 = document.getElementById('pe-night-label'); if (pnl2) pnl2.textContent = ''; peApplyNightFields_(); }
@@ -4612,6 +4612,7 @@ function peCalPick_(ds){
   peId = '';
   renderPlanEdit_();
   var dEl = document.getElementById('pe-date'); if (dEl) dEl.value = ds;
+  peDateChange_();
 }
 function peTimeVal_(s){ var m = String(s || '').match(/(\d{1,2})[:：](\d{1,2})/); return m ? ('0' + Number(m[1])).slice(-2) + ':' + ('0' + Number(m[2])).slice(-2) : ''; }
 // 【529】ナイターの道具車立候補（出欠の equip_ok）を予定入力で引く。追加のDB読み取りはしない。
