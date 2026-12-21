@@ -729,7 +729,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   body { min-height: 100vh; min-height: 100dvh; }
   .mpill { white-space: nowrap; }
   header { padding-top: calc(15px + env(safe-area-inset-top)); }
-  #tabbar { padding-bottom: env(safe-area-inset-bottom); }
+  #tabbar { padding-bottom: max(0px, calc(env(safe-area-inset-bottom) - 8px)); }
   #fbFab { bottom: calc(78px + env(safe-area-inset-bottom)); }
   .oth-card { padding: 12px; margin-top: 12px; }
   .oth-hd { display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 700; color: #12212b; cursor: pointer; }
