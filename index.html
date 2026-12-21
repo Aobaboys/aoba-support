@@ -3691,6 +3691,7 @@ function nsPlanOn_(ds){
   return found;
 }
 function nsIsOff_(ds){
+  if (ds.slice(5) >= '12-29') return true;
   if (holidays_[ds]) return true;
   if (nightExcSet_()[ds]) return true;
   var d = new Date(ds + 'T00:00:00');
