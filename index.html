@@ -1018,6 +1018,14 @@ body.parent.pub-on main section#view-pub { display: block !important; }
     <div id="groundBox"></div>
   </section>
 
+  <section id="view-groundhow" class="view">
+    <div id="groundHowBox"></div>
+  </section>
+
+  <section id="view-event" class="view">
+    <div id="eventBox"></div>
+  </section>
+
   <section id="view-att" class="view">
     <div id="attBox"><p class="note">読み込み中…</p></div>
     <div class="card">
@@ -2722,7 +2730,7 @@ function renderStaffSel_(){
     // 出欠画面と同じく予定カードを単体で置く（出欠画面の表示が正）
     '<div style="margin-top:10px;">' + asPlanCardHtml_(pl) + '</div>' +
     psBandHtml_(pl.id) +
-    '<div class="card"><h3 style="margin:0 0 6px;">スタッフ割当（グループ別）</h3>' +
+    '<div class="card"><h3 style="margin:0 0 6px;">スタッフ割当</h3>' +
     '<p class="note">その日に来るコーチ・マネージャーをグループごとに選びます。選んだ内容は「配車のお知らせ」の■スタッフに入ります。</p>' +
     '<div id="ss-staff-body"></div>' +
     '<button class="primary" type="button" onclick="ssSave_()">スタッフを保存する</button>' +
@@ -4336,7 +4344,7 @@ function renderNightExc_(){
   var box = document.getElementById('nightExcBox'); if (!box) return;
   var rows = nightExcRows.slice().sort(function(a, b){ return String(a.date) < String(b.date) ? -1 : 1; });
   box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
-    '<div class="card" style="margin-top:10px;"><h2 style="margin-top:0;">例外日</h2>' +
+    '<div class="card" style="margin-top:10px;"><h2 style="margin-top:0;">例外日設定</h2>' +
     '<p class="note">平日でも「通常」の活動として扱う日です（上部大会の日など）。ここに登録した日は、予定入力で自動的に通常扱いになります。登録しなければカレンダー通り（平日＝ナイター、土日祝＝通常）です。</p>' +
     '<label class="field"><span>日付</span><input type="date" id="exc-date"></label>' +
     '<label class="field"><span>メモ</span><input type="text" id="exc-note" placeholder="例：上部大会"></label>' +
@@ -7526,7 +7534,7 @@ function openNoticeChange_(pid){ if (curViewKey_ === 'planedit' && peDirty_() &&
 function menuCard_(cls, icon, icCls, title, sub, onclick, badge, cardCls){
   // 【185】チップはタイトル横の inline ではなく、カード右上の .menu-card-chips に置いて全カードで位置を統一する
   var chips = (badge || '').replace(/^\s+/, '');
-  return '<div class="menu-card ' + cls + (cardCls || '') + '" onclick="' + onclick + '">' +
+  return '<div class="menu-card ' + cls + (cardCls || '') + '"' + (onclick ? ' onclick="' + onclick + '"' : '') + '>' +
     (chips ? '<div class="menu-card-chips">' + chips + '</div>' : '') +
     '<div class="sup-ic ' + icCls + '">' + icon + '</div>' +
     '<div class="menu-card-title">' + title + '</div><div class="menu-card-sub">' + sub + '</div></div>';
@@ -7606,7 +7614,7 @@ function staffCardSets_(){
     ['mc-orange', '🗓️', 'o', '予定入力', '週末・ナイターの予定', 'openPlanList()', profBadge_('配信') + officerChip_('planedit') + roChip_('planedit'), roGreyCls_('planedit')],
     ['mc-orange', '✉️', 'o', '配信文作成', 'LINE配信文作成', 'openNotice()', profBadge_('配信') + officerChip_('notice') + roChip_('notice'), roGreyCls_('notice')],
     ['mc-blue', '🚗', 'b', '配車割当', '車と役割・割振り', 'openAssignTop()', profBadge_('配車') + officerChip_('assign') + roChip_('assign'), roGreyCls_('assign')],
-    ['mc-blue', '🧑‍🏫', 'b', 'スタッフ割当（グループ別）', 'スタッフをグループごとに選ぶ', 'openStaffSel_()', profBadgeAny_(['配車', '配信']) + officerChip_('staffsel') + roChip_('staffsel'), roGreyCls_('staffsel')],
+    ['mc-blue', '🧑‍🏫', 'b', 'スタッフ割当', 'スタッフをグループごとに選ぶ', 'openStaffSel_()', profBadgeAny_(['配車', '配信']) + officerChip_('staffsel') + roChip_('staffsel'), roGreyCls_('staffsel')],
     ['mc-green', '🧰', 'g', '道具リスト', 'リスト作成・チェック管理' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEquip()', profBadge_('道具') + officerChip_('equip') + roChip_('equip'), roGreyCls_('equip')],
     ['mc-green', '🧺', 'g', '道具リストテンプレート管理', '練習・練習試合・公式戦等', 'openEqTemplates_()', profBadge_('道具') + officerChip_('equip') + roChip_('equip'), roGreyCls_('equip')],
     ['mc-blue', '📋', 'b', '出欠ダッシュボード', '出欠状況を一覧で確認', 'openAttDash_()', roChip_('attdash'), roGreyCls_('attdash')],
@@ -7614,10 +7622,10 @@ function staffCardSets_(){
     ['mc-orange', '🧮', 'o', '会計', '活動報告チェック', 'openAcct_()', profBadge_('会計') + officerChip_('acct') + roChip_('acct'), roGreyCls_('acct')],
     ['mc-purple', '🤝', 'p', 'サポート割当', '申告期間作成と自動割当', 'openSupAssign()', profBadge_('サポート') + officerChip_('supassign') + roChip_('supassign'), roGreyCls_('supassign')],
     ['mc-orange', '📚', 'b', 'マスタ管理', '', 'openMasters()', '', roGreyCls_('masters'), 'adm'],
-    ['mc-orange', '🔑', 'o', 'アカウント管理', '申請の承認・権限と家族の登録', 'openAcctAdmin()', hasRole_('admin') && pendingReqN ? '<span class="notif-badge">' + pendingReqN + '</span>' : '', '', 'adm'],
-    ['mc-orange', '🌱', 'o', '入団時ワークフロー', '家族・選手・アカウントの登録', "openLife_('in')", officerChip_('life'), '', 'adm'],
-    ['mc-orange', '🚪', 'o', '退団時ワークフロー', '割当・係の引き継ぎとアカウント停止', "openLife_('out')", officerChip_('life'), '', 'adm'],
-    ['mc-orange', '📅', 'o', '例外日', '平日でも通常扱いにする日', 'openNightExc_()', profBadge_('配信') + officerChip_('nightexc') + roChip_('nightexc'), roGreyCls_('nightexc')],
+    ['mc-orange', '🔑', 'o', 'アカウント申請承認', '申請の承認・権限と家族の登録', 'openAcctAdmin()', hasRole_('admin') && pendingReqN ? '<span class="notif-badge">' + pendingReqN + '</span>' : '', '', 'adm'],
+    ['mc-orange', '🌱', 'o', '入団ワークフロー', '家族・選手・アカウントの登録', "openLife_('in')", officerChip_('life'), '', 'adm'],
+    ['mc-orange', '🚪', 'o', '退団ワークフロー', '割当・係の引き継ぎとアカウント停止', "openLife_('out')", officerChip_('life'), '', 'adm'],
+    ['mc-orange', '📅', 'o', '例外日設定', '平日でも通常扱いにする日', 'openNightExc_()', profBadge_('配信') + officerChip_('nightexc') + roChip_('nightexc'), roGreyCls_('nightexc')],
     ['mc-green', '👤', 'g', 'スタッフ専用ページ', '', 'openStaffArea()', '', roGreyCls_('stafftop'), 'adm2'],
     ['mc-orange', '📮', 'o', 'ご意見箱', '', 'openFeedback()', hasRole_('admin') && fbOpenN ? '<span class="notif-badge">' + fbOpenN + '</span>' : '', '', 'adm']
   ];
@@ -7628,13 +7636,13 @@ function staffCardSets_(){
   }
   var own = [], oth = [], adm = [];
   cards.forEach(function(c){
-    if (c[8] === 'adm') { if (hasRole_('admin')) adm.push(c); else if ((c[3] === '入団時ワークフロー' || c[3] === '退団時ワークフロー') && canLife_()) own.push(c); return; }
+    if (c[8] === 'adm') { if (hasRole_('admin')) adm.push(c); else if ((c[3] === '入団ワークフロー' || c[3] === '退団ワークフロー') && canLife_()) own.push(c); return; }
     if (c[8] === 'adm2') { if (hasRole_('admin')) adm.push(c); else if (myRoles.indexOf('staff') >= 0) own.push(c); return; }
     if ((c[7] || '').indexOf('ro-grey') >= 0) oth.push(c); else own.push(c);
   });
   var rank_ = function(c){ var s = c[6] || ''; if (s.indexOf('あなたの係') >= 0) return 0; if (s.indexOf('編集可') >= 0) return 1; if (s.indexOf('閲覧のみ') >= 0) return 2; return 3; };
   own = own.map(function(c, i){ return [rank_(c), i, c]; }).sort(function(a, b){ return a[0] - b[0] || a[1] - b[1]; }).map(function(x){ return x[2]; });
-  return { own: own, oth: oth, adm: adm, loggedIn: loggedIn };
+  return { own: own, oth: oth, adm: adm, all: cards, loggedIn: loggedIn };
 }
 function myKakariHtml_(){
   var sets = staffCardSets_();
@@ -7726,9 +7734,96 @@ function renderWeightList_(){
   h += '<div class="note">体重はスタッフ専用ページの中だけに表示されます。保護者には他の選手の体重は見えません。</div>';
   box.innerHTML = h;
 }
+
+// [503] 係メニュー再構成：係ごとのグループ制（ログイン時のみ。全カード常時表示）
+var MENU_TITLE_503_ = { planedit: '予定入力', notice: '配信文作成', staffsel: 'スタッフ割当', nightexc: '例外日設定', assign: '配車割当', equip: '道具リスト', template: '道具リストテンプレート管理', ground: 'グランド予約', acct: '会計', supassign: 'サポート割当', attdash: '出欠ダッシュボード', req: '係登録申請', camp: '合宿', lifein: '入団ワークフロー', lifeout: '退団ワークフロー', acctadmin: 'アカウント申請承認', masters: 'マスタ管理', stafftop: 'スタッフ専用ページ', feedback: 'ご意見箱' };
+var MENU_GROUPS_503_ = [
+  ['配信係', ['planedit', 'notice', 'staffsel', 'nightexc']],
+  ['配車係', ['assign']],
+  ['道具係', ['equip', 'template']],
+  ['グランド係', ['ground', 'groundhow']],
+  ['会計係', ['acct']],
+  ['サポート係', ['supassign']],
+  ['共通', ['attdash', 'req']],
+  ['イベント', ['camp', 'cup', 'nyudan', 'sotsudan', 'sanso']],
+  ['会長・副会長', ['lifein', 'lifeout']],
+  ['管理者', ['acctadmin', 'masters', 'stafftop', 'feedback']]
+];
+function menuCardFor503_(key, byTitle){
+  var c = null;
+  if (key === 'groundhow') c = ['mc-green', '📖', 'g', 'グランド予約方法', '予約のしかた・手順', 'openGroundHow_()', profBadge_('グランド') + officerChip_('groundhow') + roChip_('groundhow'), ''];
+  else if (key === 'cup') c = ['mc-purple', '🏆', 'p', '青葉カップ', '', "openEvent_('青葉カップ')", '', ''];
+  else if (key === 'nyudan') c = ['mc-green', '🌸', 'g', '入団式', '', "openEvent_('入団式')", '', ''];
+  else if (key === 'sotsudan') c = ['mc-blue', '🎓', 'b', '卒団式', '', "openEvent_('卒団式')", '', ''];
+  else if (key === 'sanso') c = ['mc-orange', '🎉', 'o', '三送会', '', "openEvent_('三送会')", '', ''];
+  else c = byTitle[MENU_TITLE_503_[key]];
+  if (!c) return '';
+  var grey;
+  if (key === 'cup' || key === 'nyudan' || key === 'sotsudan' || key === 'sanso') grey = !hasRole_('admin');
+  else if (key === 'lifein' || key === 'lifeout') grey = !canLife_();
+  else if (key === 'acctadmin' || key === 'masters' || key === 'feedback') grey = !hasRole_('admin');
+  else if (key === 'stafftop') grey = !(hasRole_('admin') || myRoles.indexOf('staff') >= 0);
+  else if (key === 'req' || key === 'camp' || key === 'groundhow') grey = false;
+  else grey = (c[7] || '').indexOf('ro-grey') >= 0;
+  return menuCard_(c[0], c[1], c[2], c[3], c[4], grey ? '' : c[5], c[6], grey ? ' ro-grey' : (c[7] || ''));
+}
+function staffMenuGroups_(){
+  var sets = staffCardSets_();
+  var byTitle = {};
+  (sets.all || []).forEach(function(c){ byTitle[c[3]] = c; });
+  return MENU_GROUPS_503_.map(function(g){
+    return [g[0], g[1].map(function(key){ return menuCardFor503_(key, byTitle); })];
+  });
+}
+function backToMenu_(){ showView_('staff'); }
+function openGroundHow_(){ renderGroundHow_(); showView_('groundhow'); window.scrollTo(0, 0); }
+function renderGroundHow_(){
+  var box = document.getElementById('groundHowBox'); if (!box) return;
+  var names = gGuideNames_().filter(function(n){ var g = groundGuides[n]; return !!(g && g.method); });
+  var h = '<button class="back-link" type="button" onclick="backToMenu_()">‹ 係メニュー</button>' +
+    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">グランド予約方法</h3>' +
+    '<p class="note" style="margin:0;">施設ごとの予約のしかたです。内容の変更は、グランド予約の画面でグランド係が行います。</p></div>';
+  if (!names.length) {
+    h += '<div class="card" style="margin-top:10px;"><p class="note" style="margin:0;">まだ登録されていません。</p></div>';
+  } else {
+    h += names.map(function(n){
+      var g = groundGuides[n];
+      return '<div class="card" style="margin-top:10px;"><div style="font-weight:800;">' + esc(n) + '</div>' +
+        '<div style="font-size:14px;line-height:1.6;margin-top:4px;">' + gLinkify_(g.method) + '</div>' +
+        (g.updated_by ? '<p class="note" style="margin:8px 0 0;">最終更新：' + esc(userName_(g.updated_by)) + 'さん' + (g.updated_at ? '（' + fmtAt_(g.updated_at) + '）' : '') + '</p>' : '') + '</div>';
+    }).join('');
+  }
+  box.innerHTML = h;
+}
+var eventName_ = '';
+function openEvent_(name){
+  if (!hasRole_('admin')) return;
+  eventName_ = name;
+  showView_('event'); window.scrollTo(0, 0);
+  renderEvent_();
+}
+function renderEvent_(){
+  var box = document.getElementById('eventBox'); if (!box) return;
+  if (curViewKey_ === 'event') hdSet_(eventName_, 'イベント');
+  box.innerHTML = '<button class="back-link" type="button" onclick="backToMenu_()">‹ 係メニュー</button>' +
+    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">' + esc(eventName_) + '</h3>' +
+    '<p class="note" style="margin:0;">準備中です。</p></div>';
+}
+
 function renderStaff_(){
   var box = document.getElementById('staffList'); if (!box) return;
   var loggedIn = !!(authUser && !isAnonUser_());
+  if (loggedIn) {
+    // [503] ログイン時は係ごとのグループ制で全カードを常時表示する
+    var html503 = authCardHtml_();
+    staffMenuGroups_().forEach(function(g, gi){
+      html503 += '<div class="st-sec' + (gi === 0 ? ' first' : '') + '">' + g[0] + '</div>' +
+        '<div class="menu-grid">' + g[1].join('') + '</div>';
+    });
+    html503 += '<div class="note" style="text-align:center;margin-top:16px;">Aoba Hub ' + APP_VER_ + '</div>';
+    box.innerHTML = html503;
+    return;
+  }
   var sets = staffCardSets_();
   var own = sets.own, oth = sets.oth, adm = sets.adm;
   var html = authCardHtml_() +
@@ -8415,7 +8510,7 @@ var VIEW_HD_R_ = {
   support: ['マイページ', '自分の係とサポート'],
   staff: ['係メニュー', '配信係・配車係・道具係・サポート係 用'],
   assign: ['配車割当', '車と役割・割振り'],
-  staffsel: ['スタッフ割当（グループ別）', 'グループごとに選ぶ'],
+  staffsel: ['スタッフ割当', 'グループごとに選ぶ'],
   attdash: ['出欠ダッシュボード', '未回答・遅刻・欠席・早退'],
   ground: ['グランド予約', '予約とキャンセル期日'],
   supassign: ['サポート割当', '期間と自動割当'],
@@ -8425,12 +8520,14 @@ var VIEW_HD_R_ = {
   equip: ['道具リスト', '作成とチェック'],
   notice: ['配信文作成', 'LINE用テキスト'],
   rolereq: ['係登録申請', 'やりたい係を伝える'],
-  acctadmin: ['アカウント管理', '申請の承認・権限と家族の登録'],
+  acctadmin: ['アカウント申請承認', '申請の承認・権限と家族の登録'],
   life: ['退団・入団ワークフロー', 'アカウントの停止と作成'],
   pwchange: ['パスワード変更', '自分のパスワードを変える'],
-  nightexc: ['例外日', '平日でも通常扱いにする日'],
+  nightexc: ['例外日設定', '平日でも通常扱いにする日'],
   camp: ['合宿', '申告・配車・段取り'],
-  acct: ['会計', 'チェックと取込']
+  acct: ['会計', 'チェックと取込'],
+  groundhow: ['グランド予約方法', '予約のしかた・手順'],
+  event: ['イベント', '準備中']
 };
 function hdSet_(t, sub){
   var hdS = document.getElementById('hdSub'); if (hdS) hdS.textContent = t;
@@ -8461,10 +8558,10 @@ function showView_(v){
   // 【167】係メニュー（view-staff）へ戻る操作は「スタッフ専用を出る」操作でもあるので、スタッフモードを解除する
   if (v === 'staff' && staffModeOn_()) staffModeOff_();
   var msgEl = document.getElementById('msg'); if (msgEl) msgEl.style.display = 'none';
-  ['pub','detail','cars','att','support','staff','assign','staffsel','attdash','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist','coachplace','rolereq','acctadmin','notifs','nightexc','life','pwchange','camp','acct'].forEach(function(k){
+  ['pub','detail','cars','att','support','staff','assign','staffsel','attdash','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist','coachplace','rolereq','acctadmin','notifs','nightexc','life','pwchange','camp','acct','groundhow','event'].forEach(function(k){
     document.getElementById('view-' + k).classList.toggle('active', k === v);
   });
-  var tab = (v === 'detail' || v === 'cars' || v === 'notifs') ? 'pub' : ((v === 'assign' || v === 'staffsel' || v === 'attdash' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist' || v === 'coachplace' || v === 'rolereq' || v === 'acctadmin' || v === 'nightexc' || v === 'life' || v === 'pwchange' || v === 'camp' || v === 'acct') ? 'staff' : v);
+  var tab = (v === 'detail' || v === 'cars' || v === 'notifs') ? 'pub' : ((v === 'assign' || v === 'staffsel' || v === 'attdash' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist' || v === 'coachplace' || v === 'rolereq' || v === 'acctadmin' || v === 'nightexc' || v === 'life' || v === 'pwchange' || v === 'camp' || v === 'acct' || v === 'groundhow' || v === 'event') ? 'staff' : v);
   ['pub','att','support','staff'].forEach(function(k){
     document.getElementById('btab-' + k).classList.toggle('active', k === tab);
   });
@@ -8590,7 +8687,7 @@ function profBadge_(roleName){
 //   own    ＝ 自分の係・管理者 → 通常表示
 //   ref    ＝ 権限なしでも閲覧のみで開ける（道具リスト／グランド予約／出欠ダッシュボード）→ 「閲覧のみ」チップのみ（グレーにしない）
 //   locked ＝ その係でログインしないと開けない → グレーのみ（チップなし）。タップしても開かない
-var KAKARI_OPEN2_ = { equip: 1, ground: 1, attdash: 1 };
+var KAKARI_OPEN2_ = { equip: 1, ground: 1, attdash: 1, groundhow: 1 };
 function cardState_(viewKey){
   if (hasRole_('admin')) return 'own';
   var roles = KAKARI_ROLES_[viewKey];
@@ -9016,7 +9113,7 @@ var box = document.getElementById('lifeBox'); if (!box) return;
 if (lifeMode_ === 'in') { box.innerHTML = lifeJoinHtml_(); return;}
 var opts = families.filter(function(f){ return!f.deleted_at;}).map(function(f){ return '<option value="' + f.id + '"' + (lifeFamId_ === f.id? ' selected': '') + '>' + esc(famLabel_(f)) + 'さん</option>';}).join('');
 var html = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
-'<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 8px;">退団時ワークフロー</h3>' +
+'<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 8px;">退団ワークフロー</h3>' +
 '<label class="field"><span>退団する家族</span><select id="life-fam" onchange="lifeFamId_=this.value; renderLife_();"><option value="">選んでください</option>' + opts + '</select></label>';
 if (!lifeFamId_) { box.innerHTML = html + '<p class="note">家族を選ぶと、影響範囲と手順が表示されます。</p></div>'; return;}
 var f = famById_(lifeFamId_);
@@ -9026,8 +9123,8 @@ var step3 = im.profs.length > 0 && im.profs.every(function(p){ return p.disabled
 html += '<div style="margin-top:8px;"><b>' + esc(f? famLabel_(f): '') + 'さん</b> の影響範囲</div>' +
 '<p class="note" style="margin:4px 0;">今後のサポート割当：' + im.futSup.length + '件' + (im.futSup.length? '（' + im.futSup.map(function(a){ return a.date;}).join('、') + '）': '') + '<br>係：' + (im.roles.length? im.roles.map(function(r){ return esc(r.name) + '＝' + esc(r.role);}).join('、'): 'なし') + '<br>アカウント：' + (im.profs.length? im.profs.map(function(p){ return esc(p.display_name) + (p.disabled? '（停止済み）': '');}).join('、'): 'なし') + '<br>車：' + (im.cars.length? im.cars.map(function(c){ return esc(c.label);}).join('、'): 'なし') + '</p></div>';
 html += lifeStepHtml_(1, 'サポート割当の付け替え', step1, 'サポート割当を開く', 'openSupAssign()', '割当が残っている日は、サポート割当画面で別の家族に付け替えてください。付け替えが終わると自動で完了になります。');
-if (hasRole_('admin')) html += lifeStepHtml_(2, '係の引き継ぎ', step2, 'アカウント管理を開く', 'openAcctAdmin(\'life\')', '後任の人に係を付けてから、この家族の係を外してください。外し終わると自動で完了になります。');
-else html += '<div class="card" style="margin-top:10px;"><b>手順2：係の引き継ぎ</b>' + (step2 ? ' <span style="color:#2e7d32;font-weight:700;">✓ 完了</span>' : '') + '<p class="note" style="margin:4px 0;">係の付け替えは管理者がアカウント管理で行います。後任の人に係を付けてもらい、この家族の係を外してもらってください。外し終わると自動で完了になります。</p></div>';
+if (hasRole_('admin')) html += lifeStepHtml_(2, '係の引き継ぎ', step2, 'アカウント申請承認を開く', 'openAcctAdmin(\'life\')', '後任の人に係を付けてから、この家族の係を外してください。外し終わると自動で完了になります。');
+else html += '<div class="card" style="margin-top:10px;"><b>手順2：係の引き継ぎ</b>' + (step2 ? ' <span style="color:#2e7d32;font-weight:700;">✓ 完了</span>' : '') + '<p class="note" style="margin:4px 0;">係の付け替えは管理者がアカウント申請承認で行います。後任の人に係を付けてもらい、この家族の係を外してもらってください。外し終わると自動で完了になります。</p></div>';
 html += '<div class="card" style="margin-top:10px;"><b>手順3：アカウント停止</b>' + (step3? ' <span style="color:#2e7d32;font-weight:700;">✓ 完了</span>': '') +
 '<p class="note" style="margin:4px 0;">ログインを止めます（データは残ります）。</p>' +
 (step3? '': '<button class="sub" type="button" onclick="lifeStopAccounts_()">アカウントを停止する</button>') + '</div>';
@@ -9109,7 +9206,7 @@ return '<div style="margin-top:8px;">' + j.accounts.map(function(a){ return '<p 
 function lifeJoinHtml_(){
 var j = lifeJoin_;
 var html = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
-'<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 8px;">入団時ワークフロー</h3>';
+'<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 8px;">入団ワークフロー</h3>';
 if (j.done) {
 return html + '<p>入団手続きが完了しました。</p>' + lifeJoinAcctHtml_() + '<button class="sub" type="button" onclick="lifeJoin_=lifeJoinBlank_(); renderLife_();">次の入団手続きを始める</button></div>';
 }
@@ -9341,7 +9438,7 @@ var acctFrom_ = '';
 function openAcctAdmin(from){
   acctFrom_ = from || '';
   if (!enterKakariRole_('acctadmin', function(){ openAcctAdmin(from); })) return;
-  if (!hasRole_('admin')) { showMsg('アカウント管理は管理者だけが開けます。', true); return; }
+  if (!hasRole_('admin')) { showMsg('アカウント申請承認は管理者だけが開けます。', true); return; }
   loadAcctAdmin_().then(function(){ renderAcctAdmin_(); showView_('acctadmin'); window.scrollTo(0, 0); });
 }
 function acctRolesOf_(uid){ return acctRoles_.filter(function(r){ return r.user_id === uid; }).map(function(r){ return r.role; }); }
@@ -9442,7 +9539,7 @@ return h + '</div>';
 }).join('');
 var logHtml = '<div style="margin-top:14px;"><button type="button" class="sub" style="width:100%;" onclick="acctLogToggle_()">処理済みの申請ログ（' + done.length + '件）' + (acctLogOpen_? ' ▴': ' ▾') + '</button>' +
 '<div id="aaLogBody" style="display:' + (acctLogOpen_? 'block': 'none') + ';">' + (done.length? doneRows: '<p class="note">処理済みの申請はまだありません。</p>') + '</div></div>';
-box.innerHTML = (acctFrom_ === 'life' ? '<button class="back-link" type="button" onclick="openLife_(\'out\')">‹ 退団時ワークフロー</button>' : '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>') + pendHtml + rolesHtml + personHtml + logHtml +
+box.innerHTML = (acctFrom_ === 'life' ? '<button class="back-link" type="button" onclick="openLife_(\'out\')">‹ 退団ワークフロー</button>' : '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>') + pendHtml + rolesHtml + personHtml + logHtml +
 '<p class="note" style="margin-top:12px;">アカウント自体の削除は Supabase の管理画面で行います。</p>';
 }
 async function acctApproveAll_(uid){
@@ -9559,6 +9656,7 @@ var KAKARI_ROLES_ = {
   assign: ['配車'], staffsel: ['配車', '配信'],
   supassign: ['サポート', '配信'],
   ground: ['グランド'],
+  groundhow: ['グランド'],
   equip: ['道具'], acct: ['会計'],
   masters: ['admin'], feedback: ['admin'],
   acctadmin: ['admin'], life: ['admin', '会長', '副会長', '配信'],
