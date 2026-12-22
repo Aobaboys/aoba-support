@@ -1265,7 +1265,7 @@ function pubCardHtml_(pl){
   var upd = pubHasUpdate_(pl) ? pubFmtUpdated_(pl) : '';
   var firstLine = String(pl.change_text || '').split('　')[0];
   return '<div class="pub-card" onclick="openDetail(\'' + pl.id + '\')">' + dateBlock_(pl.date) +
-    '<div class="pub-main">' + ((st || chips) ? '<div class="pub-meta">' + st + (chips ? '<span style="display:inline-flex;gap:6px;margin-left:0.7em;">' + chips + '</span>' : '') + '</div>' : '') + ghtml +
+    '<div class="pub-main">' + ((st || chips) ? '<div class="pub-meta">' + st + (chips ? '<span style="display:inline-flex;gap:6px;">' + chips + '</span>' : '') + '</div>' : '') + ghtml +
     (upd ? '<div class="pub-upd">最終更新：' + esc(upd) + (firstLine ? '（' + esc(firstLine) + '）' : '') + '</div>' : '') + '</div>' +
     '<div class="pub-chev">›</div></div>';
 }
@@ -1596,7 +1596,7 @@ var attBtn2 = hasRole_('配信')
 : attBtn;
 var html = '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="pubBack_();return false;">‹ 予定一覧</a></div>' +
 '<div class="card" style="margin-top:10px;"><div style="display:flex;gap:12px;align-items:flex-start;">' + dateBlock_(pl.date) +
-'<div style="flex:1;min-width:0;"><div style="margin-bottom:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' + pubStatusBadge_(pl) + (chips ? '<span style="display:inline-flex;gap:6px;margin-left:0.7em;flex-wrap:wrap;">' + chips + '</span>' : '') + '</div>' +
+'<div style="flex:1;min-width:0;"><div style="margin-bottom:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' + pubStatusBadge_(pl) + (chips ? '<span style="display:inline-flex;gap:6px;flex-wrap:wrap;">' + chips + '</span>' : '') + '</div>' +
 (upd? '<div class="pub-upd">最終更新：' + esc(upd) + '</div>': '') + '</div>' + attBtn2 + '</div>' +
 '' + '</div>';
 if (pubHasUpdate_(pl)) html += '<div class="pub-change">' + esc(pl.change_text) + '</div>';
