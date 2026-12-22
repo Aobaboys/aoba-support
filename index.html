@@ -1952,7 +1952,7 @@ function renderAtt_(){
     }).join('');
     inner += banner + rows;
     if (night) {
-      inner += '<p class="note">平日ナイターは全員出席が基本です。遅刻・欠席・早退の選手だけ変更して保存してください。</p>' +
+      inner += '<p class="note">平日ナイターは全員出席が基本です。遅刻・早退・欠席の選手だけ変更して保存してください。</p>' +
         '<div style="margin:8px 0;"><label style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:bold;background:#eef7f1;border:1px solid #b5dfc6;border-radius:12px;padding:10px 12px;"><input type="checkbox" id="nc-' + pl.id + '" style="width:22px;height:22px;"' + (rp.equip ? ' checked' : '') + (past ? ' disabled' : '') + ' onchange="pickNightCar_(\'' + pl.id + '\', this.checked)">🚗 道具車できます</label>' +
         '<p class="note">道具車できる方のご協力をお願い致します</p></div>';
     } else {
@@ -3158,7 +3158,7 @@ function gGuideCardHtml_(){
       (gGuideSel === n ? gGuideDetailHtml_(n) : '');
   }).join('');
   return '<div class="card"><h3 style="margin:0 0 4px;">施設ごとの予約方法</h3>' +
-    '<p class="note" style="margin:0 0 6px;">施設ごとに予約方法が違います。担当の施設の方法を書いておくと、予約する人がその場で確認できます。</p>' + rows + '</div>';
+    '<p class="note" style="margin:0 0 6px;">施設ごとの予約方法詳細です。その施設の担当者は随時更新してください。</p>' + rows + '</div>';
 }
 function gGuideDetailHtml_(n){
   var g = groundGuides[n];
@@ -3461,7 +3461,7 @@ function renderSupport_(){
   var mkHtml = myKakariHtml_();
   box.innerHTML =
     mkHtml +
-    '<div class="sd-h"' + (mkHtml ? ' style="margin-top:16px;"' : '') + '>サポート</div>' +
+    '<div class="sd-h"' + (mkHtml ? ' style="margin-top:16px;"' : '') + '>サポートダッシュボード</div>' +
     '<div class="dash-card" style="margin-bottom:16px;"><div class="dash-tiles sd-tiles" style="margin-top:0;">' +
     '<div class="dash-tile" onclick="supGo_(\'roster\')"><div class="st ' + (nextSup ? 'mid' : 'wait') + '">' + dutyTxt + '</div><div class="sl">次のサポート</div></div>' +
     '<div class="dash-tile" onclick="supGo_(\'report\')"><div class="st ' + repCls + '">' + repTxt + '</div><div class="sl">活動報告の未提出</div></div>' +
@@ -3786,7 +3786,7 @@ function nsHeadHtml_(){
     + '<div style="display:flex;align-items:center;gap:10px;margin:8px 0;">'
     + '<button type="button" class="sub" style="width:38px;height:38px;min-height:38px;padding:0;border-radius:50%;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;flex:none;" onclick="nsMoveMonth_(-1)">‹</button>'
     + '<b style="font-size:16px;">' + Number(nsMonth.slice(0, 4)) + '年' + Number(nsMonth.slice(5, 7)) + '月</b>'
-    + '<button type="button" class="sub" style="width:38px;height:38px;min-height:38px;padding:0;border-radius:50%;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;flex:none;" onclick="nsMoveMonth_(1)">›</button></div>'
+    + '<button type="button" class="sub" style="width:38px;height:38px;min-height:38px;padding:0;border-radius:50%;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;flex:none;" onclick="nsMoveMonth_(1)">›</button>' + (!nsCanEdit_() ? '<span class="mpill ro" style="margin-left:auto;">閲覧のみ</span>' : '') + '</div>'
     + '<div class="btn-row" style="margin-bottom:10px;">' + seg('list', '一覧') + seg('input', '入力') + seg('count', '回数') + '</div>';
 }
 function renderNightSup_(){
@@ -3824,13 +3824,6 @@ function nsListHtml_(){
       + '<div style="color:#8a97a5;">›</div></div>';
     if (nsOpenPid === d.date) h += nsDetailHtml_(d);
   });
-  h += '<div class="note" style="margin-top:10px;">今月の担当回数</div><div style="margin-top:4px;">'
-    + nsGroups_().map(function(g){
-        return '<span class="note" style="margin-right:4px;">' + nsKikiLabel_(g.kiki) + '</span>' + g.members.map(function(m){
-          var c = nsCounts_(m.user_id);
-          return '<span class="mpill' + (c.month ? ' ok' : ' ro') + '" style="margin:0 4px 4px 0;">' + m.name + ' ' + c.month + '回</span>';
-        }).join('');
-      }).join('') + '</div>';
   return h;
 }
 function nsToggleDay_(ds){ nsOpenPid = (nsOpenPid === ds ? '' : ds); renderNightSup_(); }
@@ -3967,7 +3960,6 @@ function nsInputHtml_(){
   var h = '';
   if (!authUser) return '<p class="note">ログインすると申告できます。</p>';
   var isMember = nightMembers.some(function(m){ return m.user_id === authUser.id; });
-  if (!isMember) h += '<p class="note" style="margin:0 0 8px;">ナイターサポートのメンバーではないため、申告は表示のみです。</p>';
   if (!ps.length) h += '<p class="note">この月のナイターサポートの日はありません。</p>';
   ps.forEach(function(d){
     var v = nsDraft[d.date];
@@ -4033,8 +4025,7 @@ function nsCountHtml_(){
     });
     return n;
   };
-  var h = '<p class="note" style="margin:0 0 8px;">月ごとに、誰が何回担当したか。公平さの確認用。</p>'
-    + '<div style="overflow-x:auto;"><table style="border-collapse:collapse;font-size:14px;white-space:nowrap;">'
+  var h = '<div style="overflow-x:auto;"><table style="border-collapse:collapse;font-size:14px;white-space:nowrap;">'
     + '<tr><th style="padding:4px 6px;text-align:left;">メンバー</th>' + months.map(function(m){ return '<th style="padding:4px;">' + Number(m.slice(5, 7)) + '月</th>'; }).join('') + '<th style="padding:4px;">合計</th></tr>'
     + nsGroups_().map(function(g){
         var gh = '<tr><td colspan="' + (months.length + 2) + '" style="padding:6px 6px 2px;font-weight:700;background:#f7fafc;border-top:1px solid #eef2f6;">' + nsKikiLabel_(g.kiki) + '</td></tr>';
@@ -4202,7 +4193,7 @@ function renderSupAssign_(){
   var latestSave = null;
   supAssign.forEach(function(a){ if (dates.indexOf(a.date) >= 0 && a.updated_at && (!latestSave || a.updated_at > latestSave.updated_at)) latestSave = a; });
   if (latestSave) saveInfo = '最終保存：' + fmtAt_(latestSave.updated_at) + (latestSave.updated_by ? '（' + userName_(latestSave.updated_by) + '）' : '');
-  box.innerHTML = '<button class="back-link" type="button" onclick="supAssignBack_()">‹ 係メニュー</button>' +
+  box.innerHTML = '<button class="back-link" type="button" onclick="supAssignBack_()">‹ 係メニュー</button>' + (!supAssignCanEdit_() ? '<span class="mpill ro" style="margin-left:8px;">閲覧のみ</span>' : '') +
     '<div class="card support-admin" style="margin-top:10px;">' +
     '<p class="note">期間は開始の約6週間前に自動で作られます（3ヶ月分の土日・祝日が対象日になります）。申告は開始の5週間前から、開始の3週間前まで入力できます。</p>' +
     '<div style="font-weight:700;cursor:pointer;margin-top:14px;" onclick="supFold_(this,\'breaks\')">活動休み <span>' + (supFoldState.breaks ? '\u25B4' : '\u25BE') + '</span></div>' +
@@ -4716,7 +4707,7 @@ function renderPlanEdit_(){
   var pastPlans = plans.filter(function(x){ return x.date < todayDs_(); });
   box.innerHTML = '<button class="back-link" type="button" onclick="peBack_()">‹ 係メニュー</button>' +
     '<div class="card plan-admin" style="margin-top:10px;">' +
-    '<h2 style="margin-top:0;">' + (pl ? '予定を直す' : '予定を作る') + '</h2>' +
+    '<h2 style="margin-top:0;">' + (pl ? '予定を更新する' : '予定を作る') + '</h2>' +
     peCalHtml_() +
     // 【504】並びはカレンダー→新規/コピーボタン→日付（過去コピーのあと日付を入れ直す流れに合わせる）
     '<div style="display:flex;gap:8px;margin:2px 0 10px;">' +
@@ -8193,7 +8184,7 @@ function renderAcct_(){
     '<div class="dash-tile"><div class="st">' + repYen_(feeSum) + '円</div><div class="sl">今月の費用合計</div></div>' +
     '</div></div>';
   h += '<div class="sd-h">チェック待ち（提出済み）</div>';
-  if (!hasRoleEdit_('会計')) h += '<p class="note">閲覧のみです。チェックOKは会計係（または管理者）が行います。</p>';
+  if (!hasRoleEdit_('会計')) h += '<p style="margin:0 0 8px;"><span class="mpill ro">閲覧のみ</span> <span class="note">チェックOKは会計係（または管理者）が行います。</span></p>';
   if (!waiting.length) h += '<div class="card"><p class="note">チェック待ちの報告はありません。</p></div>';
   waiting.forEach(function(r, i){
     var gs = repGroupsOf_(r); var dv = repDerive_(gs); var dt = repDayTotals_(gs);
@@ -8265,7 +8256,7 @@ function staffCardSets_(){
   ];
   if (loggedIn) {
     cards.splice(10, 0,
-      ['mc-purple', '📝', 'p', '係登録申請', '', 'openRoleReq()', '', ''],
+      ['mc-purple', '📝', 'p', '係一覧と申請', '', 'openRoleReq()', '', ''],
       ['mc-green', '🏕️', 'g', '合宿', '申告・配車・段取り', 'openCampList_()', '', '']);
   }
   var own = [], oth = [], adm = [];
@@ -8375,7 +8366,7 @@ function renderWeightList_(){
 }
 
 // [503] 係メニュー再構成：係ごとのグループ制（ログイン時のみ。全カード常時表示）
-var MENU_TITLE_503_ = { planedit: '予定入力', notice: '配信文作成', staffsel: 'スタッフ割当', nightexc: '例外日設定', assign: '配車割当', equip: '道具リスト', template: '道具リストテンプレート管理', ground: 'グランド予約', acct: '会計', supassign: 'サポート割当', nightsup: 'ナイターサポート', attdash: '出欠ダッシュボード', req: '係登録申請', camp: '合宿', lifein: '入団ワークフロー', lifeout: '退団ワークフロー', acctadmin: 'アカウント申請承認', masters: 'マスタ管理', stafftop: 'スタッフ専用ページ', feedback: 'ご意見箱' };
+var MENU_TITLE_503_ = { planedit: '予定入力', notice: '配信文作成', staffsel: 'スタッフ割当', nightexc: '例外日設定', assign: '配車割当', equip: '道具リスト', template: '道具リストテンプレート管理', ground: 'グランド予約', acct: '会計', supassign: 'サポート割当', nightsup: 'ナイターサポート', attdash: '出欠ダッシュボード', req: '係一覧と申請', camp: '合宿', lifein: '入団ワークフロー', lifeout: '退団ワークフロー', acctadmin: 'アカウント申請承認', masters: 'マスタ管理', stafftop: 'スタッフ専用ページ', feedback: 'ご意見箱' };
 var MENU_GROUPS_503_ = [
   ['配信係', ['planedit', 'notice', 'staffsel', 'nightexc']],
   ['配車係', ['assign']],
@@ -8384,8 +8375,8 @@ var MENU_GROUPS_503_ = [
   ['会計係', ['acct']],
   ['サポート係', ['supassign', 'nightsup']],
   ['共通', ['attdash', 'req']],
-  ['イベント', ['camp', 'cup', 'nyudan', 'sotsudan', 'sanso']],
   ['会長・副会長', ['lifein', 'lifeout']],
+  ['イベント（準備中）', ['camp', 'cup', 'nyudan', 'sotsudan', 'sanso']],
   ['管理者', ['acctadmin', 'masters', 'stafftop', 'feedback']]
 ];
 function menuCardFor503_(key, byTitle){
@@ -8398,11 +8389,11 @@ function menuCardFor503_(key, byTitle){
   else c = byTitle[MENU_TITLE_503_[key]];
   if (!c) return '';
   var grey;
-  if (key === 'cup' || key === 'nyudan' || key === 'sotsudan' || key === 'sanso') grey = !hasRole_('admin');
+  if (key === 'camp' || key === 'cup' || key === 'nyudan' || key === 'sotsudan' || key === 'sanso') grey = !hasRole_('admin');
   else if (key === 'lifein' || key === 'lifeout') grey = !canLife_();
   else if (key === 'acctadmin' || key === 'masters' || key === 'feedback') grey = !hasRole_('admin');
   else if (key === 'stafftop') grey = !(hasRole_('admin') || myRoles.indexOf('staff') >= 0);
-  else if (key === 'req' || key === 'camp' || key === 'groundhow') grey = false;
+  else if (key === 'req' || key === 'groundhow') grey = false;
   else grey = (c[7] || '').indexOf('ro-grey') >= 0;
   return menuCard_(c[0], c[1], c[2], c[3], c[4], grey ? '' : c[5], c[6], grey ? ' ro-grey' : (c[7] || ''));
 }
@@ -9162,7 +9153,7 @@ var VIEW_HD_R_ = {
   feedback: ['ご意見箱', '届いた声を見る'],
   equip: ['道具リスト', '作成とチェック'],
   notice: ['配信文作成', 'LINE用テキスト'],
-  rolereq: ['係登録申請', 'やりたい係を伝える'],
+  rolereq: ['係一覧と申請', 'やりたい係を伝える'],
   acctadmin: ['アカウント申請承認', '申請の承認・権限と家族の登録'],
   life: ['退団・入団ワークフロー', 'アカウントの停止と作成'],
   pwchange: ['パスワード変更', '自分のパスワードを変える'],
