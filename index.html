@@ -7782,7 +7782,7 @@ function eqEditHtml_(pl, g){
   var html = '';
   if (e.mode === 'tpl') {
     html += '<div style="font-weight:bold;font-size:15px;">テンプレを選んで編集する</div>' +
-      '<div style="font-size:12px;color:#66707c;margin:2px 0 8px;">保存すると、このテンプレを使う次のリストから変わります。名前を変えて保存すると、名前の変更になります。</div>' +
+      '<div style="font-size:12px;color:#66707c;margin:2px 0 8px;">保存すると、このテンプレートを使う次のリストから変わります。名前を変えて保存すると、名前の変更になります。</div>' +
       '<div class="eq-tpls">' + eqTplNames_().map(function(t){
         return '<div class="eq-tpl' + (e.tplOrig === t ? ' cur' : '') + '" onclick="eqTplPick2_(\'' + t + '\')">' + esc(t) + '</div>';
       }).join('') + '<div class="eq-tpl" onclick="eqTplNew_()">＋ 追加</div></div>' +
