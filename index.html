@@ -1254,8 +1254,8 @@ function pubCardHtml_(pl){
     var sups = dist.byNum[g.num] || [];
     var supHtml = sups.length ? '<div class="pub-grp-sup"><span class="pub-sup-cap">サポート</span>' + sups.map(function(lb){ return '<span class="pub-sup-chip">' + esc(lb) + '</span>'; }).join('') + '</div>' : '';
     if (!mem) return '<div class="pub-grp"><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b>' + catHtml_(g.cats) + '</div>' + supHtml;
-    return '<div class="pub-grp"><b>' + (g.num ? esc(g.num) + ' ' : '') + esc(mem) + '</b></div>' +
-      '<div class="pub-grp-place">' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' + supHtml;
+    return '<div class="pub-grp"><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b></div>' +
+      '<div class="pub-grp-place">' + esc(mem) + catHtml_(g.cats) + '</div>' + supHtml;
   }).join('');
   if (dist.rest.length) ghtml += '<div class="pub-grp-sup"><span class="pub-sup-cap">サポート（グループ未定）</span>' + dist.rest.map(function(lb){ return '<span class="pub-sup-chip">' + esc(lb) + '</span>'; }).join('') + '</div>';
   var st = pubStatusBadge_(pl);
@@ -1271,8 +1271,7 @@ function pubCardHtml_(pl){
 }
 function planCard_(pl, click){
   var gl = (groups[pl.id] || []).map(function(g){
-    return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
-      '<div class="att-pcard-s">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') + (g.meet_place ? ' ｜ 集合: ' + esc(g.meet_place) : '') + '</div>';
+    return planHeadGrp_(g, false, ' ｜ 集合: ');
   }).join('');
   return '<div class="att-pcard' + (click ? ' clickable' : '') + '"' + (click ? ' onclick="openDetail(\'' + pl.id + '\')"' : '') + '>' + dateBlock_(pl.date) +
     '<div class="att-pcard-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(pl) + (pl.title ? ' <span style="font-weight:700;">' + esc(pl.title) + '</span>' : '') + '</div>' + gl +
@@ -1548,8 +1547,8 @@ var pills = mems.map(function(ln){ return '<span class="pub-mem-pill">' + esc(ln
 var catTags = catTagHtml_(g.cats);
 var band, placeHtml = '';
 if (mems.length) {
-band = '<div class="pub-gband"><div class="ttl">' + numHtml + '<span>' + pills + '</span></div></div>';
-placeHtml = '<div class="pub-place-line">' + placeLinks + (catTags? ' ' + catTags: '') + '</div>';
+band = '<div class="pub-gband"><div class="ttl">' + numHtml + '<span class="pub-gplace">' + placeLinks + '</span>' + (catTags? ' ' + catTags: '') + '</div></div>';
+placeHtml = '<div class="pub-place-line" style="font-weight:700;color:#22303e;">' + mems.map(function(ln){ return esc(ln); }).join('、') + '</div>';
 } else {
 band = '<div class="pub-gband"><div class="ttl">' + numHtml + '<span class="pub-gplace">' + placeLinks + '</span>' + (catTags? ' ' + catTags: '') + '</div></div>';
 }
@@ -1736,14 +1735,20 @@ function attDeadlineLabel_(pl){
   if (m) { var d = new Date(dl.slice(0, 10) + 'T00:00:00'); return Number(m[2]) + '月' + Number(m[3]) + '日(' + WEEKDAYS[d.getDay()] + ')'; }
   return dl;
 }
+function planHeadGrp_(g, can527, meetSep){
+  var pl = planById_(g.plan_id) || { date: '' };
+  var off = repIsTargetDay_(pl.date);
+  var mp = g.meet_place || '';
+  if (mp && (g.places || []).indexOf(mp) >= 0) mp = '';
+  var mem = String(g.members_note || '').split('\n').filter(function(x){ return x.trim() !== ''; }).join('、');
+  return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + (off ? catHtml_(g.cats) : '') + (can527 ? ' <span class="mpill st-can">中止</span>' : '') + '</div>' +
+    '<div class="att-pcard-s">' + esc(g.start_time || '') + (off && mp ? meetSep + esc(mp) : '') + (can527 && g.cancel_reason ? ' 中止（' + esc(g.cancel_reason) + '）' : '') + '</div>' +
+    (mem ? '<div class="att-pcard-s">' + esc(mem) + '</div>' : '');
+}
 function attPlanCardHtml_(pl){
   // 【505】締切は出さない（配車の締め切り期日はこのカードに載せない）。集合場所が活動場所と同じなら繰り返さない
   var gl = (groups[pl.id] || []).map(function(g){
-    var mp = g.meet_place || '';
-    if (mp && (g.places || []).indexOf(mp) >= 0) mp = '';
-    var can527 = g.status === '中止';
-    return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + (can527 ? ' <span class="mpill st-can">中止</span>' : '') + '</div>' +
-      '<div class="att-pcard-s">' + esc(g.start_time || '') + (mp ? ' ' + esc(mp) : '') + (can527 && g.cancel_reason ? ' 中止（' + esc(g.cancel_reason) + '）' : '') + '</div>';
+    return planHeadGrp_(g, g.status === '中止', ' ');
   }).join('');
   return '<div class="att-pcard">' + dateBlock_(pl.date) +
     '<div class="att-pcard-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(pl) + '</div>' + gl + '</div>' +
@@ -2058,8 +2063,7 @@ function pickerOpen_(){
     if (fid) answered = !!((resp[pl.id] && resp[pl.id][fid]) || (players[fid] || []).some(function(p){ return (att[pl.id] || {})[p.id]; }));
     var mark = sel ? '<span class="att-pick-check">✓</span>' : (past ? '<span class="att-pick-lock">閲覧のみ</span>' : (answered ? '<span class="att-pick-done">回答済み</span>' : ''));
     var gl = (groups[pl.id] || []).map(function(g){
-      return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
-        '<div class="att-pcard-s">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') + (g.meet_place ? ' ｜ 集合: ' + esc(g.meet_place) : '') + '</div>';
+      return planHeadGrp_(g, false, ' ｜ 集合: ');
     }).join('');
     return '<div class="att-pick-row' + (sel ? ' sel' : '') + (past ? ' past' : '') + '" onclick="pickPlan_(\'' + pl.id + '\')">' + dateBlock_(pl.date) +
       '<div class="att-pick-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(pl) + '</div>' + gl + '</div>' + mark + '</div>';
@@ -2276,8 +2280,7 @@ var past = isPast_(pl);
 var sel = pl.id === assignId;
 var mark = sel ? '<span class="att-pick-check">✓</span>' : (past ? '<span class="att-pick-lock">閲覧のみ</span>' : '');
 var gl = (groups[pl.id] || []).map(function(g){
-return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
-'<div class="att-pcard-s">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') + (g.meet_place ? ' ｜ 集合: ' + esc(g.meet_place) : '') + '</div>';
+return planHeadGrp_(g, false, ' ｜ 集合: ');
 }).join('');
 return '<div class="att-pick-row' + (sel ? ' sel' : '') + (past ? ' past' : '') + '" onclick="asPickerPick_(\'' + pl.id + '\')">' + dateBlock_(pl.date) +
 '<div class="att-pick-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(pl) + '</div>' + gl + '</div>' + mark + '</div>';
@@ -2880,8 +2883,7 @@ function ssPickerOpen_(){
   ssPickList_ = plans.slice().sort(planPickSort_);
   el.innerHTML = ssPickList_.map(function(pl, i){
     var gl = (groups[pl.id] || []).map(function(g){
-      return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
-        '<div class="att-pcard-s">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') + (g.meet_place ? ' ｜ 集合: ' + esc(g.meet_place) : '') + '</div>';
+      return planHeadGrp_(g, false, ' ｜ 集合: ');
     }).join('');
     return '<div class="att-pick-row' + (pl.id === ssPlanId ? ' sel' : '') + (isPast_(pl) ? ' past' : '') + '" onclick="ssPick_(' + i + ')">' + dateBlock_(pl.date) +
       '<div class="att-pick-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(pl) + '</div>' + gl + '</div>' + (pl.id === ssPlanId ? '<span class="att-pick-check">✓</span>' : (isPast_(pl) ? '<span class="att-pick-lock">過去</span>' : '')) + '</div>';
@@ -3022,8 +3024,7 @@ function adPickerOpen_(){
   el.innerHTML = sorted.map(function(pl){
     var i = plans.indexOf(pl);
     var gl = (groups[pl.id] || []).map(function(g){
-      return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
-        '<div class="att-pcard-s">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') + (g.meet_place ? ' ｜ 集合: ' + esc(g.meet_place) : '') + '</div>';
+      return planHeadGrp_(g, false, ' ｜ 集合: ');
     }).join('');
     return '<div class="att-pick-row' + (pl.id === adPlanId ? ' sel' : '') + '" onclick="adPick_(' + i + ')">' + dateBlock_(pl.date) +
       '<div class="att-pick-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(pl) + '</div>' + gl + '</div></div>';
@@ -3582,14 +3583,14 @@ function renderApply_(box){
       (done ? '<div class="mod-r2">' + (days || '<span class="note">都合の悪い日なし</span>') + '</div>' : '') + '</div>';
   });
   if (!shown) statusRows = '<p class="note">この絞り込みでは表示する家族がありません。</p>';
-  var supLocked = !!(per && !per.assigned_at && supAllAnswered_(per) && !hasRole_('admin') && myRoles.indexOf('サポート') < 0);
+  var supPastDeadline591 = !!(per && !per.assigned_at && supDeadlineFor_(per.id) && todayDs_() > supDeadlineFor_(per.id) && !hasRole_('admin') && myRoles.indexOf('サポート') < 0);
   var supNotOpen526 = !!(per && !per.assigned_at && todayDs_() < supDeclOpenDs_(per));
-  var supClosed = !!(per && per.assigned_at) || supLocked || supNotOpen526;
+  var supClosed = !!(per && per.assigned_at) || supPastDeadline591 || supNotOpen526;
   box.innerHTML = '<button class="back-link" type="button" onclick="supView=\'home\'; renderSupport_();">‹ サポート</button>' +
     '<div class="card" style="margin-top:10px;"><h2 style="margin-top:0;">⚾ サポート予定申告（都合の悪い日）</h2>' +
     '<label class="field"><span>期間</span><select onchange="supPeriodId=this.value; renderSupport_();">' + perOpts + '</select></label>' +
     (per && !per.assigned_at && supDeadlineFor_(per.id) ? '<p class="note" style="color:#b3261e;font-weight:700;">回答期限：' + supDeadlineLbl_(supDeadlineFor_(per.id)) + 'までに申告してください</p>' : '') +
-    (supClosed ? '<p class="note" style="color:#b3261e;font-weight:700;">' + (supNotOpen526 ? 'この期間の申告は' + supDeadlineLbl_(supDeclOpenDs_(per)) + 'から始まります（回答期限：' + supDeadlineLbl_(supFixedDeadline_(per)) + '）。' : ((per && per.assigned_at) ? 'この期間の申告は締め切りました（割当が決まっています）。変更はサポート係に相談してください。' : '全員の申告が揃ったため、この期間の申告は締め切りました。変更はサポート係に相談してください。')) + '</p>' : '<p class="note">その期間の土日・祝日のうち、サポート当番をできない日（都合の悪い日）をすべて選んで保存してください。できない日が無い場合は、そのまま保存してください（選んだ日は赤くなります）。</p>') +
+    (supClosed ? '<p class="note" style="color:#b3261e;font-weight:700;">' + (supNotOpen526 ? 'この期間の申告は' + supDeadlineLbl_(supDeclOpenDs_(per)) + 'から始まります（回答期限：' + supDeadlineLbl_(supFixedDeadline_(per)) + '）。' : ((per && per.assigned_at) ? 'この期間の申告は締め切りました（割当が決まっています）。変更はサポート係に相談してください。' : '申告期限を過ぎたため、この期間の申告は締め切りました。変更はサポート係に相談してください。')) + '</p>' : '<p class="note">その期間の土日・祝日のうち、サポート当番をできない日（都合の悪い日）をすべて選んで保存してください。できない日が無い場合は、そのまま保存してください（選んだ日は赤くなります）。</p>') +
     (!per ? '<p class="note">申告できる期間がまだありません。期間は開始の約6週間前に自動で作られます。</p>' : (supClosed ? '' : (fid ? daysHtml : '<p class="note">家族が登録されていません。管理者に連絡してください。</p>'))) +
     (supClosed ? '' : (ngDirty ? '<p class="note" style="color:#b03a3a;font-weight:700;margin:0 0 6px;">※ まだ保存していない変更があります。「都合を保存する」を押してください。</p>' : '') + '<div class="att-savebar"><button class="primary" type="button" onclick="saveNg_()">都合を保存する</button>' +
     '<p class="note" id="sm" style="margin:6px 0 0;"></p></div>') +
@@ -3599,7 +3600,7 @@ function renderApply_(box){
     '<div class="mod-chips">' +
     '<span class="mod-fchip' + (supAnsFilter === 'all' ? ' on' : '') + '" onclick="supAnsFilter=\'all\'; renderSupport_();">全員</span>' +
     '<span class="mod-fchip' + (supAnsFilter === 'unans' ? ' on' : '') + '" onclick="supAnsFilter=\'unans\'; renderSupport_();">未入力のみ</span></div>' +
-    ((hasRole_('admin') || myRoles.indexOf('サポート') >= 0) ? '<p class="note" style="margin:4px 0 0;">名前を押すと、その人の入力を表示して直せます。</p>' : '<p class="note" style="margin:4px 0 0;">名前を押すと、その人の入力状況が見られます。</p>') +
+    ((hasRole_('admin') || myRoles.indexOf('サポート') >= 0) && !(per && per.assigned_at) ? '<p class="note" style="margin:4px 0 0;">名前を押すと、その人の入力を表示して直せます。</p>' : '<p class="note" style="margin:4px 0 0;">名前を押すと、その人の入力状況が見られます。</p>') +
     statusRows + '</div>';
 }
 function supEditFamily_(fid){
@@ -3615,7 +3616,7 @@ function applySupFam_(fid){ profile.familyId = fid || ''; saveProfile_(); famBar
 async function saveNg_(){
   var per = supPeriod_(); var fid = myFamId_();
   if (per && per.assigned_at) { var m0 = document.getElementById('sm'); if (m0) m0.textContent = 'この期間の申告は締め切りました'; return; }
-  if (per && supAllAnswered_(per) && !hasRole_('admin') && myRoles.indexOf('サポート') < 0) { var m8 = document.getElementById('sm'); if (m8) m8.textContent = '全員の申告が揃ったため締め切りました'; return; }
+  if (per && supDeadlineFor_(per.id) && todayDs_() > supDeadlineFor_(per.id) && !hasRole_('admin') && myRoles.indexOf('サポート') < 0) { var m8 = document.getElementById('sm'); if (m8) m8.textContent = '申告期限を過ぎたため締め切りました'; return; }
   var msg = document.getElementById('sm');
   if (!per || !fid) { if (msg) msg.textContent = '期間と家族を確認してください'; return; }
   var bad = [];
@@ -4619,6 +4620,7 @@ function peCalPick_(ds){
   var pl = null;
   plans.forEach(function(x){ if (x.date === ds) pl = x; });
   if (pl) { openPlanEdit(pl.id); return; }
+  if (peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return;
   peSync_();
   peId = '';
   renderPlanEdit_();
@@ -5070,6 +5072,7 @@ async function savePlanBody_(){
 }
 async function peDelete_(){
   if (!peId) return;
+  if (peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して続けますか？')) return;
   var pl = planById_(peId);
   var label = pl ? dateLabel_(pl.date) : '';
   if (!window.confirm(label + ' の予定を削除しますか？ 出欠・配車のデータも一緒に消えます。')) return;
@@ -5099,6 +5102,7 @@ async function peDelete_(){
 async function setPlanStatus_(st){
   if (st === '中止' && !await requireLifeP_()) return;
   if (!peId) return;
+  if (peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して続けますか？')) return;
   var updRow = { status: st, updated_at: new Date().toISOString() };
   if (st === '確定') { updRow.change_text = ''; updRow.upd_at = new Date().toISOString(); }
   if (st === '暫定') { updRow.change_text = ''; }
@@ -7280,7 +7284,8 @@ function renderEquip_(){
 }
 function eqPlanCardHtml_(pl){
   var gl = (groups[pl.id] || []).map(function(g){
-    return '<div class="att-pcard-g">' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>';
+    var mem = String(g.members_note || '').split('\n').filter(function(x){ return x.trim() !== ''; }).join('、');
+    return '<div class="att-pcard-g">' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' + (mem ? '<div class="att-pcard-s">' + esc(mem) + '</div>' : '');
   }).join('');
   var badge = pubStatusBadge_(pl);
   return '<div class="att-pcard">' + dateBlock_(pl.date) +
@@ -8908,8 +8913,7 @@ function nPickerOpen_(){
     var sel = x.id === noticePlanId;
     var mark = sel ? '<span class="att-pick-check">✓</span>' : (past ? '<span class="att-pick-lock">閲覧のみ</span>' : '');
     var gl = (groups[x.id] || []).map(function(g){
-      return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
-        '<div class="att-pcard-s">' + esc(g.start_time || '') + '〜' + esc(g.end_time || '') + (g.meet_place ? ' ｜ 集合: ' + esc(g.meet_place) : '') + '</div>';
+      return planHeadGrp_(g, false, ' ｜ 集合: ');
     }).join('');
     return '<div class="att-pick-row' + (sel ? ' sel' : '') + (past ? ' past' : '') + '" onclick="nPickerPick_(\'' + x.id + '\')">' + dateBlock_(x.date) +
       '<div class="att-pick-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(x) + '</div>' + gl + '</div>' + mark + '</div>';
