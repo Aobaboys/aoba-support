@@ -641,6 +641,8 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .view { display: none; } .view.active { display: block; }
   #eq-del-picker { position: fixed; inset: 0; z-index: 999; }
   #eq-del-picker .att-pick-dim { position: absolute; inset: 0; background: rgba(20,28,40,.45); }
+  .pub-sched { font-size: 15px; }
+  .pub-car-line, .pub-car-msg { font-size: 15px; }
   .kakari-ro-banner { background: #fdf0bd; border: 1px solid #f0d9a8; color: #7a5a12; border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 700; margin-bottom: 10px; }
   .n-doc-row { display:flex; gap:6px; }
   .n-doc-row button { flex:1; height:42px; border-radius:10px; font-size:14px; font-weight:700; margin:0; padding:0 4px; width:auto; }
@@ -1134,7 +1136,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 var sb = supabase.createClient('https://nyyzvuazgngtgwafsurf.supabase.co', 'sb_publishable_U2-U4JZS_GdWqieDjgC72g_QKKMiNiI');
 var APP_VER_ = '1.0';   // 項目147：表示用バージョン（当面 1.0 のまま。上げる時は Kumie が決める）
 var WEEKDAYS = ['日','月','火','水','木','金','土'];
-var STS = ['参加','遅刻','早退','不参加'];
+var STS = ['出席','遅刻','早退','欠席'];
 var PSTS = ['参加','不参加','未定'];
 var plans = [], groups = {}, families = [], players = {}, att = {}, resp = {}, cars = [], confs = {}, assigns = {};
 var selFam = {};   // planId -> familyId
@@ -1942,7 +1944,7 @@ function renderAtt_(){
     var rp = respOf_(pl.id, fid);
     var banner = '<div class="edit-banner">' + esc(famLabel_(fam || { name: '', id: fid })) + 'の出欠を編集中です</div>';
     var rows = (players[fid] || []).map(function(p){
-      var cur = (selSt[pl.id] && selSt[pl.id][p.id]) || (att[pl.id] && att[pl.id][p.id]) || (night ? '参加' : '');
+      var cur = (selSt[pl.id] && selSt[pl.id][p.id]) || (att[pl.id] && att[pl.id][p.id]) || (night ? '出席' : '');
       var ch = STS.map(function(v){
         return '<label><input type="radio" name="st-' + pl.id + '-' + p.id + '" value="' + v + '"' + (cur===v?' checked':'') + (past?' disabled':'') + ' onchange="pickSt(\'' + pl.id + '\',\'' + p.id + '\',\'' + v + '\')"><span class="chip">' + v + '</span></label>';
       }).join('');
@@ -1950,9 +1952,9 @@ function renderAtt_(){
     }).join('');
     inner += banner + rows;
     if (night) {
-      inner += '<p class="note">平日ナイターは全員参加が基本です。遅刻・欠席・早退の選手だけ変更して保存してください。</p>' +
+      inner += '<p class="note">平日ナイターは全員出席が基本です。遅刻・欠席・早退の選手だけ変更して保存してください。</p>' +
         '<div style="margin:8px 0;"><label style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:bold;background:#eef7f1;border:1px solid #b5dfc6;border-radius:12px;padding:10px 12px;"><input type="checkbox" id="nc-' + pl.id + '" style="width:22px;height:22px;"' + (rp.equip ? ' checked' : '') + (past ? ' disabled' : '') + ' onchange="pickNightCar_(\'' + pl.id + '\', this.checked)">🚗 道具車できます</label>' +
-        '<p class="note">平日ナイターの日は道具車が必要です。出せる家はチェックしてください。</p></div>';
+        '<p class="note">道具車できる方のご協力をお願い致します</p></div>';
     } else {
       var bothOut = (rp.father === '不参加' && rp.mother === '不参加');
       inner += '<span class="fld-label">父</span>' + chips_(pl.id, 'father', PSTS, rp.father, past ? PSTS : (bothOut ? ['可'] : null)) +
@@ -1962,7 +1964,7 @@ function renderAtt_(){
         '<label class="field"><span>同乗者メモ（兄弟姉妹が乗る場合など）</span><input type="text" id="r-' + pl.id + '" placeholder="例：母･妹同乗" value="' + esc(attTextDraft[pl.id] ? attTextDraft[pl.id].rider : (saved.rider_memo || '')) + '"' + (past ? ' disabled' : '') + '></label>' +
         (function(){ var rh = ridersM.filter(function(r){ return r.family_id === fid; }); return rh.length ? '<p class="note" style="margin:2px 0 6px;">この家で普段同乗する人：' + rh.map(function(r){ return esc(r.relation); }).join('･') + '（今回も乗る場合は同乗者メモに書いてください）</p>' : ''; })();
     }
-    inner += '<label class="field"><span>コメント（任意）</span><input type="text" id="c-' + pl.id + '" placeholder="例：帰りだけ参加します" value="' + esc(attTextDraft[pl.id] ? attTextDraft[pl.id].comment : (saved.comment || '')) + '"' + (past ? ' disabled' : '') + '></label>' +
+    inner += '<label class="field"><span>コメント（任意）</span><input type="text" id="c-' + pl.id + '" placeholder="例：委員会のため遅刻します" value="' + esc(attTextDraft[pl.id] ? attTextDraft[pl.id].comment : (saved.comment || '')) + '"' + (past ? ' disabled' : '') + '></label>' +
       '<div class="att-savebar">' +
       (past ? '<p class="note" style="color:#b03a3a;font-weight:bold;margin:0 0 8px;">' + (cancelled ? 'この予定は中止のため、出欠は変更できません。' : '過去の予定のため、出欠は変更できません。') + '</p>' : '') +
       '<button class="primary" type="button"' + (past ? ' disabled' : '') + ' onclick="saveAtt(\'' + pl.id + '\')">出欠を保存する</button>' +
@@ -1985,10 +1987,10 @@ function renderAttTable_(pl){
     var sts = ps.map(function(p){ return (att[pl.id] || {})[p.id] || ''; });
     var answered = !!r || sts.some(function(s){ return !!s; });
     var defaulted = night && !answered;
-    if (defaulted) sts = ps.map(function(){ return '参加'; });
+    if (defaulted) sts = ps.map(function(){ return '出席'; });
     return { f: f, r: r, ps: ps, sts: sts, answered: answered, defaulted: defaulted,
-      hasExc: sts.some(function(s){ return s === '遅刻' || s === '不参加' || s === '早退'; }),
-      hasAbsent: sts.indexOf('不参加') >= 0 };
+      hasExc: sts.some(function(s){ return s === '遅刻' || s === '欠席' || s === '早退'; }),
+      hasAbsent: sts.indexOf('欠席') >= 0 };
   });
   entries.sort(function(a, b){ return famCmp_(a.f, b.f); });
   var total = entries.length;
@@ -1997,17 +1999,14 @@ function renderAttTable_(pl){
   if (night) {
     var excFams = entries.filter(function(e){ return e.hasExc; }).length;
     var nLate = 0, nAbs = 0, nEarly = 0;
-    entries.forEach(function(e){ e.sts.forEach(function(s){ if (s === '遅刻') nLate++; else if (s === '不参加') nAbs++; else if (s === '早退') nEarly++; }); });
-    html += '<p class="note" style="margin:2px 0 0;">ナイターは連絡がない人は参加です。例外の連絡：' + excFams + '家族（遅刻' + nLate + '・欠席' + nAbs + '・早退' + nEarly + '）</p>';
+    entries.forEach(function(e){ e.sts.forEach(function(s){ if (s === '遅刻') nLate++; else if (s === '欠席') nAbs++; else if (s === '早退') nEarly++; }); });
+    html += '<p class="note" style="margin:2px 0 0;">遅刻 ' + nLate + '・早退 ' + nEarly + '・欠席 ' + nAbs + '</p>';
   } else {
-    var pct = total ? Math.round(ans * 100 / total) : 0;
-    html += '<div class="mod-prog"><div style="width:' + pct + '%"></div></div>' +
-      '<p class="note" style="margin:2px 0 0;">回答 ' + ans + ' / ' + total + '家族' + (ans < total ? '（あと' + (total - ans) + '家族）' : '（全家入力済み）') + '</p>';
   }
   html += '<div class="mod-chips">' +
     '<span class="mod-fchip' + (flt==='all'?' on':'') + '" onclick="setFilter_(\'all\')">全員</span>' +
     (night
-      ? '<span class="mod-fchip' + (flt==='exc'?' on':'') + '" onclick="setFilter_(\'exc\')">例外のみ</span></div>'
+      ? '<span class="mod-fchip' + (flt==='exc'?' on':'') + '" onclick="setFilter_(\'exc\')">遅刻・早退・欠席</span></div>'
       : '<span class="mod-fchip' + (flt==='unans'?' on':'') + '" onclick="setFilter_(\'unans\')">未回答のみ</span>' +
         '<span class="mod-fchip' + (flt==='absent'?' on':'') + '" onclick="setFilter_(\'absent\')">欠席のみ</span></div>');
   var lastKiki = null, shown = 0;
@@ -2024,7 +2023,7 @@ function renderAttTable_(pl){
     }
     var pills = e.ps.map(function(p, i){
       var st = e.sts[i];
-      var cls = st === '不参加' ? 'ng' : (st === '遅刻' || st === '早退') ? 'warn' : (st ? 'ok' : 'wait');
+      var cls = st === '欠席' ? 'ng' : (st === '遅刻' || st === '早退') ? 'warn' : (st ? 'ok' : 'wait');
       var label = st || '未回答';
       if (e.ps.length === 1) return '<span class="mpill ' + cls + '">選手 ' + esc(label) + '</span>';
       var nm = p.name.indexOf(e.f.name) === 0 ? p.name.slice(e.f.name.length) : p.name;
@@ -2091,7 +2090,7 @@ function attending_(pid){
   var out = [];
   Object.keys(players).forEach(function(fid){ (players[fid] || []).forEach(function(p){
     var st = (att[pid] || {})[p.id];
-    if (st === '参加' || st === '遅刻' || st === '早退') out.push(p);
+    if (st === '出席' || st === '遅刻' || st === '早退') out.push(p);
   }); });
   return out;
 }
@@ -2926,7 +2925,7 @@ function adData_(pl){
       var s = (att[pl.id] || {})[p.id] || '';
       var cmt = (rp || {}).comment || '';
       if (s === '遅刻') late.push({ p: p, f: f, cmt: cmt });
-      else if (s === '不参加') abs.push({ p: p, f: f, cmt: cmt });
+      else if (s === '欠席') abs.push({ p: p, f: f, cmt: cmt });
       else if (s === '早退') early.push({ p: p, f: f, cmt: cmt });
     });
   });
@@ -2949,7 +2948,7 @@ function renderAttDash_(){
     families.forEach(function(f){
       (players[f.id] || []).forEach(function(p){
         var s = (att[pl.id] || {})[p.id] || '未回答';
-        var scls = s === '不参加' ? 'absent' : (s === '遅刻' ? 'late' : (s === '早退' ? 'early' : (s === '未回答' ? 'wait' : '')));
+        var scls = s === '欠席' ? 'absent' : (s === '遅刻' ? 'late' : (s === '早退' ? 'early' : (s === '未回答' ? 'wait' : '')));
         var sp = '<span class="att-pill ' + scls + '"' + (scls ? '' : ' style="background:#2e9e5b;"') + '>' + esc(s) + '</span>';
         srows += '<div class="att-row"><div class="nm">' + esc(p.name) + '</div>' + sp + '</div>';
       });
@@ -3895,8 +3894,8 @@ function nsDetailHtml_(d){
     (players[fid] || []).forEach(function(pl){
       var st = (att[d.plan.id] || {})[pl.id];
       var nm = pl.name;
-      if (st === '参加') cnt.go++;
-      else if (st === '不参加') cnt.abs.push(nm);
+      if (st === '出席') cnt.go++;
+      else if (st === '欠席') cnt.abs.push(nm);
       else if (st === '遅刻') cnt.late.push(nm);
       else if (st === '早退') cnt.early.push(nm);
       else cnt.none++;
@@ -7032,7 +7031,7 @@ function buildNotifs_(){
       if (!asg.length) return;
       var attMap = att[p.id] || {};
       var absN = [];
-      asg.forEach(function(a){ if (attMap[a.player_id] === '不参加') { var pp = playerById2_(a.player_id); if (pp) absN.push(pp.name); } });
+      asg.forEach(function(a){ if (attMap[a.player_id] === '欠席') { var pp = playerById2_(a.player_id); if (pp) absN.push(pp.name); } });
       if (!absN.length) return;
       out.push({ key: 'carabs:' + p.id + ':' + absN.slice().sort().join(','), kind: '配車注意', carfix: p.id, time: confs[p.id], text: notifDateLbl_(p.date) + 'の配車：' + absN.join('、') + 'が不参加になりました', sub: '配車の見直しが必要です' });
     });
@@ -7276,7 +7275,7 @@ function renderEquip_(){
   var reqHas560 = hasRoleEdit_('道具') && (eqReqsFor_(pl.id).length > 0 || eqOrphanHtml_(pl.id) !== '');
   var eqMain = eqMainHtml_(pl, g, list);
   box.innerHTML = (eqFromDetail_ ? '<button class="back-link" type="button" onclick="eqBackDetail_()">‹ 予定詳細に戻る</button>' : '<button class="back-link" type="button" onclick="eqBack_()">' + (staffModeOn_() ? '‹ スタッフ専用トップ' : '‹ 係メニュー') + '</button>') +
-    eqPlanCardHtml_(pl) + (reqHas560 ? reqCard560 : '') + existBand_(!!list, list ? [list] : []) +
+    eqPlanCardHtml_(pl) + (reqHas560 ? reqCard560 : '') +
     (gs.length > 1 ? grows : '<div class="card" style="margin-top:10px;">' + status + '</div>') +
     inbox +
     (eqMain ? '<div class="card" id="eqMainCard">' + eqMain + '</div>' : '') +
@@ -7408,8 +7407,10 @@ function eqMgmtHtml2_(list){
   if (!hasRoleEdit_('道具')) return '';
   var btns = '';
   var eqEditing514 = !!(eqEdit && eqEdit.mode === 'list' && eqEdit.listId === list.id);
+  if (eqEditing514) return '';
   if (list.state === '下書き') {
-    btns = '<button class="' + (eqEditing514 ? 'sub' : 'primary') + '" type="button" style="flex:1;" onclick="eqOpenEditor_(\'edit\')">編集する</button>';
+    btns = '<button class="primary" type="button" style="flex:1;" onclick="eqOpenEditor_(\'edit\')">編集する</button>' +
+      '<button class="sub" type="button" style="flex:1;" onclick="eqPublish2_()">確定する</button>';
   } else if (list.state === '確定') {
     // 【189】確定状態のボタンは「下書きに戻す」だけにする（編集は下書きに戻してから行う）
     btns = '<button class="sub" type="button" style="flex:1;" onclick="eqUnpublish2_()">下書きに戻す</button>';
@@ -7730,7 +7731,7 @@ function eqOpenTplEditor_(solo){
 function openEqTemplates_(){
   eqOpenTplEditor_(true);
   showView_('equip');
-  hdSet_('道具テンプレート', '練習・練習試合・公式戦等');
+  hdSet_('道具リストテンプレート管理', '練習・練習試合・公式戦等');
   window.scrollTo(0, 0);
 }
 function eqTplSoloClose_(){
@@ -7782,7 +7783,7 @@ function eqEditHtml_(pl, g){
   var html = '';
   if (e.mode === 'tpl') {
     html += '<div style="font-weight:bold;font-size:15px;">テンプレを選んで編集する</div>' +
-      '<div style="font-size:12px;color:#66707c;margin:2px 0 8px;">保存すると、このテンプレートを使う次のリストから変わります。名前を変えて保存すると、名前の変更になります。</div>' +
+      '<div style="font-size:12px;color:#66707c;margin:2px 0 8px;">テンプレートは新規追加して登録できます。既存のテンプレートの名前、内容を変更できます。</div>' +
       '<div class="eq-tpls">' + eqTplNames_().map(function(t){
         return '<div class="eq-tpl' + (e.tplOrig === t ? ' cur' : '') + '" onclick="eqTplPick2_(\'' + t + '\')">' + esc(t) + '</div>';
       }).join('') + '<div class="eq-tpl" onclick="eqTplNew_()">＋ 追加</div></div>' +
@@ -8149,7 +8150,7 @@ function dashNightOpen_(pid){
   var excs = [];
   Object.keys(att[pid] || {}).forEach(function(plid){
     var st = att[pid][plid];
-    if (st !== '遅刻' && st !== '不参加' && st !== '早退') return;
+    if (st !== '遅刻' && st !== '欠席' && st !== '早退') return;
     var info = byPlayer[plid]; if (!info) return;
     var cmt = resp[pid] && resp[pid][info.fid] ? (resp[pid][info.fid].comment || '') : '';
     excs.push('<div>' + esc(info.p.name) + '（' + esc(st) + '）' + (cmt ? '：' + esc(cmt) : '') + '</div>');
@@ -8292,7 +8293,7 @@ function wtRowsOf_(pid){ return weightReports.filter(function(r){ return r.playe
 function wtPrevOf_(pid, ym){ var rows = wtRowsOf_(pid); for (var i = 0; i < rows.length; i++) if (rows[i].ym < ym) return rows[i]; return null; }
 function wtYmLabel_(ym){ return Number(ym.slice(0, 4)) + '年' + Number(ym.slice(5, 7)) + '月'; }
 function wtDiffTxt_(w, pw){ if (pw == null) return '—'; var d = Math.round((Number(w) - Number(pw)) * 10) / 10; return (d > 0 ? '+' : '') + d.toFixed(1); }
-function wtDirty_(){ var dirty = false; document.querySelectorAll('input[id^="wt-inp-"]').forEach(function(el){ if (el.value.trim()) dirty = true; }); return dirty; }
+function wtDirty_(){ var dirty = false; var ym = todayDs_().slice(0, 7); document.querySelectorAll('input[id^="wt-inp-"]').forEach(function(el){ var cur = wtOf_(el.id.slice(7), ym); var sv = cur ? String(cur.weight) : ''; if (el.value.trim() !== sv) dirty = true; }); return dirty; }
 function wtBack_(){ if (wtDirty_() && !window.confirm('入力中の体重が保存されていません。破棄して移動しますか？')) return; supView = 'home'; renderSupport_(); window.scrollTo(0, 0); }
 function renderWeightForm_(box){
   var keep524 = {};
@@ -8312,7 +8313,7 @@ function renderWeightForm_(box){
       '<div class="fld-label" style="margin-top:12px;">' + wtYmLabel_(ym) + 'の体重</div>' +
       '<div style="display:flex;align-items:center;gap:8px;margin-top:4px;">' +
       '<input id="wt-inp-' + p.id + '" type="number" step="0.1" min="10" max="150" style="flex:1;width:auto;height:48px;box-sizing:border-box;font-size:20px;font-weight:700;text-align:right;padding:10px;border:1.5px solid #cbd5e1;border-radius:10px;" value="' + (cur ? cur.weight : '') + '"><span style="font-weight:700;">kg</span>' +
-      '<button class="primary" type="button" style="flex:1;width:auto;" onclick="wtSave_(\'' + p.id + '\')">保存する</button></div>' +
+      '<button class="primary" type="button" style="flex:1;width:auto;" onclick="wtSave_(\'' + p.id + '\')">' + (cur ? '修正する' : '保存する') + '</button></div>' +
       (prev ? '<div class="note" style="margin-top:6px;">前回（' + Number(prev.ym.slice(5, 7)) + '月）は ' + prev.weight + ' kg でした</div>' : '') +
       '<div class="note" style="margin-top:10px;">入力した体重はスタッフだけが見られます。</div></div>';
     if (rows.length) {
@@ -9109,7 +9110,7 @@ async function saveAtt(pid){
   var mine = players[fid] || [];
   var rows = [];
   for (var i=0;i<mine.length;i++) {
-    var st = (selSt[pid] && selSt[pid][mine[i].id]) || (att[pid] && att[pid][mine[i].id]) || (night ? '参加' : '');
+    var st = (selSt[pid] && selSt[pid][mine[i].id]) || (att[pid] && att[pid][mine[i].id]) || (night ? '出席' : '');
     if (!st) { msg.textContent = '選手の出欠を全部選んでください'; return; }
     rows.push({ plan_id: pid, player_id: mine[i].id, status: st, updated_at: new Date().toISOString() });
   }
@@ -10467,7 +10468,7 @@ function applyData_(d){
   if (d.plans) { plans = mergeArr_(plans, d.plans, function(r){ return r.id; }); plans.sort(function(a, b){ return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); }); }
   if (d.grpPlanIds) d.grpPlanIds.forEach(function(pid){ groups[pid] = []; });
   if (d.groups) d.groups.forEach(function(g){ var a = (groups[g.plan_id] = groups[g.plan_id] || []); if (!a.some(function(x){ return x.id === g.id; })) a.push(g); });
-  if (d.att) d.att.forEach(function(r){ (att[r.plan_id] = att[r.plan_id] || {})[r.player_id] = r.status; });
+  if (d.att) d.att.forEach(function(r){ var st574 = r.status === '参加' ? '出席' : (r.status === '不参加' ? '欠席' : r.status); (att[r.plan_id] = att[r.plan_id] || {})[r.player_id] = st574; });
   if (d.resp) d.resp.forEach(function(r){ (resp[r.plan_id] = resp[r.plan_id] || {})[r.family_id] = r; });
   if (d.confs) d.confs.forEach(function(r){ confs[r.plan_id] = r.confirmed_at; });
   if (d.assigns) d.assigns.forEach(function(r){ var a = (assigns[r.plan_id] = assigns[r.plan_id] || []); if (!a.some(function(x){ return x.player_id === r.player_id; })) a.push(r); });
