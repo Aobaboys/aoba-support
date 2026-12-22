@@ -969,6 +969,14 @@ body.parent.pub-on main section#view-pub { display: block !important; }
     <div id="attDashBox"></div>
   </section>
 
+  <section id="view-dash" class="view">
+    <div id="dashBox"></div>
+  </section>
+
+  <section id="view-kakari" class="view">
+    <div id="kakariBox"></div>
+  </section>
+
   <section id="view-notice" class="view">
     <div id="noticeBox"></div>
   </section>
@@ -1084,6 +1092,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
     <button type="button" id="btab-pub" class="btab active" onclick="tabGo('pub')"><span class="tb-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span><span class="tb-lb">予定</span></button>
     <button type="button" id="btab-att" class="btab" onclick="tabGo('att')"><span class="tb-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="4.5" width="13" height="17" rx="2"/><path d="M9.5 4.5a2.5 2.5 0 0 1 5 0"/><path d="M9 14.5l2 2 4-4.5"/></svg></span><span class="tb-lb">出欠</span></button>
     <button type="button" id="btab-support" class="btab" onclick="tabGo('support')"><span class="tb-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.4"/><path d="M3.5 19.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><path d="M15.5 5.4a3.4 3.4 0 0 1 0 5.9M17.8 15.3c1.5.7 2.4 2 2.7 4.2"/></svg></span><span class="tb-lb">マイページ</span></button>
+    <button type="button" id="btab-dash" class="btab" onclick="tabGo('dash')"><span class="tb-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M2.5 20h19"/></svg></span><span class="tb-lb">ダッシュボード</span></button>
     <button type="button" id="btab-staff" class="btab" onclick="tabGo('staff')"><span class="tb-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="7" height="7" rx="1.8"/><rect x="13" y="4" width="7" height="7" rx="1.8"/><rect x="4" y="13" width="7" height="7" rx="1.8"/><rect x="13" y="13" width="7" height="7" rx="1.8"/></svg></span><span class="tb-lb">係メニュー</span></button>
   </div>
 </div>
@@ -3016,6 +3025,167 @@ function adData_(pl){
   });
   return { night: night, total: fams.length, answered: answered, unans: unans, late: late, abs: abs, early: early };
 }
+/* ===== 612 ダッシュボード（ステップ表示） ===== */
+var dashOpen_ = {};
+function dashPlace_(pl){
+  var gs = (groups[pl.id] || []).filter(function(g){ return !grpCancelled_(g); });
+  var ps = [];
+  gs.forEach(function(g){ (g.places || []).forEach(function(p){ if (p && ps.indexOf(p) < 0) ps.push(p); }); });
+  return ps.length ? ps.join('・') : '場所未定';
+}
+function dashStepsFor_(pl, eqRows, stRows){
+  var gs = (groups[pl.id] || []).filter(function(g){ return !grpCancelled_(g); });
+  var planDone = pl.status === '確定';
+  var eqDone = gs.length > 0 && gs.every(function(g){ return eqRows.some(function(r){ return String(r.group_num) === String(g.num) && (r.state === '確定' || r.state === '返却完了'); }); });
+  var confDone = !!confs[pl.id];
+  var staffDone = gs.length > 0 && gs.every(function(g){ return stRows.some(function(r){ return String(r.group_num) === String(g.num); }); });
+  var sentDone = !!pl.car_notice_sent_at;
+  var full = !isNightPlan_(pl);
+  return { full: full, planDone: planDone, eqDone: eqDone, confDone: confDone, staffDone: staffDone, sentDone: sentDone };
+}
+function dashNowText_(st){
+  if (!st.planDone) return '予定確定';
+  if (st.full) {
+    var t = [];
+    if (!st.eqDone) t.push('道具リスト確定');
+    if (!st.confDone) t.push('配車確定');
+    if (t.length) return t.join('・');
+    if (!st.staffDone) return 'スタッフ情報';
+    if (!st.sentDone) return '配車配信';
+    return '完了';
+  }
+  if (!st.eqDone) return '道具リスト確定';
+  return '完了';
+}
+function dashDot_(state, n){
+  var bg = state === 'done' ? '#177245' : (state === 'now' ? '#f07d1a' : '#dfe4ec');
+  var fg = state === 'yet' ? '#8a94a6' : '#fff';
+  return '<div style="width:24px;height:24px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:bold;background:' + bg + ';color:' + fg + ';">' + (state === 'done' ? '✓' : String(n)) + '</div>';
+}
+function dashStepHtml_(label, state, n, onclick){
+  return '<div style="text-align:center;min-width:48px;' + (onclick ? 'cursor:pointer;' : '') + '"' + (onclick ? ' onclick="' + onclick + '"' : '') + '><div style="display:flex;justify-content:center;">' + dashDot_(state, n) + '</div>' +
+    '<div style="font-size:11px;margin-top:3px;' + (state === 'now' ? 'font-weight:bold;' : 'color:#66707c;') + '">' + label + '</div></div>';
+}
+function dashLine_(done){
+  return '<div style="flex:1;height:3px;border-radius:2px;background:' + (done ? '#177245' : '#dfe4ec') + ';min-width:6px;"></div>';
+}
+function dashParHtml_(label, state, onclick){
+  return '<div style="display:flex;align-items:center;gap:6px;' + (onclick ? 'cursor:pointer;' : '') + '"' + (onclick ? ' onclick="' + onclick + '"' : '') + '>' + dashDot_(state, '') + '<span style="font-size:11px;' + (state === 'now' ? 'font-weight:bold;' : 'color:#66707c;') + '">' + label + '</span></div>';
+}
+function dashDateLbl_(ds){
+  var d = new Date(ds + 'T00:00:00');
+  return (d.getMonth() + 1) + '/' + d.getDate() + '（' + WEEKDAYS[d.getDay()] + '）';
+}
+function dashPlanHtml_(pl, eqRows, stRows){
+  var st = dashStepsFor_(pl, eqRows, stRows);
+  var canSent = hasRoleEdit_('配信');
+  var oc = {
+    plan: "dashGo_('plan','" + pl.id + "')",
+    equip: "dashGo_('equip','" + pl.id + "')",
+    assign: "dashGo_('assign','" + pl.id + "')",
+    staff: "dashGo_('staff','" + pl.id + "')",
+    sent: canSent ? "dashGo_('sent','" + pl.id + "')" : ''
+  };
+  var sPlan = st.planDone ? 'done' : 'now';
+  var sEq = st.eqDone ? 'done' : (st.planDone ? 'now' : 'yet');
+  var head = '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;"><b>' + dashDateLbl_(pl.date) + '</b><span style="font-size:12px;color:#66707c;">' + esc(dashPlace_(pl)) + '</span></div>';
+  if (!st.full) {
+    if (!dashOpen_[pl.id]) {
+      return '<div class="card" style="margin-top:8px;cursor:pointer;" onclick="dashOpen_[\'' + pl.id + '\']=true; renderDash_();">' + head +
+        '<div style="font-size:12px;color:#b35c00;margin-top:6px;">いまやること：' + dashNowText_(st) + ' <span style="color:#8a94a6;">▸</span></div></div>';
+    }
+    var sFin = (st.planDone && st.eqDone) ? 'done' : 'yet';
+    return '<div class="card" style="margin-top:8px;">' + head +
+      '<div style="display:flex;align-items:center;gap:4px;margin-top:10px;">' +
+      dashStepHtml_('予定確定', sPlan, 1, oc.plan) + dashLine_(st.planDone) +
+      dashStepHtml_('道具リスト確定', sEq, 2, oc.equip) + dashLine_(st.eqDone) +
+      dashStepHtml_('完了', sFin, 3, '') + '</div>' +
+      '<div style="font-size:12px;color:#b35c00;margin-top:8px;">いまやること：' + dashNowText_(st) + '</div></div>';
+  }
+  var sConf = st.confDone ? 'done' : (st.planDone ? 'now' : 'yet');
+  var sStaff = st.staffDone ? 'done' : ((st.eqDone && st.confDone) ? 'now' : 'yet');
+  var sSent = st.sentDone ? 'done' : (st.staffDone ? 'now' : 'yet');
+  var fork = '<div style="border:1.5px dashed #b9cfea;border-radius:12px;padding:6px 8px;display:flex;flex-direction:column;gap:6px;">' +
+    dashParHtml_('道具リスト確定', sEq, oc.equip) + dashParHtml_('配車確定', sConf, oc.assign) +
+    '<div style="font-size:10px;color:#8a94a6;text-align:center;">どちらが先でもOK</div></div>';
+  var sentNote = st.sentDone ? '<div style="font-size:11px;color:#66707c;margin-top:6px;">配車配信：' + esc(pl.car_notice_sent_by || '') + ' が記録しました</div>' : '';
+  return '<div class="card" style="margin-top:8px;">' + head +
+    '<div style="display:flex;align-items:center;gap:4px;margin-top:10px;">' +
+    dashStepHtml_('予定確定', sPlan, 1, oc.plan) + dashLine_(st.planDone) + fork + dashLine_(st.eqDone && st.confDone) +
+    dashStepHtml_('スタッフ情報', sStaff, 3, oc.staff) + dashLine_(st.staffDone) +
+    dashStepHtml_('配車配信', sSent, 4, oc.sent) + '</div>' +
+    '<div style="font-size:12px;color:#b35c00;margin-top:8px;">いまやること：' + dashNowText_(st) + '</div>' + sentNote + '</div>';
+}
+async function renderDash_(){
+  var box = document.getElementById('dashBox'); if (!box) return;
+  box.innerHTML = '<p class="note">読み込み中…</p>';
+  await refreshPlans_();
+  var t = todayStr_();
+  var ups = plans.filter(function(p){ return p.date >= t && p.status !== '中止'; }).slice(0, 4);
+  if (!ups.length) { box.innerHTML = '<p class="note">直近の予定がありません</p>'; return; }
+  var ids = ups.map(function(p){ return p.id; });
+  var r1 = await q_(sb.from('eq_lists').select('plan_id, group_num, state').in('plan_id', ids));
+  var eqBy = {}; ((r1 && r1.data) || []).forEach(function(r){ (eqBy[r.plan_id] = eqBy[r.plan_id] || []).push(r); });
+  var r2 = await q_(sb.from('plan_staff').select('plan_id, group_num').in('plan_id', ids));
+  var stBy = {}; ((r2 && r2.data) || []).forEach(function(r){ (stBy[r.plan_id] = stBy[r.plan_id] || []).push(r); });
+  box.innerHTML = '<p class="note" style="margin:2px 0 0;">直近の予定の進み具合です。ステップを押すと、その画面に移動します。</p>' +
+    ups.map(function(pl){ return dashPlanHtml_(pl, eqBy[pl.id] || [], stBy[pl.id] || []); }).join('');
+}
+function dashGo_(kind, pid){
+  var pl = planById_(pid); if (!pl) return;
+  if (kind === 'plan') { if (hasRoleEdit_('配信')) openPlanEdit(pid); else openDetail(pid); }
+  else if (kind === 'equip') { var gs = (groups[pid] || []).filter(function(g){ return !grpCancelled_(g); }); openEquipFor_(pid, gs.length ? (gs[0].num || '') : ''); }
+  else if (kind === 'assign') { openAssign(pid); }
+  else if (kind === 'staff') { ssPlanId = pid; openStaffSel_(); }
+  else if (kind === 'sent') { dashSent_(pid); }
+}
+async function dashSent_(pid){
+  if (!hasRoleEdit_('配信')) { showMsg('配車配信の記録は配信係だけができます', true); return; }
+  var pl = planById_(pid); if (!pl) return;
+  if (pl.car_notice_sent_at) {
+    if (!window.confirm('「配信した」を取り消しますか？')) return;
+    var r1 = await sb.from('plans').update({ car_notice_sent_at: null, car_notice_sent_by: null }).eq('id', pid);
+    if (r1.error) { showMsg('更新できませんでした: ' + r1.error.message, true); return; }
+  } else {
+    if (!window.confirm('配車のお知らせをLINEで配信しましたか？\n配信した場合はOKを押してください（記録されます）。')) return;
+    var r2 = await sb.from('plans').update({ car_notice_sent_at: new Date().toISOString(), car_notice_sent_by: myDisplayName_() }).eq('id', pid);
+    if (r2.error) { showMsg('更新できませんでした: ' + r2.error.message, true); return; }
+  }
+  await refreshPlans_(); renderDash_();
+}
+/* ===== 614 係一覧（自動作成） ===== */
+var kakariRoles_ = [];
+var KAKARI_LIST614_ = ['会長', '副会長', '配信', '配車', '道具', 'グランド', '会計', 'サポート', 'ナイターサポート', 'staff', 'admin'];
+async function openKakari_(){
+  var rs = await Promise.all([ sb.from('app_roles').select('*'), sb.from('app_profiles').select('*') ]);
+  kakariRoles_ = (!rs[0].error && rs[0].data) ? rs[0].data : [];
+  if (!rs[1].error && rs[1].data) {
+    profileRows = rs[1].data; profiles = {};
+    profileRows.forEach(function(p){ profiles[p.user_id] = p.display_name; });
+  }
+  renderKakari_(); showView_('kakari'); window.scrollTo(0, 0);
+}
+function renderKakari_(){
+  var box = document.getElementById('kakariBox'); if (!box) return;
+  var html = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
+    '<div class="card" style="margin-top:10px;"><h2 style="margin-top:0;">係一覧</h2><p class="note">いまの担当者です（登録データから自動で作っています）。</p>';
+  KAKARI_LIST614_.forEach(function(role){
+    var uidSet = {};
+    kakariRoles_.forEach(function(r){ if (r.role === role) uidSet[r.user_id] = 1; });
+    var names = [];
+    profileRows.forEach(function(p){
+      if (!uidSet[p.user_id]) return;
+      var nm = p.display_name || '';
+      if (!nm || nm.indexOf('テスト') >= 0) return;
+      if (p.family_id) { var f = famById_(p.family_id); if (f && f.is_test) return; }
+      if (names.indexOf(nm) < 0) names.push(nm);
+    });
+    html += '<div style="padding:9px 0;border-bottom:1px solid #eef1f5;"><div style="font-weight:700;">' + esc(roleLabelJa_(role)) + '</div><div style="font-size:14px;margin-top:2px;">' + (names.length ? names.map(function(n){ return esc(n); }).join('、') : '<span class="note">（なし）</span>') + '</div></div>';
+  });
+  html += '</div>';
+  box.innerHTML = html;
+}
+
 function openAttDash_(){
   // 【154②】出欠ダッシュボードは誰でも参照OK（ログイン不要で開ける）
   var t = todayStr_();
@@ -8586,6 +8756,7 @@ function renderStaff_(){
       html503 += '<div class="st-sec' + (gi === 0 ? ' first' : '') + '">' + g[0] + '</div>' +
         '<div class="menu-grid">' + g[1].join('') + '</div>';
     });
+    html503 += '<div style="text-align:center;margin-top:14px;"><button class="sub" type="button" onclick="openKakari_()">係一覧（担当者）を見る</button></div>';
     html503 += '<div class="note" style="text-align:center;margin-top:16px;">Aoba Hub ' + APP_VER_ + '</div>';
     box.innerHTML = html503;
     return;
@@ -9290,6 +9461,8 @@ var VIEW_HD_R_ = {
   assign: ['配車割当', '車と役割・割振り'],
   staffsel: ['スタッフ割当', 'グループごとに選ぶ'],
   attdash: ['出欠ダッシュボード', '未回答・遅刻・欠席・早退'],
+  dash: ['ダッシュボード', '直近の予定の進み具合'],
+  kakari: ['係一覧', '係の担当者'],
   ground: ['グランド予約', '予約とキャンセル期日'],
   supassign: ['サポート割当', '期間と自動割当'],
   nightsup: ['ナイターサポート', '火・木の平日ナイター'],
@@ -9337,11 +9510,11 @@ function showView_(v){
   // 【167】係メニュー（view-staff）へ戻る操作は「スタッフ専用を出る」操作でもあるので、スタッフモードを解除する
   if (v === 'staff' && staffModeOn_()) staffModeOff_();
   var msgEl = document.getElementById('msg'); if (msgEl) msgEl.style.display = 'none';
-  ['pub','detail','cars','att','support','staff','assign','staffsel','attdash','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist','coachplace','rolereq','acctadmin','notifs','nightexc','life','pwchange','camp','acct','groundhow','event','nightsup'].forEach(function(k){
+  ['pub','detail','cars','att','support','staff','assign','staffsel','attdash','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist','coachplace','rolereq','acctadmin','notifs','nightexc','life','pwchange','camp','acct','groundhow','event','nightsup','dash','kakari'].forEach(function(k){
     document.getElementById('view-' + k).classList.toggle('active', k === v);
   });
-  var tab = (v === 'detail' || v === 'cars' || v === 'notifs') ? 'pub' : ((v === 'assign' || v === 'staffsel' || v === 'attdash' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist' || v === 'coachplace' || v === 'rolereq' || v === 'acctadmin' || v === 'nightexc' || v === 'life' || v === 'pwchange' || v === 'camp' || v === 'acct' || v === 'groundhow' || v === 'event' || v === 'nightsup') ? 'staff' : v);
-  ['pub','att','support','staff'].forEach(function(k){
+  var tab = (v === 'detail' || v === 'cars' || v === 'notifs') ? 'pub' : ((v === 'assign' || v === 'staffsel' || v === 'attdash' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist' || v === 'coachplace' || v === 'rolereq' || v === 'acctadmin' || v === 'nightexc' || v === 'life' || v === 'pwchange' || v === 'camp' || v === 'acct' || v === 'groundhow' || v === 'event' || v === 'nightsup' || v === 'kakari') ? 'staff' : v);
+  ['pub','att','support','dash','staff'].forEach(function(k){
     document.getElementById('btab-' + k).classList.toggle('active', k === tab);
   });
   staffChromeSync_();
@@ -9377,8 +9550,8 @@ function tabGo(t){
   if (!leaveGuardOk_(t)) return;
   if (curViewKey_ === 'equip' && eqEditDirty_) { eqEdit = null; eqEditDirty_ = false; }
   // 【167】保護者側タブへの遷移ではスタッフモードを解除する（スタッフ専用トップへは logoTap_/goStaffTop_ が担う）
-  if (staffModeOn_() && ['pub', 'att', 'support', 'staff'].indexOf(t) >= 0) staffModeOff_();
-  showView_(t); if (t === 'support') { supView = 'home'; renderSupport_(); } if (t === 'att') refreshPlans_().then(function(){ renderAtt_(); }); if (t === 'pub') refreshPlans_().then(function(){ renderPubList_(); }); window.scrollTo(0, 0);
+  if (staffModeOn_() && ['pub', 'att', 'support', 'staff', 'dash'].indexOf(t) >= 0) staffModeOff_();
+  showView_(t); if (t === 'support') { supView = 'home'; renderSupport_(); } if (t === 'att') refreshPlans_().then(function(){ renderAtt_(); }); if (t === 'pub') refreshPlans_().then(function(){ renderPubList_(); }); if (t === 'dash') renderDash_(); window.scrollTo(0, 0);
 }
 function q_(p){
   return Promise.race([p, new Promise(function(res){ setTimeout(function(){ res({ data: null, error: new Error('timeout') }); }, 10000); })]);
