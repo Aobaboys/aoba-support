@@ -1589,15 +1589,15 @@ var chips = '';
 if (confs[pl.id]) chips += '<span class="pub-chip car">🚗 配車</span>';
 if (eqAllConf_(pl)) chips += '<span class="pub-chip eq">🧰 道具リスト</span>';
 var attBtn = (pl.status === '中止' || past || staffModeOn_() || !myFamId_())
-? '<button class="primary" type="button" disabled style="width:100%;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;opacity:.55;">出欠を入力 ›</button>'
-: '<button class="primary" type="button" style="width:100%;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;" onclick="goAtt(\'' + pl.id + '\')">出欠を入力 ›</button>';
+? '<button class="primary" type="button" disabled style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;opacity:.55;">出欠を入力 ›</button>'
+: '<button class="primary" type="button" style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;" onclick="goAtt(\'' + pl.id + '\')">出欠を入力 ›</button>';
 var attBtn2 = hasRole_('配信')
-? '<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">' + attBtn + '<button class="sub" type="button" style="width:100%;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;" onclick="openPlanEdit(\'' + pl.id + '\')">予定更新 ›</button>' + (pl.status !== '中止' ? '<button class="sub" type="button" style="width:100%;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;" onclick="openNoticeChange_(\'' + pl.id + '\')">変更のお知らせを作る</button>' : '') + '</div>'
-: '<div style="margin-top:10px;">' + attBtn + '</div>';
+? '<div style="display:flex;flex-direction:column;gap:8px;align-items:stretch;">' + attBtn + '<button class="sub" type="button" style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;" onclick="openPlanEdit(\'' + pl.id + '\')">予定更新 ›</button>' + '</div>'
+: attBtn;
 var html = '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="pubBack_();return false;">‹ 予定一覧</a></div>' +
 '<div class="card" style="margin-top:10px;"><div style="display:flex;gap:12px;align-items:flex-start;">' + dateBlock_(pl.date) +
-'<div style="flex:1;min-width:0;"><div style="margin-bottom:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' + pubStatusBadge_(pl) + (chips ? '<span style="display:inline-flex;gap:6px;margin-left:0.7em;">' + chips + '</span>' : '') + '</div>' +
-(upd? '<div class="pub-upd">最終更新：' + esc(upd) + '</div>': '') + '</div></div>' + attBtn2 +
+'<div style="flex:1;min-width:0;"><div style="margin-bottom:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' + pubStatusBadge_(pl) + (chips ? '<span style="display:inline-flex;gap:6px;margin-left:0.7em;flex-wrap:wrap;">' + chips + '</span>' : '') + '</div>' +
+(upd? '<div class="pub-upd">最終更新：' + esc(upd) + '</div>': '') + '</div>' + attBtn2 + '</div>' +
 '' + '</div>';
 if (pubHasUpdate_(pl)) html += '<div class="pub-change">' + esc(pl.change_text) + '</div>';
 html += pubCarHtml_(pl);
