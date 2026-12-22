@@ -1755,9 +1755,10 @@ function planHeadGrp_(g, can527, meetSep){
   var mp = g.meet_place || '';
   if (mp && (g.places || []).indexOf(mp) >= 0) mp = '';
   var mem = String(g.members_note || '').split('\n').filter(function(x){ return x.trim() !== ''; }).join('、');
-  return '<div class="att-pcard-g">' + esc(g.num || '') + ' ' + esc((g.places || []).join('→')) + (off ? catHtml_(g.cats) : '') + (can527 ? ' <span class="mpill st-can">中止</span>' : '') + '</div>' +
-    '<div class="att-pcard-s">' + esc(g.start_time || '') + (off && mp ? meetSep + esc(mp) : '') + (can527 && g.cancel_reason ? ' 中止（' + esc(g.cancel_reason) + '）' : '') + '</div>' +
-    (mem ? '<div class="att-pcard-s">' + esc(mem) + '</div>' : '');
+  return '<div style="display:flex;gap:6px;"><div class="att-pcard-g" style="flex:none;">' + esc(g.num || '') + '</div>' +
+    '<div style="flex:1;min-width:0;"><div class="att-pcard-g">' + esc((g.places || []).join('→')) + (off ? catHtml_(g.cats) : '') + (can527 ? ' <span class="mpill st-can">中止</span>' : '') + '</div>' +
+    (mem ? '<div class="att-pcard-s">' + esc(mem) + '</div>' : '') +
+    '<div class="att-pcard-s">' + esc(g.start_time || '') + (off && mp ? meetSep + esc(mp) : '') + (can527 && g.cancel_reason ? ' 中止（' + esc(g.cancel_reason) + '）' : '') + '</div></div></div>';
 }
 function attPlanCardHtml_(pl){
   // 【505】締切は出さない（配車の締め切り期日はこのカードに載せない）。集合場所が活動場所と同じなら繰り返さない
