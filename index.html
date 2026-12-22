@@ -696,6 +696,10 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .eq-grow.open { background:#e8f0fa; border-color:#b9cfea; }
   #fbFab { width: 40px; height: 40px; font-size: 17px; }
   #view-staff .st-sec.first { margin-top: 14px; }
+  #view-staff .st-sec { font-size: 15px; }
+  .tabsw { display: flex; gap: 4px; border-bottom: 2px solid #d7dfe9; margin: 2px 0 10px; }
+  .tabsw button { flex: 1; width: auto; border: none; background: transparent; color: #66707c; font: inherit; font-weight: 700; padding: 9px 6px 7px; border-radius: 12px 12px 0 0; margin-bottom: -2px; cursor: pointer; box-shadow: none; }
+  .tabsw button.on { background: #1f3a5f; color: #fff; }
   .eq-now-chip { display:inline-block; background:#1f5fa8; color:#fff; font-size:12px; font-weight:700; border-radius:999px; padding:3px 10px; white-space:nowrap; }
   .pub-grp.can, .pub-grp-place.can { opacity:.55; }
   .eqreq-line { background:#fff; border:1px solid #d8e2ec; border-radius:10px; padding:8px 12px; margin-top:6px; font-size:14px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -4081,14 +4085,12 @@ function nsDirty_(){
 }
 function nsHeadHtml_(){
   var seg = function(v, label){
-    return '<button type="button" class="' + (nsView === v ? 'primary' : 'sub') + '" style="flex:1;" onclick="nsSetView_(\'' + v + '\')">' + label + '</button>';
+    return '<button type="button" class="' + (nsView === v ? 'on' : '') + '" onclick="nsSetView_(\'' + v + '\')">' + label + '</button>';
   };
-  return '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>'
-    + '<div style="display:flex;align-items:center;gap:10px;margin:8px 0;">'
-    + '<button type="button" class="sub" style="width:38px;height:38px;min-height:38px;padding:0;border-radius:50%;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;flex:none;" onclick="nsMoveMonth_(-1)">‹</button>'
-    + '<b style="font-size:16px;">' + Number(nsMonth.slice(0, 4)) + '年' + Number(nsMonth.slice(5, 7)) + '月</b>'
-    + '<button type="button" class="sub" style="width:38px;height:38px;min-height:38px;padding:0;border-radius:50%;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;flex:none;" onclick="nsMoveMonth_(1)">›</button>' + (!nsCanEdit_() ? '<span class="mpill ro" style="margin-left:auto;">閲覧のみ</span>' : '') + '</div>'
-    + '<div class="btn-row" style="margin-bottom:10px;">' + seg('list', '一覧') + seg('input', '入力') + seg('count', '回数') + '</div>';
+  return '<div style="display:flex;align-items:center;"><button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>'
+    + (!nsCanEdit_() ? '<span class="mpill ro" style="margin-left:auto;">閲覧のみ</span>' : '') + '</div>'
+    + monthNav_(nsMonth, 'nsMoveMonth_')
+    + '<div class="tabsw">' + seg('list', '一覧') + seg('input', '入力') + seg('count', '回数') + '</div>';
 }
 function renderNightSup_(){
   var box = document.getElementById('nightSupBox'); if (!box) return;
@@ -4117,11 +4119,10 @@ function nsListHtml_(){
   }
   ps.forEach(function(d){
     var uids = nightAssigns[d.date] || [];
-    var okN = nightMembers.filter(function(m){ return (nightDecls[d.date] || {})[m.user_id] === true; }).length;
     h += '<div onclick="nsToggleDay_(\'' + d.date + '\')" style="display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #d8e2ec;border-radius:10px;padding:9px 12px;margin-bottom:6px;cursor:pointer;">'
       + '<div style="text-align:center;min-width:52px;"><div style="font-weight:700;font-size:15px;">' + nsDateLabel_(d.date) + '</div></div>'
       + '<div style="flex:1;min-width:0;"><div style="font-size:14px;">' + (d.plan ? nsPlaceLabel_(d.plan.id) : '（予定なし）') + '</div>'
-      + '<div class="note" style="margin:2px 0 0;">担当：' + (uids.length ? '<b>' + uids.map(function(u){ return nsName_(u); }).join('・') + '</b>' : '<span style="color:#e67e22;font-weight:700;">未定</span>') + ' ｜ ○ ' + okN + '人</div></div>'
+      + '<div class="note" style="margin:2px 0 0;">担当：' + (uids.length ? '<b>' + uids.map(function(u){ return nsName_(u); }).join('・') + '</b>' : '<span style="color:#e67e22;font-weight:700;">未定</span>') + '</div></div>'
       + '<div style="color:#8a97a5;">›</div></div>';
     if (nsOpenPid === d.date) h += nsDetailHtml_(d);
   });
@@ -4167,20 +4168,6 @@ function nsDetailHtml_(d){
   } else {
     h += '<div style="font-size:14px;">担当：' + (curArr.length ? '<b>' + curArr.map(function(u){ return nsName_(u); }).join('・') + '</b>' : '<span style="color:#e67e22;font-weight:700;">未定</span>') + '</div>';
   }
-  var chips = function(list, cls){
-    if (!list.length) return '<span class="note">なし</span>';
-    var sorted = list.slice().sort(nsCmpMember_);
-    var out = '', lastK = null;
-    sorted.forEach(function(m){
-      var k = nsKiki_(m.user_id);
-      if (k !== lastK) { out += '<span class="note" style="margin-right:4px;">' + nsKikiLabel_(k) + '</span>'; lastK = k; }
-      out += '<span class="mpill ' + cls + '" style="margin:0 4px 4px 0;">' + m.name + '</span>';
-    });
-    return out;
-  };
-  var ngs = nightMembers.filter(function(m){ return dec[m.user_id] === false; });
-  h += '<div class="note" style="margin:8px 0 2px;">○の人</div><div>' + chips(cand, 'ok') + '</div>'
-    + '<div class="note" style="margin:6px 0 2px;">×の人</div><div>' + chips(ngs, 'ro') + '</div>';
   // 選手の出欠（予定がある日だけ）
   if (!d.plan) { h += '</div>'; return h; }
   var cnt = { go: 0, abs: [], late: [], early: [], none: 0 };
@@ -4425,6 +4412,11 @@ function supFold_(el, key){
   supFoldState[key] = !open;
   var sp = el.querySelector('span'); if (sp) sp.textContent = open ? '\u25BE' : '\u25B4';
 }
+function supAdjKind_(v){
+  var b = document.getElementById('sa-form-break'), e = document.getElementById('sa-form-extra');
+  if (b) b.style.display = (v === 'break') ? '' : 'none';
+  if (e) e.style.display = (v === 'extra') ? '' : 'none';
+}
 function supNgConflicts_(per, dates){
   var out = [];
   if (!per) return out;
@@ -4468,14 +4460,17 @@ function renderSupAssign_(){
     var ngBanner = ngConf.length ? '<div style="background:#fdecec;border:1.5px solid #d9534f;border-radius:12px;padding:10px 12px;margin:10px 0;"><div style="font-weight:800;color:#b3261e;">⚠ NGと重なっている割当てがあります</div><div style="margin-top:4px;color:#b3261e;">' + ngConf.map(function(c){ return esc(c.label); }).join('／') + '</div><div style="margin-top:2px;font-size:12px;color:#7a3b38;">このまま保存すると確認が出ます。先に別の家族へ入れ替えてください。</div></div>' : '';
     rowsHtml = ngBanner + '<div class="tablewrap"><table><tr><th>日付</th><th>サポート（1人目）</th><th>サポート（2人目）</th></tr>' + trs + '</table></div>';
   }
-  var breaks = supBreaks.map(function(b){
-    return '<div class="pl-row"><div class="pl-name">' + esc(b.start_date) + ' 〜 ' + esc(b.end_date) + (b.memo ? '<span class="gr">' + esc(b.memo) + '</span>' : '') + '</div>' +
-      '<button class="sub" type="button" onclick="delBreak_(\'' + b.id + '\')">削除</button></div>';
-  }).join('');
-  var extras = supExtras.map(function(x){
-    return '<div class="pl-row"><div class="pl-name">' + esc(x.date) + (x.memo ? '<span class="gr">' + esc(x.memo) + '</span>' : '') + '</div>' +
-      '<button class="sub" type="button" onclick="delExtra_(\'' + x.id + '\')">削除</button></div>';
-  }).join('');
+  var adjItems = [];
+  supBreaks.forEach(function(b){
+    adjItems.push({ k: b.start_date, h: '<div class="pl-row"><div class="pl-name"><span class="mpill ro" style="margin-right:6px;">休み</span>' + esc(b.start_date) + ' 〜 ' + esc(b.end_date) + (b.memo ? '<span class="gr">' + esc(b.memo) + '</span>' : '') + '</div>' +
+      '<button class="sub" type="button" onclick="delBreak_(\'' + b.id + '\')">削除</button></div>' });
+  });
+  supExtras.forEach(function(x){
+    adjItems.push({ k: x.date, h: '<div class="pl-row"><div class="pl-name"><span class="mpill ok" style="margin-right:6px;">追加</span>' + esc(x.date) + (x.memo ? '<span class="gr">' + esc(x.memo) + '</span>' : '') + '</div>' +
+      '<button class="sub" type="button" onclick="delExtra_(\'' + x.id + '\')">削除</button></div>' });
+  });
+  adjItems.sort(function(a, b){ return a.k < b.k ? -1 : (a.k > b.k ? 1 : 0); });
+  var adjList = adjItems.map(function(it){ return it.h; }).join('');
   var cntPeriods = supPeriods.filter(function(x){ return x.start_date >= '2027-01-01'; });
   var cntSrc = supAssignAll || supAssign;
   var cntRows = families.filter(function(f){ return !f.is_test; }).map(function(f){
@@ -4497,29 +4492,30 @@ function renderSupAssign_(){
   box.innerHTML = '<button class="back-link" type="button" onclick="supAssignBack_()">‹ 係メニュー</button>' + (!supAssignCanEdit_() ? '<span class="mpill ro" style="margin-left:8px;">閲覧のみ</span>' : '') +
     '<div class="card support-admin" style="margin-top:10px;">' +
     '<p class="note">期間は開始の約6週間前に自動で作られます（3ヶ月分の土日・祝日が対象日になります）。申告は開始の5週間前から、開始の3週間前まで入力できます。</p>' +
-    '<div style="font-weight:700;cursor:pointer;margin-top:14px;" onclick="supFold_(this,\'breaks\')">活動休み <span>' + (supFoldState.breaks ? '\u25B4' : '\u25BE') + '</span></div>' +
-    '<div style="display:' + (supFoldState.breaks ? '' : 'none') + ';margin-top:8px;">' +
-    '<p class="note">活動のない期間を登録すると、その期間の日は割当ての対象日から外れます。登録した時点で、その期間に入っている割当ては消えます（消した件数は登録後に知らせます）。</p>' +
-    '<div>' + (breaks || '<p class="note">登録はありません</p>') + '</div>' +
+    '<div style="font-weight:700;cursor:pointer;margin-top:14px;" onclick="supFold_(this,\'adjust\')">対象日の調整 <span>' + (supFoldState.adjust ? '\u25B4' : '\u25BE') + '</span></div>' +
+    '<div style="display:' + (supFoldState.adjust ? '' : 'none') + ';margin-top:8px;">' +
+    '<p class="note">活動のない期間は「休み」、土日・祝日ではない活動日は「追加」で登録します。休みの期間は対象日から外れ、その期間に入っている割当ては消えます（消した件数は登録後に知らせます）。追加した日は申告と割当ての対象日になります。</p>' +
+    '<div>' + (adjList || '<p class="note">登録はありません</p>') + '</div>' +
+    '<label class="field"><span>種別</span><select id="sa-kind" onchange="supAdjKind_(this.value)"><option value="break">休み（期間で外す）</option><option value="extra">追加（1日を足す）</option></select></label>' +
+    '<div id="sa-form-break">' +
     '<div class="row2"><label class="field"><span>開始日</span><input type="date" id="sb-start"></label>' +
     '<label class="field"><span>終了日</span><input type="date" id="sb-end"></label></div>' +
     '<label class="field"><span>メモ（任意）</span><input type="text" id="sb-memo" placeholder="例：年末年始"></label>' +
-    '<button class="sub" type="button" style="width:100%" onclick="addBreak_()">活動休みを追加する</button>' +
-    '<p class="note" id="sbm" style="margin:6px 0 0;"></p>' +
-    '</div>' +
-    '<div style="font-weight:700;cursor:pointer;margin-top:12px;" onclick="supFold_(this,\'extras\')">追加日 <span>' + (supFoldState.extras ? '\u25B4' : '\u25BE') + '</span></div>' +
-    '<div style="display:' + (supFoldState.extras ? '' : 'none') + ';margin-top:8px;">' +
-    '<p class="note">土日・祝日ではない日を活動日として追加すると、その日が申告と割当ての対象日になります。</p><div>' + (extras || '<p class="note">登録はありません</p>') + '</div><div class="row2"><label class="field"><span>日付</span><input type="date" id="se-date"></label><label class="field"><span>メモ（任意）</span><input type="text" id="se-memo" placeholder="例：活動日"></label></div><button class="sub" type="button" style="width:100%" onclick="addExtra_()">追加日を登録する</button><p class="note" id="sem" style="margin:6px 0 0;"></p>' +
+    '<button class="sub" type="button" style="width:100%" onclick="addBreak_()">休みを登録する</button>' +
+    '<p class="note" id="sbm" style="margin:6px 0 0;"></p></div>' +
+    '<div id="sa-form-extra" style="display:none;">' +
+    '<div class="row2"><label class="field"><span>日付</span><input type="date" id="se-date"></label><label class="field"><span>メモ（任意）</span><input type="text" id="se-memo" placeholder="例：活動日"></label></div>' +
+    '<button class="sub" type="button" style="width:100%" onclick="addExtra_()">追加日を登録する</button><p class="note" id="sem" style="margin:6px 0 0;"></p></div>' +
     '</div>' +
     '</div>' +
 
     '<div class="card support-admin">' +
     '<h3>割当て</h3>' +
     '<div style="display:flex;gap:8px;align-items:flex-end;"><label class="field" style="flex:1;margin:0;min-width:0;"><span>対象期間</span><select onchange="supPeriodSwitch_(this.value)">' + perOpts + '</select></label>' +
-    '<button class="primary sup-auto" type="button" style="flex:none;width:auto;" onclick="autoSup_()">自動割当て</button></div>' +
+    '<button class="primary sup-auto" type="button" style="flex:1;" onclick="autoSup_()">自動割当て</button></div>' +
     '<p class="note">各日に全学年の中から2家を、都合の悪い日を避けて、回数が均等になるように選びます（44期は1日1家まで。3年生は8月末まで対象です）。すでに割当がある期間は上書きされます。</p>' +
     '<div style="display:flex;gap:8px;align-items:flex-end;margin-top:10px;"><label class="field" style="flex:1;margin:0;min-width:0;"><span>申告お知らせの回答期日（期間の開始3週間前で固定）</span><input type="date" id="sn-deadline" value="' + snDef + '" readonly></label>' +
-    '<button class="sub" type="button" style="flex:none;" onclick="postSupNotice_()">申告のお知らせを出す</button></div>' +
+    '<button class="sub" type="button" style="flex:1;" onclick="postSupNotice_()">申告のお知らせを出す</button></div>' +
     '<p class="note" id="snm" style="margin:6px 0 0;"></p>' +
     '<div style="height:8px"></div>' + (saveInfo ? '<p class="note" style="margin:0 0 6px;">' + esc(saveInfo) + '</p>' : '') + (saDirty_() ? '<p class="note" style="color:#b03a3a;font-weight:700;margin:0 0 6px;">※ まだ保存していない変更があります。「割当てを保存する」を押してください。</p>' : '') + rowsHtml + '<div style="height:8px"></div>' +
     '<div class="att-savebar"><button class="primary" type="button" onclick="saveSup_()">割当てを保存する</button></div>' +
@@ -8796,9 +8792,9 @@ function staffMenuHtml615_(){
     }
     foldKeys.forEach(function(k){ foldHtml[tab] += menuCardFor503_(k, byTitle); });
   });
-  var h = '<div style="display:flex;gap:8px;margin:12px 0 2px;">' +
-    '<button type="button" class="' + (staffInnerTab_ === 'main' ? 'primary' : 'sub') + '" style="flex:1;width:auto;" onclick="staffInnerTabSet_(\'main\')">配信・配車・道具</button>' +
-    '<button type="button" class="' + (staffInnerTab_ === 'other' ? 'primary' : 'sub') + '" style="flex:1;width:auto;" onclick="staffInnerTabSet_(\'other\')">その他の係</button></div>';
+  var h = '<div class="tabsw">' +
+    '<button type="button" class="' + (staffInnerTab_ === 'main' ? 'on' : '') + '" onclick="staffInnerTabSet_(\'main\')">配信・配車・道具</button>' +
+    '<button type="button" class="' + (staffInnerTab_ === 'other' ? 'on' : '') + '" onclick="staffInnerTabSet_(\'other\')">その他の係</button></div>';
   h += '<div' + (staffInnerTab_ === 'main' ? '' : ' style="display:none;"') + '>' + tabHtml.main + staffFoldHtml_('main', foldHtml.main) + '</div>';
   h += '<div' + (staffInnerTab_ === 'other' ? '' : ' style="display:none;"') + '>' + tabHtml.other + staffFoldHtml_('other', foldHtml.other, '入退団ワークフロー') +
     ((hasRole_('admin') || myRoles.indexOf('staff') >= 0) ? '<div style="text-align:center;margin-top:14px;"><button class="sub" type="button" onclick="openAdminMenu625_()">管理者メニュー</button></div>' : '') +
