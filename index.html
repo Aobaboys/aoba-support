@@ -686,6 +686,15 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .eq-grow:first-child { margin-top:0; }
   .eq-grow.can { opacity:.55; background:#f2f4f7; }
   .grp-can-wrap { opacity:.55; pointer-events:none; }
+  .pub-chip.eq { background:#efe7f7; color:#6b3fa0; border-color:#cdb2e8; }
+  .as-rider-row { display:flex; align-items:center; gap:8px; margin-top:8px; padding-top:8px; border-top:1px dashed #d5dbe3; font-size:13px; color:#44536a; }
+  .as-rider-in { width:64px; padding:6px 8px; font-size:15px; text-align:center; }
+  .role-row { border:none; border-radius:0; padding:6px 2px; margin-bottom:0; border-bottom:1px solid #c9d4e4; background:transparent; }
+  .role-row:last-child { border-bottom:none; }
+  .eq-grow.open { background:#e8f0fa; border-color:#b9cfea; }
+  .eq-now-chip { display:inline-block; background:#1f5fa8; color:#fff; font-size:12px; font-weight:700; border-radius:999px; padding:3px 10px; white-space:nowrap; }
+  .pub-grp.can, .pub-grp-place.can { opacity:.55; }
+  .eqreq-line { background:#fff; border:1px solid #d8e2ec; border-radius:10px; padding:8px 12px; margin-top:6px; font-size:14px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .eq-grow-nm { font-weight:bold; font-size:14px; flex:1; min-width:0; }
   /* 【242】係登録申請の行（あなたの係／申請） */
   .rr-row { display:flex; align-items:center; gap:8px; padding:10px 2px; border-bottom:1px solid #eef1f5; }
@@ -1255,9 +1264,12 @@ function pubCardHtml_(pl){
     var mem = String(g.members_note || '').split('\n').filter(function(x){ return x.trim() !== ''; }).join('、');
     var sups = dist.byNum[g.num] || [];
     var supHtml = sups.length ? '<div class="pub-grp-sup"><span class="pub-sup-cap">サポート</span>' + sups.map(function(lb){ return '<span class="pub-sup-chip">' + esc(lb) + '</span>'; }).join('') + '</div>' : '';
-    if (!mem) return '<div class="pub-grp"><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b>' + catHtml_(g.cats) + '</div>' + supHtml;
-    return '<div class="pub-grp"><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b></div>' +
-      '<div class="pub-grp-place">' + esc(mem) + catHtml_(g.cats) + '</div>' + supHtml;
+    var can604 = grpCancelled_(g);
+    var canCls604 = can604 ? ' can' : '';
+    var canPill604 = can604 ? ' <span class="mpill st-can">中止</span>' : '';
+    if (!mem) return '<div class="pub-grp' + canCls604 + '"><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b>' + catHtml_(g.cats) + canPill604 + '</div>' + supHtml;
+    return '<div class="pub-grp' + canCls604 + '"><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b>' + canPill604 + '</div>' +
+      '<div class="pub-grp-place' + canCls604 + '">' + esc(mem) + catHtml_(g.cats) + '</div>' + supHtml;
   }).join('');
   if (dist.rest.length) ghtml += '<div class="pub-grp-sup"><span class="pub-sup-cap">サポート（グループ未定）</span>' + dist.rest.map(function(lb){ return '<span class="pub-sup-chip">' + esc(lb) + '</span>'; }).join('') + '</div>';
   var st = pubStatusBadge_(pl);
@@ -1265,10 +1277,10 @@ function pubCardHtml_(pl){
   if (confs[pl.id]) chips += '<span class="pub-chip car">🚗 配車</span>';
   if (eqAllConf_(pl)) chips += '<span class="pub-chip eq">🧰 道具リスト</span>';
   var upd = pubHasUpdate_(pl) ? pubFmtUpdated_(pl) : '';
-  var firstLine = String(pl.change_text || '').split('　')[0];
+  var changeLines = String(pl.change_text || '').split('　').filter(function(x){ return x.trim() !== ''; });
   return '<div class="pub-card" onclick="openDetail(\'' + pl.id + '\')">' + dateBlock_(pl.date) +
     '<div class="pub-main">' + ((st || chips) ? '<div class="pub-meta">' + st + (chips ? '<span style="display:inline-flex;gap:6px;">' + chips + '</span>' : '') + '</div>' : '') + ghtml +
-    (upd ? '<div class="pub-upd">最終更新：' + esc(upd) + (firstLine ? '（' + esc(firstLine) + '）' : '') + '</div>' : '') + '</div>' +
+    (upd ? '<div class="pub-upd">最終更新：' + esc(upd) + (changeLines.length ? '<br>' + changeLines.map(function(x){ return esc(x); }).join('<br>') : '') + '</div>' : '') + '</div>' +
     '<div class="pub-chev">›</div></div>';
 }
 function planCard_(pl, click){
@@ -2125,6 +2137,7 @@ function attending_(pid){
 }
 var asSel = null, asDirty = false, asMap = {}, asTeamOpen = false, asStaffWork = {};
 var asEditedDefs = null;
+var asRiderWork = {};
 var AS_SECTIONS2_ = ['チーム道具車', 'サポートの車', '配車'];
 var TEAM_ROLES2_ = [['チーム道具車', 'チーム道具車'], ['チーム道具車・サポート道具車', 'チーム道具車兼サポート道具車']];
 function famName2_(fid){ var f = families.filter(function(x){ return x.id === fid;})[0]; return f? f.name: '';}
@@ -2162,12 +2175,12 @@ var sup = asSupportFams_(pl);
 var defs = [];
 availCars_(pl.id).forEach(function(c){
 var sv = saved[c.id];
-defs.push({ carId: c.id, car: c, role: sv? (sv.role || ''): (c.is_team_car? 'チーム道具車': '選手配車'), group: sv? (sv.group_num || ''): '', driver: sv? (sv.driver || ''): '', support:!!(c.family_id && sup[c.family_id]), passengers: sv? (sv.passengers || ''): ''});
+defs.push({ carId: c.id, car: c, role: sv? (sv.role || ''): (c.is_team_car? 'チーム道具車': '選手配車'), group: sv? (sv.group_num || ''): '', driver: sv? (sv.driver || ''): '', support:!!(c.family_id && sup[c.family_id]), passengers: sv? (sv.passengers || ''): '', riderCount: sv? (sv.rider_count || 0): 0});
 delete saved[c.id];
 });
 Object.keys(saved).forEach(function(cid){
 var c = cars.filter(function(x){ return x.id === cid;})[0]; if (!c) return;
-defs.push({ carId: cid, car: c, role: saved[cid].role || '', group: saved[cid].group_num || '', driver: saved[cid].driver || '', support:!!(c.family_id && sup[c.family_id]), passengers: saved[cid].passengers || ''});
+defs.push({ carId: cid, car: c, role: saved[cid].role || '', group: saved[cid].group_num || '', driver: saved[cid].driver || '', support:!!(c.family_id && sup[c.family_id]), passengers: saved[cid].passengers || '', riderCount: saved[cid].rider_count || 0});
 });
 return asExcludeTeamDriverFam_(defs);
 }
@@ -2193,7 +2206,7 @@ if (dsel) dmemo = dsel.value === '__other__'? ((row.querySelector('.role-driver-
 var r1 = row.querySelector('.role-sel').value;
 var sel2 = row.querySelector('.role-sel2');
 var r2 = sel2? sel2.value: '';
-out.push({ carId: carId, car: car, role: r1 === '役割なし'? '役割なし': ((r2 && r2!== r1)? r1 + '・' + r2: r1), group: gsel? gsel.value: '', driver: dmemo, support:!!(car.family_id && sup[car.family_id]), passengers: ((row.querySelector('.role-pass') || {}).value || '')});
+out.push({ carId: carId, car: car, role: r1 === '役割なし'? '役割なし': ((r2 && r2!== r1)? r1 + '・' + r2: r1), group: gsel? gsel.value: '', driver: dmemo, support:!!(car.family_id && sup[car.family_id]), passengers: ((row.querySelector('.role-pass') || {}).value || ''), riderCount: (((planCarRows[pl.id] || []).filter(function(r){ return r.car_id === carId; })[0] || {}).rider_count || 0)});
 });
 return out;
 }
@@ -2218,12 +2231,13 @@ function asRolesDirty_(){
 var pl = planById_(assignId); if (!pl) return false;
 if (document.querySelector('#as-roles .role-row')) asCaptureDefs_();
 var eff = asEditedDefs || asDefs_(pl);
-return asDefsSer_(eff) !== asDefsSer_(asDefs_(pl));
+return asDefsSer_(eff) !== asDefsSer_(asDefs_(pl)) || asRiderDirty_();
 }
 function asSnapshotPending_(pl){
 var snap = null;
 if (asDirty) { snap = {}; snap.map = {}; Object.keys(asMap).forEach(function(k){ snap.map[k] = asMap[k]; }); }
 if (asRolesDirty_()) { snap = snap || {}; snap.defs = asEditedDefs; }
+if (asRiderDirty_()) { snap = snap || {}; snap.riders = {}; Object.keys(asRiderWork).forEach(function(k){ snap.riders[k] = asRiderWork[k]; }); }
 var psg = planStaff[pl.id] || {}; var fresh = {};
 (groups[pl.id] || []).forEach(function(g){ var r = psg[g.num] || {}; fresh[g.num] = { members: (r.staff_names || []).slice(), carType: r.car_type || '', carName: r.car_name || '', carText: r.car_text || '' }; });
 if (JSON.stringify(asStaffWork) !== JSON.stringify(fresh)) { snap = snap || {}; snap.staff = JSON.parse(JSON.stringify(asStaffWork)); }
@@ -2233,6 +2247,7 @@ function asRestorePending_(snap){
 if (!snap) return;
 if (snap.map) { asMap = snap.map; asDirty = true; }
 if (snap.defs) asEditedDefs = snap.defs;
+if (snap.riders) asRiderWork = snap.riders;
 if (snap.staff) asStaffWork = snap.staff;
 renderRoles2_(); renderCards2_(); renderStaffBody2_();
 }
@@ -2264,6 +2279,10 @@ return '';
 function asSectionOf2_(def){ if (def.car.is_team_car) return 0; return def.support? 1: 2;}
 function bySec2_(a, b){ return asSectionOf2_(a) - asSectionOf2_(b);}
 function asCapOf_(def){ return roleCap_(def.car, String(def.role || '').split('・')[0]);}
+function asRiderOf_(def){ if (!def || !def.support || def.car.is_team_car) return 0; var v = asRiderWork[def.carId]; var n = parseInt(v == null ? (def.riderCount || 0) : v, 10); return isFinite(n) && n > 0 ? n : 0; }
+function asUsedOf_(def){ return asPlayersIn_(def.carId).length + asRiderOf_(def); }
+function asRiderDirty_(){ var pl = planById_(assignId); if (!pl) return false; var base = {}; asDefs_(pl).forEach(function(d){ base[d.carId] = d.riderCount || 0; }); return Object.keys(asRiderWork).some(function(cid){ return (asRiderWork[cid] || 0) !== (base[cid] || 0); }); }
+function asRiderChanged_(carId, v){ var n = parseInt(v, 10); if (!isFinite(n) || n < 0) n = 0; if (n > 20) n = 20; asRiderWork[carId] = n; renderCards2_(); }
 function asPlayersIn_(carId){ return Object.keys(asMap).filter(function(pid){ return asMap[pid] === carId;});}
 function playerById2_(pid){ var out = null; Object.keys(players).forEach(function(f){ (players[f] || []).forEach(function(p){ if (p.id === pid) out = p;});}); return out;}
 function asBack_(){ if ((asDirty || asRolesDirty_()) && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; showView_('staff'); }
@@ -2271,7 +2290,7 @@ function asNotice_(){ if ((asDirty || asRolesDirty_()) && !window.confirm('入�
 function openAssign(pid){
 if (assignId && pid !== assignId && (asDirty || asRolesDirty_()) && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return;
 if (!enterKakariRole_('assign', function(){ openAssign(pid); })) return;
-assignId = pid; asSel = null; asDirty = false; asTeamOpen = false; asEditedDefs = null;
+assignId = pid; asSel = null; asDirty = false; asTeamOpen = false; asEditedDefs = null; asRiderWork = {};
 asMap = {};
 (assigns[pid] || []).forEach(function(a){ if (a.car_id) asMap[a.player_id] = a.car_id;});
 asStaffWork = {};
@@ -2460,6 +2479,7 @@ if (!await requireRoleEditP_('配車')) return;
 if ((planCarRows[pl.id] || []).length && !window.confirm('既存のデータを上書きします。よろしいですか？')) return;
 
 var rows = [];
+var riderBase = {}; (planCarRows[pl.id] || []).forEach(function(r){ riderBase[r.car_id] = r.rider_count || 0; });
 document.querySelectorAll('#as-roles .role-row').forEach(function(row){
 var gsel = row.querySelector('.role-group');
 var dsel = row.querySelector('.role-driver');
@@ -2469,7 +2489,7 @@ var r1 = row.querySelector('.role-sel').value;
 var sel2 = row.querySelector('.role-sel2');
 var r2 = sel2? sel2.value: '';
 var passEl = row.querySelector('.role-pass');
-rows.push({ plan_id: pl.id, car_id: row.getAttribute('data-car'), role: r1 === '役割なし'? '役割なし': ((r2 && r2!== r1)? r1 + '・' + r2: r1), group_num: gsel? gsel.value: '', driver: dmemo, passengers: passEl? passEl.value.trim(): null, updated_at: new Date().toISOString()});
+rows.push({ plan_id: pl.id, car_id: row.getAttribute('data-car'), role: r1 === '役割なし'? '役割なし': ((r2 && r2!== r1)? r1 + '・' + r2: r1), group_num: gsel? gsel.value: '', driver: dmemo, passengers: passEl? passEl.value.trim(): null, rider_count: (asRiderWork[row.getAttribute('data-car')] != null ? asRiderWork[row.getAttribute('data-car')] : (riderBase[row.getAttribute('data-car')] || 0)), updated_at: new Date().toISOString()});
 });
 if (!rows.length) { showMsg('保存できませんでした：車の一覧が読み取れていません。画面を開き直してください', true); var em = document.getElementById('am1'); if (em) em.textContent = '保存できませんでした：車の一覧が読み取れていません。画面を開き直してください'; return; }
 var r = await sb.from('plan_cars').upsert(rows, { onConflict: 'plan_id,car_id' });
@@ -2493,13 +2513,17 @@ return '<button type="button" class="pchip' + (asSel === p.id? ' selected': '') 
 function carCard2_(def){
 var pids = asPlayersIn_(def.carId);
 var cap = asCapOf_(def);
-var over = pids.length > cap;
+var riders = asRiderOf_(def);
+var used = pids.length + riders;
+var over = used > cap;
+var seatsTxt = (riders ? pids.length + '＋同乗' + riders + '＝' : '') + used + ' / ' + cap + '名' + (cap > 0 ? '（残り' + Math.max(0, cap - used) + '席）' : '');
+var riderRow = (def.support && !def.car.is_team_car) ? '<div class="as-rider-row" onclick="event.stopPropagation()"><span>同乗者（兄弟姉妹など）</span><input type="number" class="as-rider-in" min="0" max="20" step="1" inputmode="numeric" value="' + riders + '" onchange="asRiderChanged_(\'' + def.carId + '\', this.value)"> 名</div>' : '';
 var names = pids.map(function(pid){ return playerById2_(pid);}).filter(Boolean);
 return '<div class="carcard" onclick="asCarTap_(\'' + def.carId + '\')">' +
 '<div class="chead"><span>' + esc(carDispName_(def.car)) + '｜' + esc(def.role) + '</span>' +
-'<span class="seats' + (over? ' over': '') + '">' + pids.length + ' / ' + cap + '名</span></div>' +
-'<div class="as-bar' + (over? ' over': (cap > 0 && pids.length >= cap? ' full': '')) + '"><i style="width:' + (cap > 0? Math.min(100, Math.round(pids.length / cap * 100)): 0) + '%"></i></div>' +
-'<div>' + (names.length? names.map(chip2_).join(''): '<span class="note">（まだ誰も乗っていません）</span>') + '</div></div>';
+'<span class="seats' + (over? ' over': '') + '">' + seatsTxt + '</span></div>' +
+'<div class="as-bar' + (over? ' over': (cap > 0 && used >= cap? ' full': '')) + '"><i style="width:' + (cap > 0? Math.min(100, Math.round(used / cap * 100)): 0) + '%"></i></div>' +
+'<div>' + (names.length? names.map(chip2_).join(''): '<span class="note">（まだ誰も乗っていません）</span>') + '</div>' + riderRow + '</div>';
 }
 function asPlayerTap_(ev, pid){
 ev.stopPropagation();
@@ -2520,7 +2544,7 @@ if (asMap[asSel] === carId) { asSel = null; renderCards2_(); return; }
 var plA = planById_(assignId);
 var defA = null; if (plA) asDefs_(plA).forEach(function(d){ if (d.carId === carId) defA = d; });
 var capA = defA ? asCapOf_(defA) : 0;
-if (capA > 0 && asPlayersIn_(carId).length >= capA) { showMsg('その車は定員いっぱいです（' + capA + '名）', true); return; }
+if (capA > 0 && asUsedOf_(defA) >= capA) { showMsg('その車は定員いっぱいです（' + capA + '名）', true); return; }
 asMap[asSel] = carId;
 asSel = null; asDirty = true;
 renderCards2_();
@@ -2568,7 +2592,7 @@ html += '<div class="carcard" onclick="asCarTap_(\'UNASSIGNED\')"><div class="ch
 if (g.cancelled) html += '</div>';
 });
 wrap.innerHTML = html;
-wrap.querySelectorAll('.grp-can-wrap button').forEach(function(x){ x.disabled = true; });
+wrap.querySelectorAll('.grp-can-wrap button, .grp-can-wrap input').forEach(function(x){ x.disabled = true; });
 renderCheck2_(pl);
 asRefreshBtns_();
 }
@@ -2656,7 +2680,7 @@ var overList = [];
 asDefs_(pl).forEach(function(d){
 if (String(d.role || '').split('・')[0] === '役割なし') return;
 var cap = asCapOf_(d); if (!(cap > 0)) return;
-var n = asPlayersIn_(d.carId).length;
+var n = asUsedOf_(d);
 if (n > cap) overList.push(carDispName_(d.car) + '（' + n + '/' + cap + '名）');
 });
 if (overList.length) { showMsg('定員オーバーの車があります：' + overList.join('、'), true); var em2 = document.getElementById('am2'); if (em2) em2.textContent = '定員オーバーの車があります：' + overList.join('、'); return; }
@@ -2700,8 +2724,8 @@ var cand = defs.filter(function(d){ var r0 = String(d.role || '').split('・')[0
 for (var i = cand.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var tmp = cand[i]; cand[i] = cand[j]; cand[j] = tmp;}
 cand.sort(function(a, b){ return asCapOf_(b) - asCapOf_(a);});
 var chosen = [], capSum = 0;
-for (var i2 = 0; i2 < cand.length && capSum < members.length; i2++) { chosen.push(cand[i2]); capSum += asCapOf_(cand[i2]);}
-var load = {}; chosen.forEach(function(d){ load[d.carId] = 0;});
+for (var i2 = 0; i2 < cand.length && capSum < members.length; i2++) { chosen.push(cand[i2]); capSum += Math.max(0, asCapOf_(cand[i2]) - asRiderOf_(cand[i2]));}
+var load = {}; chosen.forEach(function(d){ load[d.carId] = asRiderOf_(d);});
 members.forEach(function(p){
 var own = null;
 chosen.forEach(function(d){ if (d.car.family_id === p.family_id && load[d.carId] < asCapOf_(d)) own = d;});
@@ -7307,11 +7331,11 @@ function renderEquip_(){
       var btn = '';
       if (gl2) {
         var canOpen436 = !eqROv_ || gl2.state === '確定' || gl2.state === '返却完了';
-        if (canOpen436) btn = (eqListId === gl2.id) ? '<span class="note" style="white-space:nowrap;font-weight:700;">表示中</span>' : '<button class="primary" type="button" style="width:auto;flex:none;white-space:nowrap;padding:0 16px;height:38px;" onclick="eqGroupOpen_(\'' + k + '\',\'' + gl2.id + '\')">開く</button>';
+        if (canOpen436) btn = (eqListId === gl2.id) ? '<span class="eq-now-chip">表示中</span>' : '<button class="sub" type="button" style="width:auto;flex:none;white-space:nowrap;padding:0 16px;height:38px;" onclick="eqGroupOpen_(\'' + k + '\',\'' + gl2.id + '\')">開く</button>';
       } else if (!staffModeOn_() && !eqROv_ && !grpCancelled_(gg)) {
         btn = '<button class="sub" type="button" style="width:auto;flex:none;white-space:nowrap;padding:0 16px;height:38px;" onclick="eqGroupCreate_(\'' + k + '\')">作る</button>';
       }
-      return '<div class="eq-grow' + (grpCancelled_(gg) ? ' can' : '') + '"><span class="eq-grow-nm">' + esc(gg.num || '') + ' ' + esc((gg.places || []).join('・')) + (grpCancelled_(gg) ? ' <span class="mpill st-can">中止</span>' : '') + '</span><span class="eq-grow-sp">' + chip + btn + '</span></div>';
+      return '<div class="eq-grow' + (grpCancelled_(gg) ? ' can' : '') + ((gl2 && eqListId === gl2.id) ? ' open' : '') + '"><span class="eq-grow-nm">' + esc(gg.num || '') + ' ' + esc((gg.places || []).join('・')) + (grpCancelled_(gg) ? ' <span class="mpill st-can">中止</span>' : '') + '</span><span class="eq-grow-sp">' + chip + btn + '</span></div>';
     }).join('');
     if (!growRows) growRows = '<p class="note" style="margin:0;">確定した道具リストはまだありません。</p>';
     grows = '<div class="card" style="margin-top:10px;">' + growRows + (status ? '<div style="margin-top:8px;">' + status + '</div>' : '') + '</div>';
@@ -7355,12 +7379,19 @@ function eqPlanCardHtml_(pl){
     '<div class="att-pcard-main">' + (badge ? '<div style="margin-bottom:2px;">' + badge + '</div>' : '') + gl + '</div>' +
     '<button type="button" class="att-pcard-chg ro-ok" onclick="eqPickerOpen_()">変更</button></div>';
 }
+function eqReqJump_(el){
+  var pid = el && el.getAttribute ? el.getAttribute('data-pid') : '';
+  if (pid) eqrPlanId = pid;
+  openEqReq();
+}
 function eqReqCardHtml_(pl){
   // 【159】コーチからのリクエストは道具係（と管理者）だけに表示する。他の人にはセクション自体を出さない
   if (!hasRoleEdit_('道具')) return '';
   var html = '<div class="eqreq-sec-hd"><div class="eqreq-hd">道具係へのリクエスト（' + dateLabel_(pl.date) + '）</div></div>';
+  var open600 = eqOpenReqsFor_(pl.id);
   if (!eqReqsFor_(pl.id).length) html += '<p class="note" style="margin:6px 2px;">リクエストはありません。</p>';
-  else html += eqReqCardsHtml_(pl.id, staffModeOn_() ? 'ro' : 'kakari', 'eqrep-');
+  else if (!open600.length) html += '<p class="note" style="margin:6px 2px;">未対応のリクエストはありません。</p>';
+  else html += open600.map(function(m){ return '<div class="eqreq-line" data-pid="' + pl.id + '" onclick="eqReqJump_(this)"><b>' + esc(m.name || '') + '</b>　' + esc(m.body) + '</div>'; }).join('');
   html += eqOrphanHtml_(pl.id);
   return html;
 }
@@ -7383,6 +7414,21 @@ function eqMainHtml_(pl, g, list){
   }
   // 項目55の例外：確定リストのチェック／コメントは全員可 → 開いたリスト全体を .ro-ok にして操作可にする（作成・編集側は対象外）
   return '<div class="ro-ok">' + eqListHtml_(pl, g, list) + '</div>';
+}
+function eqCanCheck598_(pl){
+  // [598] チェック・コメントができるのは、その日のサポート担当の家族＋道具係＋管理者だけ
+  if (hasRoleEdit_('道具')) return true;
+  if (!pl) return false;
+  var fid = myFamId_();
+  if (!fid) return false;
+  return !!asSupportFams_(pl)[fid];
+}
+function eqCheckGuard598_(){
+  var list = eqLists.filter(function(x){ return x.id === eqListId; })[0];
+  if (!list) return false;
+  if (eqCanCheck598_(planById_(list.plan_id))) return true;
+  alert('チェックとコメントは、その日のサポート担当の家族と道具係（管理者を含む）だけができます。');
+  return false;
 }
 function eqListHtml_(pl, g, list){
   var d = new Date(pl.date + 'T00:00:00');
@@ -7413,9 +7459,11 @@ function eqListHtml_(pl, g, list){
   if (list.state === '返却完了') {
     html += '<div class="eq-note" style="margin-top:10px;background:#e5f2e5;">返却完了（' + esc(list.done_at ? String(list.done_at).slice(5, 16).replace('T', ' ') : '') + '　' + esc(list.done_by || '') + '）。編集はできません。直す必要がある場合は道具係に連絡してください。</div>';
   }
-  var locked = list.state === '返却完了' || staffModeOn_() || grpCancelled_(g);
+  var can598 = eqCanCheck598_(pl);
+  var locked = list.state === '返却完了' || staffModeOn_() || grpCancelled_(g) || !can598;
   if (!locked) html += '<div style="font-size:12px;color:#66707c;margin-top:10px;">チェックする人：<span style="font-size:16px;font-weight:700;color:#1c2733;">' + esc(myDisplayName_() || '') + '</span>（ログイン中のアカウントで記録）</div>';
   if (grpCancelled_(g)) html += '<div class="eq-note" style="margin-top:10px;">このグループは中止のため、チェックはできません（見るだけです）。</div>';
+  else if (!can598 && list.state === '確定') html += '<div class="eq-note" style="margin-top:10px;">チェックとコメントは、その日のサポート担当の家族と道具係（管理者を含む）だけができます。</div>';
   var stages = eqStages_(g);
   var doneMap = eqDoneMap[list.id] || {};
   html += '<div class="eq-stages">' + stages.map(function(sg){
@@ -7540,6 +7588,7 @@ function eqCommentsHtml2_(list, key, locked){
 async function eqPostComment2_(){
   var list = eqLists.filter(function(x){ return x.id === eqListId; })[0];
   if (!list) return;
+  if (!eqCheckGuard598_()) return;
   var actor = eqActor_();
   if (!actor) { alert('コメントする人を選んでください。'); return; }
   eqActor = actor;
@@ -7553,6 +7602,7 @@ async function eqPostComment2_(){
   renderEquip_();
 }
 function eqToggle2_(itemId){
+  if (!eqCheckGuard598_()) return;
   var actor = eqActor_();
   if (!actor) { alert('チェックする人を選んでください。'); return; }
   eqActor = actor;
@@ -7563,6 +7613,7 @@ function eqToggle2_(itemId){
   renderEquip_();
 }
 function eqTogglePhoto2_(){
+  if (!eqCheckGuard598_()) return;
   var actor = eqActor_();
   if (!actor) { alert('チェックする人を選んでください。'); return; }
   eqActor = actor;
@@ -7575,6 +7626,7 @@ function eqTogglePhoto2_(){
 async function eqSaveChecksCore_(){
   var list = eqLists.filter(function(x){ return x.id === eqListId; })[0];
   if (!list) return;
+  if (!eqCheckGuard598_()) return false;
   var pl = planById_(list.plan_id);
   var g = eqGroupOf2_(pl);
   var stages = eqStages_(g);
@@ -7645,6 +7697,7 @@ function eqValidate2_(list, stageKey){
 async function eqComplete2_(force){
   var list = eqLists.filter(function(x){ return x.id === eqListId; })[0];
   if (!list) return;
+  if (!eqCheckGuard598_()) return;
   var actor = eqActor_();
   if (!actor) { alert('チェックする人を選んでください。'); return; }
   eqActor = actor;
