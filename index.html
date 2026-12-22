@@ -1090,7 +1090,6 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 <div id="tabbar">
   <div class="tb-in">
     <button type="button" id="btab-pub" class="btab active" onclick="tabGo('pub')"><span class="tb-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span><span class="tb-lb">予定</span></button>
-    <button type="button" id="btab-att" class="btab" onclick="tabGo('att')"><span class="tb-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="4.5" width="13" height="17" rx="2"/><path d="M9.5 4.5a2.5 2.5 0 0 1 5 0"/><path d="M9 14.5l2 2 4-4.5"/></svg></span><span class="tb-lb">出欠</span></button>
     <button type="button" id="btab-support" class="btab" onclick="tabGo('support')"><span class="tb-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.4"/><path d="M3.5 19.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><path d="M15.5 5.4a3.4 3.4 0 0 1 0 5.9M17.8 15.3c1.5.7 2.4 2 2.7 4.2"/></svg></span><span class="tb-lb">マイページ</span></button>
     <button type="button" id="btab-dash" class="btab" onclick="tabGo('dash')"><span class="tb-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M2.5 20h19"/></svg></span><span class="tb-lb">ダッシュボード</span></button>
     <button type="button" id="btab-staff" class="btab" onclick="tabGo('staff')"><span class="tb-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="7" height="7" rx="1.8"/><rect x="13" y="4" width="7" height="7" rx="1.8"/><rect x="4" y="13" width="7" height="7" rx="1.8"/><rect x="13" y="13" width="7" height="7" rx="1.8"/></svg></span><span class="tb-lb">係メニュー</span></button>
@@ -3678,6 +3677,25 @@ function myFamId_(){ if (profile.familyId) return profile.familyId; try { return
 function famById_(fid){ for (var i=0;i<families.length;i++) if (families[i].id === fid) return families[i]; return null; }
 function dateLabel_(ds){ var d = new Date(ds + 'T00:00:00'); return (d.getMonth()+1) + '/' + d.getDate() + '（' + WEEKDAYS[d.getDay()] + '）'; }
 function supGo_(v){ clearMsg_(); supView = v; renderSupport_(); window.scrollTo(0,0); }
+/* ===== 615第2弾 マイページの出欠ブロック（直近4回分） ===== */
+function myAttBlock615_(){
+  var fid = myFamId_(); if (!fid) return '';
+  var mine = players[fid] || []; if (!mine.length) return '';
+  var today = todayStr_();
+  var ups = plans.filter(function(p){ return p.status !== '中止' && p.date >= today; }).slice(0, 4);
+  if (!ups.length) return '';
+  var rows = ups.map(function(p){
+    var attMap = att[p.id] || {};
+    var active = mine.filter(function(pl){ return !grpCancelledNum_(p, asPlayerGroup_(p, pl)); });
+    if (!active.length) return '';
+    var missing = active.some(function(pl){ return !attMap[pl.id]; });
+    if (!missing && !isNightPlan_(p)) { var rp = respOf_(p.id, fid); if (!rp.father || !rp.mother || !rp.car) missing = true; }
+    var chip = missing ? '<span class="mpill warn" style="margin-left:auto;">未回答</span>' : '<span class="mpill done" style="margin-left:auto;">回答済</span>';
+    return '<div class="mod-row" style="cursor:pointer;' + (missing ? 'background:#fdf3e3;' : '') + '" onclick="openAttFor_(\'' + p.id + '\')"><div class="mod-r1"><b>' + dashDateLbl_(p.date) + '</b><span style="margin-left:8px;">' + esc(dashPlace_(p)) + '</span>' + chip + '<span class="menu-chev">›</span></div></div>';
+  }).join('');
+  if (!rows) return '';
+  return '<div class="sd-h">出欠</div><div class="card">' + rows + '</div>';
+}
 function renderSupport_(){
   var box = document.getElementById('supportBox'); if (!box) return;
   if (curViewKey_ === 'support') {
@@ -3685,7 +3703,7 @@ function renderSupport_(){
     else if (supView === 'apply') hdSet_('サポート予定申告', '都合の悪い日を入れます');
     else if (supView === 'report' || supView === 'repform') hdSet_('活動報告', 'その日の活動を報告します');
     else if (supView === 'weight') hdSet_('体重報告', '今月の体重を入力します');
-    else hdSet_('マイページ', '自分の係とサポート');
+    else hdSet_('マイページ', '出欠とサポート');
   }
   if (supView === 'roster') { renderRoster_(box); return; }
   if (supView === 'apply') { renderApply_(box); return; }
@@ -3712,11 +3730,17 @@ function renderSupport_(){
   if (!bootLoaded) { dutyTxt = '読み込み中…'; declState = '読み込み中…'; declCls = 'wait'; }
   var repTxt = !bootLoaded ? '読み込み中…' : (unrep > 0 ? unrep + '件' : 'なし');
   var repCls = !bootLoaded ? 'wait' : (unrep > 0 ? 'warn' : 'done');
-  var mkHtml = myKakariHtml_();
+  var attBlock615 = myAttBlock615_();
+  var ym615 = todayDs_().slice(0, 7);
+  var mine615 = fid ? (players[fid] || []) : [];
+  var wtDone615 = mine615.length > 0 && mine615.every(function(pp){ return !!wtOf_(pp.id, ym615); });
+  var wtTxt615 = !bootLoaded ? '読み込み中…' : (mine615.length ? (wtDone615 ? '報告済み' : '未報告') : '―');
+  var wtCls615 = !bootLoaded ? 'wait' : (mine615.length ? (wtDone615 ? 'done' : 'warn') : 'wait');
   box.innerHTML =
-    mkHtml +
-    '<div class="sd-h"' + (mkHtml ? ' style="margin-top:16px;"' : '') + '>サポートダッシュボード</div>' +
+    attBlock615 +
+    '<div class="sd-h"' + (attBlock615 ? ' style="margin-top:16px;"' : '') + '>サポートダッシュボード</div>' +
     '<div class="dash-card" style="margin-bottom:16px;"><div class="dash-tiles sd-tiles" style="margin-top:0;">' +
+    '<div class="dash-tile" onclick="supGo_(\'weight\')"><div class="st ' + wtCls615 + '">' + wtTxt615 + '</div><div class="sl">体重報告（今月）</div></div>' +
     '<div class="dash-tile" onclick="supGo_(\'roster\')"><div class="st ' + (nextSup ? 'mid' : 'wait') + '">' + dutyTxt + '</div><div class="sl">次のサポート</div></div>' +
     '<div class="dash-tile" onclick="supGo_(\'report\')"><div class="st ' + repCls + '">' + repTxt + '</div><div class="sl">活動報告の未提出</div></div>' +
     (showDeclTile ? '<div class="dash-tile" onclick="supGo_(\'apply\')"><div class="st ' + declCls + '">' + declState + '</div><div class="sl">' + declLabel + '</div></div>' : '') +
@@ -3725,7 +3749,11 @@ function renderSupport_(){
     menuCard_('mc-green', '📋', 'g', '活動報告', '活動完了後、3日以内に報告', 'supGo_(\'report\')') +
     menuCard_('mc-purple', '🤝', 'p', 'サポート予定', '', 'supGo_(\'roster\')') +
     menuCard_('mc-orange', '📅', 'o', 'サポート予定申告', '都合の悪い日を入れる（全員）', 'supGo_(\'apply\')', supDeclChip_()) +
-    menuCard_('mc-blue', '⚖️', 'b', '体重報告', '今月の体重を入力', 'supGo_(\'weight\')') +
+    '</div>' +
+    '<div class="sd-h" style="margin-top:16px;">割当の確認</div>' +
+    '<div class="menu-grid">' +
+    menuCard_('mc-purple', '🤝', 'p', 'サポート割当', '申告期間作成と自動割当', 'openSupAssign()') +
+    menuCard_('mc-purple', '🌙', 'p', 'ナイターサポート', '申告と担当・出欠確認', 'openNightSup_()') +
     '</div>' +
     '<div id="sd-picker" style="display:none;"><div class="att-pick-dim" onclick="sdPickerClose_()"></div>' +
     '<div class="att-pick-sheet"><div class="att-pick-grab"></div>' +
@@ -9456,7 +9484,7 @@ var VIEW_HD_R_ = {
   detail: ['活動サポートツール', '青葉ボーイズ ｜ みんなの予定'],
   cars: ['配車を見る', '全員向け表示'],
   att: ['出欠入力', '予定を選んで入力してください'],
-  support: ['マイページ', '自分の係とサポート'],
+  support: ['マイページ', '出欠とサポート'],
   staff: ['係メニュー', '配信係・配車係・道具係・サポート係 用'],
   assign: ['配車割当', '車と役割・割振り'],
   staffsel: ['スタッフ割当', 'グループごとに選ぶ'],
@@ -9513,8 +9541,8 @@ function showView_(v){
   ['pub','detail','cars','att','support','staff','assign','staffsel','attdash','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist','coachplace','rolereq','acctadmin','notifs','nightexc','life','pwchange','camp','acct','groundhow','event','nightsup','dash','kakari'].forEach(function(k){
     document.getElementById('view-' + k).classList.toggle('active', k === v);
   });
-  var tab = (v === 'detail' || v === 'cars' || v === 'notifs') ? 'pub' : ((v === 'assign' || v === 'staffsel' || v === 'attdash' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist' || v === 'coachplace' || v === 'rolereq' || v === 'acctadmin' || v === 'nightexc' || v === 'life' || v === 'pwchange' || v === 'camp' || v === 'acct' || v === 'groundhow' || v === 'event' || v === 'nightsup' || v === 'kakari') ? 'staff' : v);
-  ['pub','att','support','dash','staff'].forEach(function(k){
+  var tab = (v === 'detail' || v === 'cars' || v === 'notifs') ? 'pub' : ((v === 'att') ? 'support' : ((v === 'assign' || v === 'staffsel' || v === 'attdash' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist' || v === 'coachplace' || v === 'rolereq' || v === 'acctadmin' || v === 'nightexc' || v === 'life' || v === 'pwchange' || v === 'camp' || v === 'acct' || v === 'groundhow' || v === 'event' || v === 'nightsup' || v === 'kakari') ? 'staff' : v));
+  ['pub','support','dash','staff'].forEach(function(k){
     document.getElementById('btab-' + k).classList.toggle('active', k === tab);
   });
   staffChromeSync_();
