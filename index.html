@@ -3771,7 +3771,7 @@ function renderSupport_(){
     '<div class="menu-grid">' +
     menuCard_('mc-green', '📋', 'g', '活動報告', '活動完了後、3日以内に報告', 'supGo_(\'report\')') +
     menuCard_('mc-purple', '🤝', 'p', 'サポート予定', '', 'supGo_(\'roster\')') +
-    (showDeclCard615 ? menuCard_('mc-orange', '📅', 'o', 'サポート予定申告', '都合の悪い日を入れる（全員）', 'supGo_(\'apply\')', ((declTarget628 && declTarget628.assigned_at) ? '' : supDeclChip_())) : '') +
+    (showDeclCard615 ? menuCard_('mc-orange', '📅', 'o', 'サポート予定申告', '都合の悪い日を入れる（全員）', 'supGo_(\'apply\')', supDeclChip_()) : '') +
     '</div>' +
     '<div id="sd-picker" style="display:none;"><div class="att-pick-dim" onclick="sdPickerClose_()"></div>' +
     '<div class="att-pick-sheet"><div class="att-pick-grab"></div>' +
