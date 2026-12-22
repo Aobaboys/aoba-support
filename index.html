@@ -7417,8 +7417,7 @@ function eqMgmtHtml2_(list){
     btns = '<button class="sub" type="button" style="flex:1;" onclick="eqReopen2_()">返却完了を取り消す（道具係のみ）</button>';
   }
   if (!btns) return '';
-  return '<div style="font-size:11px;color:#66707c;margin-top:10px;">道具係用（リストの管理）</div>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">' + btns + '</div>';
+  return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">' + btns + '</div>';
 }
 function eqStageBodyHtml_(pl, g, list, items, locked){
   var key = eqStage;
