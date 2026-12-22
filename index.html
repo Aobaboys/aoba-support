@@ -691,6 +691,8 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .as-rider-in { width:64px; padding:6px 8px; font-size:15px; text-align:center; }
   .role-row, #view-assign .role-row { border:none; border-radius:0; padding:6px 2px; margin-bottom:0; border-bottom:1px solid #c9d4e4; background:transparent; }
   .role-row:last-child, #view-assign .role-row:last-child { border-bottom:none; }
+  #view-assign .carcard { border: none; border-bottom: 1px solid #e3e9f0; border-radius: 0; background: transparent; padding: 10px 2px; margin-bottom: 0; }
+  #view-assign .carcard:last-child { border-bottom: none; }
   .eq-grow.open { background:#e8f0fa; border-color:#b9cfea; }
   .eq-now-chip { display:inline-block; background:#1f5fa8; color:#fff; font-size:12px; font-weight:700; border-radius:999px; padding:3px 10px; white-space:nowrap; }
   .pub-grp.can, .pub-grp-place.can { opacity:.55; }
@@ -2031,13 +2033,15 @@ function renderAttTable_(pl){
       hasAbsent: sts.indexOf('欠席') >= 0 };
   });
   entries.sort(function(a, b){ return famCmp_(a.f, b.f); });
-  var total = entries.length;
-  var ans = entries.filter(function(e){ return e.answered; }).length;
+  var mainE611 = entries.filter(function(e){ return !e.f.is_test; });
+  var testE611 = entries.filter(function(e){ return !!e.f.is_test; });
+  var total = mainE611.length;
+  var ans = mainE611.filter(function(e){ return e.answered; }).length;
   var html = '';
   if (night) {
-    var excFams = entries.filter(function(e){ return e.hasExc; }).length;
+    var excFams = mainE611.filter(function(e){ return e.hasExc; }).length;
     var nLate = 0, nAbs = 0, nEarly = 0;
-    entries.forEach(function(e){ e.sts.forEach(function(s){ if (s === '遅刻') nLate++; else if (s === '欠席') nAbs++; else if (s === '早退') nEarly++; }); });
+    mainE611.forEach(function(e){ e.sts.forEach(function(s){ if (s === '遅刻') nLate++; else if (s === '欠席') nAbs++; else if (s === '早退') nEarly++; }); });
     html += '<p class="note" style="margin:2px 0 0;">遅刻 ' + nLate + '・早退 ' + nEarly + '・欠席 ' + nAbs + '</p>';
   } else {
   }
@@ -2048,13 +2052,16 @@ function renderAttTable_(pl){
       : '<span class="mod-fchip' + (flt==='unans'?' on':'') + '" onclick="setFilter_(\'unans\')">未回答のみ</span>' +
         '<span class="mod-fchip' + (flt==='absent'?' on':'') + '" onclick="setFilter_(\'absent\')">欠席のみ</span></div>');
   var lastKiki = null, shown = 0;
-  entries.forEach(function(e){
+  var canSeeTest611 = hasRole_('admin') || !!((famById_(myFamId_()) || {}).is_test);
+  var loopE611 = canSeeTest611 ? mainE611.concat(testE611) : mainE611;
+  loopE611.forEach(function(e){
     if (flt === 'unans' && e.answered) return;
     if (flt === 'exc' && !e.hasExc) return;
     if (flt === 'absent' && !e.hasAbsent) return;
     shown++;
-    var kiki = String(e.f.kiki || '');
-    if (kiki !== lastKiki) { html += '<div class="kiki-hd-div">' + esc(kiki ? kiki + '期' : '期なし') + '</div>'; lastKiki = kiki; }
+    if (e.f.is_test) { if (lastKiki !== 'テスト') { html += '<div class="kiki-hd-div">テスト</div>'; lastKiki = 'テスト'; } }
+    else { var kiki = String(e.f.kiki || '');
+    if (kiki !== lastKiki) { html += '<div class="kiki-hd-div">' + esc(kiki ? kiki + '期' : '期なし') + '</div>'; lastKiki = kiki; } }
     if (e.allCan) {
       html += '<div class="mod-row"><div class="mod-r1"><b>' + esc(famLabel_(e.f)) + '</b><span class="mpill st-can" style="margin-left:auto;">グループ中止のため回答不要</span></div></div>';
       return;
@@ -2113,6 +2120,7 @@ function roleCap_(car, role){ return EQUIP_ROLES.indexOf(role) >= 0 ? (car.capac
 function availCars_(pid){
   return cars.filter(function(c){
     if (c.is_team_car) return true;
+    if ((famById_(c.family_id) || {}).is_test) return false;
     var r = (resp[pid] || {})[c.family_id];
     return !!(r && r.car_ok);
   });
@@ -2129,7 +2137,7 @@ function groupGrades_(g){
 }
 function attending_(pid){
   var out = [];
-  Object.keys(players).forEach(function(fid){ (players[fid] || []).forEach(function(p){
+  Object.keys(players).forEach(function(fid){ if ((famById_(fid) || {}).is_test) return; (players[fid] || []).forEach(function(p){
     var st = (att[pid] || {})[p.id];
     if (st === '出席' || st === '遅刻' || st === '早退') out.push(p);
   }); });
@@ -2269,6 +2277,17 @@ renderRoles2_();
 }
 function asCarGroupKey_(pl, def){
 if (def.car.is_team_car) return def.group || '';
+if (def.support) {
+var gs608 = groups[pl.id] || [];
+for (var si608 = 0; si608 < supAssign.length; si608++) {
+var a608 = supAssign[si608];
+if (a608.date === pl.date && a608.family_id === def.car.family_id) {
+var key608 = gs608.length === 1 ? gs608[0].num : (a608.group_override || a608.group_num || '');
+var ok608 = false; gs608.forEach(function(g){ if (g.num === key608) ok608 = true; });
+if (ok608 && (key608 || gs608.length === 1)) return key608;
+}
+}
+}
 var ps = players[def.car.family_id] || [];
 for (var i = 0; i < ps.length; i++) {
 var k = asPlayerGroup_(pl, ps[i]);
@@ -2616,8 +2635,8 @@ if (asDirty) html += '<span class="note">※ まだ保存していない変更�
 if (asRolesDirty_()) html += '<span class="note">※ 車と役割に保存していない変更があります。「車と役割を保存する」を押してください。</span>';
 el.innerHTML = html;
 }
-function asGotoRoles_(){ var el = document.getElementById('as-roles'); if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.style.transition = 'box-shadow .3s'; el.style.boxShadow = '0 0 0 3px #177245'; setTimeout(function(){ el.style.boxShadow = ''; }, 1300); }
-function asGotoAssign_(){ var el = document.getElementById('as-cards'); if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.style.transition = 'box-shadow .3s'; el.style.boxShadow = '0 0 0 3px #177245'; setTimeout(function(){ el.style.boxShadow = ''; }, 1300); }
+function asGotoRoles_(){ var el = document.getElementById('as-roles'); if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.style.transition = 'background-color .3s'; el.style.backgroundColor = '#dff0e4'; setTimeout(function(){ el.style.backgroundColor = ''; }, 1300); }
+function asGotoAssign_(){ var el = document.getElementById('as-cards'); if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.style.transition = 'background-color .3s'; el.style.backgroundColor = '#dff0e4'; setTimeout(function(){ el.style.backgroundColor = ''; }, 1300); }
 var asRefreshBusy_ = false;
 function asRefreshBtns_(){
   if (asRefreshBusy_) return;
@@ -2979,7 +2998,7 @@ function adGradePillF_(f, pl){
 }
 function adData_(pl){
   var night = isNightPlan_(pl);
-  var fams = families.filter(function(f){ return (players[f.id] || []).length > 0; });
+  var fams = families.filter(function(f){ return (players[f.id] || []).length > 0 && !f.is_test; });
   var unans = [], late = [], abs = [], early = [], answered = 0;
   fams.forEach(function(f){
     var rp = (resp[pl.id] || {})[f.id];
@@ -3630,11 +3649,12 @@ function renderApply_(box){
     return '<span class="note">' + mm[1] + '年' + Number(mm[2]) + '月</span><div class="daychecks">' + chips + '</div>';
   }).join('');
   var perOpts = supPeriods.map(function(x){ return '<option value="' + x.id + '"' + (per && x.id===per.id?' selected':'') + '>' + esc(supPeriodLabel_(x)) + '</option>'; }).join('');
-  var total = families.length;
-  var ansCount = families.filter(function(f){ return per && supAns[per.id] && supAns[per.id][f.id]; }).length;
+  var total = families.filter(function(f){ return !f.is_test; }).length;
+  var ansCount = families.filter(function(f){ return !f.is_test && per && supAns[per.id] && supAns[per.id][f.id]; }).length;
   var pct = total ? Math.round(ansCount * 100 / total) : 0;
   var lastKiki = null, shown = 0, statusRows = '';
   families.forEach(function(f){
+    if (f.is_test) return;
     var done = !!(per && supAns[per.id] && supAns[per.id][f.id]);
     if (supAnsFilter === 'unans' && done) return;
     shown++;
@@ -7447,7 +7467,7 @@ function eqListHtml_(pl, g, list){
     var c = def.car;
     var lbl = c.is_team_car ? (def.role || 'チーム道具車') : carDispName_(c);
     return esc(lbl) + (def.driver ? '（' + esc(def.driver) + '）' : '');
-  }).join('、') : '道具車は未定です';
+  }).join('、') : (String(g.equip_memo || '').trim() ? '道具車：' + esc(String(g.equip_memo).trim()) : '道具車は未定です');
   html += '<div style="font-size:12px;color:#66707c;margin-top:6px;">担当：' + eqLine + '</div>';
   if (list.state === '下書き') {
     html += '<div class="eq-warn" style="margin-top:10px;">このリストは下書きです。道具係が「確定する」と、全員が見られるようになり、チェックを始められます。</div>';
@@ -9358,7 +9378,7 @@ function tabGo(t){
   if (curViewKey_ === 'equip' && eqEditDirty_) { eqEdit = null; eqEditDirty_ = false; }
   // 【167】保護者側タブへの遷移ではスタッフモードを解除する（スタッフ専用トップへは logoTap_/goStaffTop_ が担う）
   if (staffModeOn_() && ['pub', 'att', 'support', 'staff'].indexOf(t) >= 0) staffModeOff_();
-  showView_(t); if (t === 'support') { supView = 'home'; renderSupport_(); } if (t === 'att') refreshPlans_().then(function(){ renderAtt_(); }); window.scrollTo(0, 0);
+  showView_(t); if (t === 'support') { supView = 'home'; renderSupport_(); } if (t === 'att') refreshPlans_().then(function(){ renderAtt_(); }); if (t === 'pub') refreshPlans_().then(function(){ renderPubList_(); }); window.scrollTo(0, 0);
 }
 function q_(p){
   return Promise.race([p, new Promise(function(res){ setTimeout(function(){ res({ data: null, error: new Error('timeout') }); }, 10000); })]);
