@@ -4552,7 +4552,7 @@ function peSupgPart_(){ var pl = peId ? planById_(peId) : null; if (!pl) return 
 function peSerialize_(){ return peSerializePlan_() + '|S:' + peSupgPart_(); }
 function peDirty_(){ if (!peSnapshot) return false; peSync_(); return peSerialize_() !== peSnapshot; }
 function peBack_(){ if (peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; showView_('staff'); }
-function peSnap_(){ peSupgSel = {}; peSnapshot = peSerialize_(); peSnapshotPlan = peSerializePlan_(); }
+function peSnap_(){ peSync_(); peSupgSel = {}; peSnapshot = peSerialize_(); peSnapshotPlan = peSerializePlan_(); }
 function pePlanDirty_(){ if (peSnapshotPlan == null) return false; peSync_(); return peSerializePlan_() !== peSnapshotPlan; }
 function openPlanEdit(pid){
   if (peBypassOnce) { peBypassOnce = false; openPlanEditNow_(pid); return true; }
@@ -4578,7 +4578,7 @@ function openPlanEditNow_(pid){
     if (ev && cats.indexOf('球団イベント') < 0) cats.push('球団イベント');
     return { num: (g.num || '').replace(/[①②③④⑤]/, function(m){ return String('①②③④⑤'.indexOf(m) + 1); }),
       places: (g.places && g.places.length ? g.places.slice() : ['']), cats: cats, event: ev,
-      members: g.members_note || '', meet: g.meet_place || '', time: tm ? tm[1] + ':' + tm[2] : (g.start_time || ''), kind: tm ? tm[3] : '出発',
+      members: g.members_note || '', meet: g.meet_place || '', time: tm ? ('0' + Number(tm[1])).slice(-2) + ':' + tm[2] : String(g.start_time || '').replace(/^(\d):/, '0$1:'), kind: tm ? tm[3] : '出発',
       endtime: g.dissolve_time || '', end: g.dissolve_place || '', schedule: g.schedule || '', free: g.free_text || '', carmemo: g.equip_memo || '', status: g.status || '', cancelReason: g.cancel_reason || '' };
   }) : [blankGroup_(0)];
   if (!peGroups.length) peGroups = [blankGroup_(0)];
