@@ -978,6 +978,10 @@ body.parent.pub-on main section#view-pub { display: block !important; }
     <div id="kakariBox"></div>
   </section>
 
+  <section id="view-adminmenu" class="view">
+    <div id="adminMenuBox"></div>
+  </section>
+
   <section id="view-notice" class="view">
     <div id="noticeBox"></div>
   </section>
@@ -3088,7 +3092,7 @@ function dashPlanHtml_(pl, eqRows, stRows){
   };
   var sPlan = st.planDone ? 'done' : 'now';
   var sEq = st.eqDone ? 'done' : (st.planDone ? 'now' : 'yet');
-  var head = '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;"><b>' + dashDateLbl_(pl.date) + '</b><span style="font-size:12px;color:#66707c;">' + esc(dashPlace_(pl)) + '</span></div>';
+  var head = '<div ><b>' + dashDateLbl_(pl.date) + '</b><span style="font-size:12px;color:#66707c;margin-left:8px;">' + esc(dashPlace_(pl)) + '</span></div>';
   if (!st.full) {
     var sFin = (st.planDone && st.eqDone) ? 'done' : 'yet';
     return '<div class="card" style="margin-top:8px;">' + head +
@@ -3151,7 +3155,7 @@ async function dashSent_(pid){
 }
 /* ===== 614 係一覧（自動作成） ===== */
 var kakariRoles_ = [];
-var KAKARI_LIST614_ = ['会長', '副会長', '配信', '配車', '道具', 'グランド', '会計', 'サポート', 'ナイターサポート', 'staff', 'admin'];
+var KAKARI_LIST614_ = ['会長', '副会長', '配信', '配車', '道具', 'グランド', '会計', 'サポート', 'ナイターサポート'];
 async function openKakari_(){
   var rs = await Promise.all([ sb.from('app_roles').select('*'), sb.from('app_profiles').select('*') ]);
   kakariRoles_ = (!rs[0].error && rs[0].data) ? rs[0].data : [];
@@ -3168,15 +3172,25 @@ function renderKakari_(){
   KAKARI_LIST614_.forEach(function(role){
     var uidSet = {};
     kakariRoles_.forEach(function(r){ if (r.role === role) uidSet[r.user_id] = 1; });
-    var names = [];
+    var byKiki = {};
     profileRows.forEach(function(p){
       if (!uidSet[p.user_id]) return;
       var nm = p.display_name || '';
       if (!nm || nm.indexOf('テスト') >= 0) return;
-      if (p.family_id) { var f = famById_(p.family_id); if (f && f.is_test) return; }
-      if (names.indexOf(nm) < 0) names.push(nm);
+      var f = p.family_id ? famById_(p.family_id) : null;
+      if (f && f.is_test) return;
+      var kk = f ? String(f.kiki || '') : '';
+      (byKiki[kk] = byKiki[kk] || []).push({ nm: nm, fam: f });
     });
-    html += '<div style="padding:9px 0;border-bottom:1px solid #eef1f5;"><div style="font-weight:700;">' + esc(roleLabelJa_(role)) + '</div><div style="font-size:14px;margin-top:2px;">' + (names.length ? names.map(function(n){ return esc(n); }).join('、') : '<span class="note">（なし）</span>') + '</div></div>';
+    var kks = Object.keys(byKiki).sort(function(a, b){ return (parseInt(a, 10) || 999) - (parseInt(b, 10) || 999); });
+    var inner = '';
+    kks.forEach(function(kk){
+      var rows = byKiki[kk].slice().sort(function(x, y){ return (x.fam && y.fam) ? famCmp_(x.fam, y.fam) : 0; });
+      var names = [];
+      rows.forEach(function(r){ if (names.indexOf(r.nm) < 0) names.push(r.nm); });
+      inner += (kk ? '<div style="font-size:12px;color:#66707c;margin-top:5px;">' + esc(kk) + '期</div>' : '') + '<div style="font-size:14px;margin-top:1px;">' + names.map(function(n){ return esc(n); }).join('、') + '</div>';
+    });
+    html += '<div style="padding:9px 0;border-bottom:1px solid #eef1f5;"><div style="font-weight:700;">' + esc(roleLabelJa_(role)) + '</div>' + (inner || '<div style="font-size:14px;margin-top:2px;"><span class="note">（なし）</span></div>') + '</div>';
   });
   html += '</div>';
   box.innerHTML = html;
@@ -3724,7 +3738,9 @@ function renderSupport_(){
   if (nextSup) { var npl = null; for (var ni = 0; ni < plans.length; ni++) { if (plans[ni].date === nextSup.date && plans[ni].status !== '中止') { npl = plans[ni]; break; } } if (npl) { var ngs = groups[npl.id] || []; for (var nj = 0; nj < ngs.length; nj++) { if ((ngs[nj].places || []).length) { dutyTxt += ' ' + ngs[nj].places[0]; break; } } } }
   if (cur && !cur.assigned_at) { var curDl508 = supDeadlineFor_(cur.id); if (curDl508) declLabel += '（' + supDeadlineLbl_(curDl508) + 'まで）'; }
   var showDeclTile = !bootLoaded || !!(cur && !cur.assigned_at && fid && declState === '未入力' && todayDs_() >= supDeclOpenDs_(cur));
-  var showDeclCard615 = !!(cur && !cur.assigned_at && fid && todayDs_() >= supDeclOpenDs_(cur));
+  var declTarget628 = null;
+  supPeriods.forEach(function(p){ if (p.end_date >= todayDs_() && (!declTarget628 || p.start_date < declTarget628.start_date)) declTarget628 = p; });
+  var showDeclCard615 = !!(declTarget628 && fid && todayDs_() >= supDeclOpenDs_(declTarget628));
   if (!bootLoaded) { dutyTxt = '読み込み中…'; declState = '読み込み中…'; declCls = 'wait'; }
   var repTxt = !bootLoaded ? '読み込み中…' : (unrep > 0 ? unrep + '件' : 'なし');
   var repCls = !bootLoaded ? 'wait' : (unrep > 0 ? 'warn' : 'done');
@@ -3754,7 +3770,7 @@ function renderSupport_(){
     '<div class="menu-grid">' +
     menuCard_('mc-green', '📋', 'g', '活動報告', '活動完了後、3日以内に報告', 'supGo_(\'report\')') +
     menuCard_('mc-purple', '🤝', 'p', 'サポート予定', '', 'supGo_(\'roster\')') +
-    (showDeclCard615 ? menuCard_('mc-orange', '📅', 'o', 'サポート予定申告', '都合の悪い日を入れる（全員）', 'supGo_(\'apply\')', supDeclChip_()) : '') +
+    (showDeclCard615 ? menuCard_('mc-orange', '📅', 'o', 'サポート予定申告', '都合の悪い日を入れる（全員）', 'supGo_(\'apply\')', ((declTarget628 && declTarget628.assigned_at) ? '' : supDeclChip_())) : '') +
     '</div>' +
     '<div id="sd-picker" style="display:none;"><div class="att-pick-dim" onclick="sdPickerClose_()"></div>' +
     '<div class="att-pick-sheet"><div class="att-pick-grab"></div>' +
@@ -8711,15 +8727,14 @@ function renderWeightList_(){
 var MENU_TITLE_503_ = { planedit: '予定入力', notice: '配信文作成', staffsel: 'スタッフ割当', nightexc: '例外日設定', assign: '配車割当', equip: '道具リスト', template: '道具リストテンプレート管理', ground: 'グランド予約', acct: '会計', supassign: 'サポート割当', nightsup: 'ナイターサポート', attdash: '出欠ダッシュボード', req: '係一覧と申請', camp: '合宿', lifein: '入団ワークフロー', lifeout: '退団ワークフロー', acctadmin: 'アカウント申請承認', masters: 'マスタ管理', stafftop: 'スタッフ専用ページ', feedback: 'ご意見箱' };
 var MENU_GROUPS_503_ = [
   ['配信係', ['planedit', 'notice', 'staffsel', 'nightexc']],
-  ['配車係', ['assign']],
+  ['配車係', ['assign', 'attdash']],
   ['道具係', ['equip', 'template']],
   ['グランド係', ['ground', 'groundhow']],
   ['会計係', ['acct']],
   ['サポート係', ['supassign', 'nightsup']],
-  ['共通', ['attdash', 'req']],
+  ['共通', ['req']],
   ['会長・副会長', ['lifein', 'lifeout']],
-  ['イベント（準備中）', ['camp', 'cup', 'nyudan', 'sotsudan', 'sanso']],
-  ['管理者', ['acctadmin', 'masters', 'stafftop', 'feedback']]
+  ['イベント（準備中）', ['camp', 'cup', 'nyudan', 'sotsudan', 'sanso']]
 ];
 function menuCardFor503_(key, byTitle){
   var c = null;
@@ -8745,10 +8760,10 @@ var staffFoldOpen_ = {};
 var MENU_MAIN_GROUPS_ = ['配信係', '配車係', '道具係'];
 function staffInnerTabSet_(t){ staffInnerTab_ = t; renderStaff_(); }
 function staffFoldToggle_(k){ staffFoldOpen_[k] = !staffFoldOpen_[k]; renderStaff_(); }
-function staffFoldHtml_(tab, cardsHtml){
+function staffFoldHtml_(tab, cardsHtml, label){
   if (!cardsHtml) return '';
   var open = !!staffFoldOpen_[tab];
-  return '<div class="card oth-card" style="margin-top:14px;"><div class="oth-hd" onclick="staffFoldToggle_(\'' + tab + '\')"><span>たまに使う</span><span class="oth-chev">' + (open ? '閉じる' : '開く ›') + '</span></div>' +
+  return '<div class="card oth-card" style="margin-top:14px;"><div class="oth-hd" onclick="staffFoldToggle_(\'' + tab + '\')"><span>' + (label || 'たまに使う') + '</span><span class="oth-chev">' + (open ? '閉じる' : '開く ›') + '</span></div>' +
     (open ? '<div class="menu-grid" style="margin-top:10px;">' + cardsHtml + '</div>' : '') + '</div>';
 }
 function campNear615_(){
@@ -8773,12 +8788,7 @@ function staffMenuHtml615_(){
     var tab = MENU_MAIN_GROUPS_.indexOf(gname) >= 0 ? 'main' : 'other';
     var keys = g[1].slice();
     var foldKeys = [];
-    if (gname === '配信係') { keys = keys.filter(function(k){ return k !== 'nightexc'; }); foldKeys.push('nightexc'); }
     if (gname === '会長・副会長') { keys = []; foldKeys = ['lifein', 'lifeout']; }
-    if (gname === 'イベント（準備中）') {
-      if (!campNear615_()) { keys = keys.filter(function(k){ return k !== 'camp'; }); foldKeys.push('camp'); }
-      if (!cupSeason615_()) { keys = keys.filter(function(k){ return k !== 'cup'; }); foldKeys.push('cup'); }
-    }
     if (keys.length) {
       var cards = keys.map(function(k){ return menuCardFor503_(k, byTitle); }).join('');
       if (cards) { tabHtml[tab] += '<div class="st-sec' + (secCount[tab] === 0 ? ' first' : '') + '">' + gname + '</div><div class="menu-grid">' + cards + '</div>'; secCount[tab]++; }
@@ -8789,10 +8799,22 @@ function staffMenuHtml615_(){
     '<button type="button" class="' + (staffInnerTab_ === 'main' ? 'primary' : 'sub') + '" style="flex:1;width:auto;" onclick="staffInnerTabSet_(\'main\')">配信・配車・道具</button>' +
     '<button type="button" class="' + (staffInnerTab_ === 'other' ? 'primary' : 'sub') + '" style="flex:1;width:auto;" onclick="staffInnerTabSet_(\'other\')">その他の係</button></div>';
   h += '<div' + (staffInnerTab_ === 'main' ? '' : ' style="display:none;"') + '>' + tabHtml.main + staffFoldHtml_('main', foldHtml.main) + '</div>';
-  h += '<div' + (staffInnerTab_ === 'other' ? '' : ' style="display:none;"') + '>' + tabHtml.other + staffFoldHtml_('other', foldHtml.other) +
-    '<div style="text-align:center;margin-top:14px;"><button class="sub" type="button" onclick="openKakari_()">係一覧（担当者）を見る</button></div>' +
+  h += '<div' + (staffInnerTab_ === 'other' ? '' : ' style="display:none;"') + '>' + tabHtml.other + staffFoldHtml_('other', foldHtml.other, '入退団ワークフロー') +
+    ((hasRole_('admin') || myRoles.indexOf('staff') >= 0) ? '<div style="text-align:center;margin-top:14px;"><button class="sub" type="button" onclick="openAdminMenu625_()">管理者メニュー</button></div>' : '') +
     '<div class="note" style="text-align:center;margin-top:16px;">Aoba Hub ' + APP_VER_ + '</div></div>';
   return h;
+}
+/* ===== 625 管理者メニュー（係メニューから分離） ===== */
+var ADMINMENU_KEYS625_ = ['acctadmin', 'masters', 'stafftop', 'feedback'];
+function openAdminMenu625_(){ renderAdminMenu625_(); showView_('adminmenu'); window.scrollTo(0, 0); }
+function renderAdminMenu625_(){
+  var box = document.getElementById('adminMenuBox'); if (!box) return;
+  var sets = staffCardSets_();
+  var byTitle = {};
+  (sets.all || []).forEach(function(c){ byTitle[c[3]] = c; });
+  var cards = ADMINMENU_KEYS625_.map(function(k){ return menuCardFor503_(k, byTitle); }).join('');
+  box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">' + '‹ 係メニュー</button>' +
+    '<div class="card" style="margin-top:10px;"><h2 style="margin-top:0;">管理者メニュー</h2><div class="menu-grid">' + cards + '</div></div>';
 }
 function staffMenuGroups_(){
   var sets = staffCardSets_();
@@ -9541,6 +9563,7 @@ var VIEW_HD_R_ = {
   attdash: ['出欠ダッシュボード', '未回答・遅刻・欠席・早退'],
   dash: ['ダッシュボード', '直近の予定の進み具合'],
   kakari: ['係一覧', '係の担当者'],
+  adminmenu: ['管理者メニュー', '管理者用'],
   ground: ['グランド予約', '予約とキャンセル期日'],
   supassign: ['サポート割当', '期間と自動割当'],
   nightsup: ['ナイターサポート', '火・木の平日ナイター'],
@@ -9585,15 +9608,15 @@ function goStaffTop_(){ if (!leaveGuardOk_('staffarea')) return; renderStaffArea
 function logoTap_(){ if (staffModeOn_()) { goStaffTop_(); return; } tabGo('pub'); }
 function showView_(v){
   curViewKey_ = v;
-  if (['planedit', 'notice', 'staffsel', 'nightexc', 'assign', 'equip'].indexOf(v) >= 0) staffInnerTab_ = 'main';
-  else if (['ground', 'groundhow', 'acct', 'supassign', 'nightsup', 'attdash', 'rolereq', 'camp', 'life', 'acctadmin', 'masters', 'feedback', 'event', 'kakari'].indexOf(v) >= 0) staffInnerTab_ = 'other';
+  if (['planedit', 'notice', 'staffsel', 'nightexc', 'assign', 'equip', 'attdash'].indexOf(v) >= 0) staffInnerTab_ = 'main';
+  else if (['ground', 'groundhow', 'acct', 'supassign', 'nightsup', 'rolereq', 'camp', 'life', 'acctadmin', 'masters', 'feedback', 'event', 'kakari', 'adminmenu'].indexOf(v) >= 0) staffInnerTab_ = 'other';
   // 【167】係メニュー（view-staff）へ戻る操作は「スタッフ専用を出る」操作でもあるので、スタッフモードを解除する
   if (v === 'staff' && staffModeOn_()) staffModeOff_();
   var msgEl = document.getElementById('msg'); if (msgEl) msgEl.style.display = 'none';
-  ['pub','detail','cars','att','support','staff','assign','staffsel','attdash','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist','coachplace','rolereq','acctadmin','notifs','nightexc','life','pwchange','camp','acct','groundhow','event','nightsup','dash','kakari'].forEach(function(k){
+  ['pub','detail','cars','att','support','staff','assign','staffsel','attdash','ground','supassign','planedit','masters','staffarea','feedback','equip','notice','stafflist','coachplace','rolereq','acctadmin','notifs','nightexc','life','pwchange','camp','acct','groundhow','event','nightsup','dash','kakari','adminmenu'].forEach(function(k){
     document.getElementById('view-' + k).classList.toggle('active', k === v);
   });
-  var tab = (v === 'detail' || v === 'cars' || v === 'notifs') ? 'pub' : ((v === 'att') ? 'support' : ((v === 'assign' || v === 'staffsel' || v === 'attdash' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist' || v === 'coachplace' || v === 'rolereq' || v === 'acctadmin' || v === 'nightexc' || v === 'life' || v === 'pwchange' || v === 'camp' || v === 'acct' || v === 'groundhow' || v === 'event' || v === 'nightsup' || v === 'kakari') ? 'staff' : v));
+  var tab = (v === 'detail' || v === 'cars' || v === 'notifs') ? 'pub' : ((v === 'att') ? 'support' : ((v === 'assign' || v === 'staffsel' || v === 'attdash' || v === 'ground' || v === 'supassign' || v === 'planedit' || v === 'masters' || v === 'staffarea' || v === 'feedback' || v === 'equip' || v === 'notice' || v === 'stafflist' || v === 'coachplace' || v === 'rolereq' || v === 'acctadmin' || v === 'nightexc' || v === 'life' || v === 'pwchange' || v === 'camp' || v === 'acct' || v === 'groundhow' || v === 'event' || v === 'nightsup' || v === 'kakari' || v === 'adminmenu') ? 'staff' : v));
   ['pub','support','dash','staff'].forEach(function(k){
     document.getElementById('btab-' + k).classList.toggle('active', k === tab);
   });
@@ -10440,7 +10463,7 @@ function renderRoleReq_(){
     rrTail_ +
     '</div>' +
     delHtml +
-    '<div class="card"><h3 style="margin:0 0 6px;">あなたの申請</h3>' + mine + '</div>';
+    '<div class="card"><h3 style="margin:0 0 6px;">あなたの申請</h3>' + mine + '</div>' + '<div style="text-align:center;margin-top:14px;"><button class="sub" type="button" onclick="openKakari_()">係一覧（担当者）を見る</button></div>';
 }
 async function roleReqSubmit_(){
   var m = document.getElementById('rrMsg');
