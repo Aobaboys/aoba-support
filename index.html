@@ -3090,17 +3090,13 @@ function dashPlanHtml_(pl, eqRows, stRows){
   var sEq = st.eqDone ? 'done' : (st.planDone ? 'now' : 'yet');
   var head = '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;"><b>' + dashDateLbl_(pl.date) + '</b><span style="font-size:12px;color:#66707c;">' + esc(dashPlace_(pl)) + '</span></div>';
   if (!st.full) {
-    if (!dashOpen_[pl.id]) {
-      return '<div class="card" style="margin-top:8px;cursor:pointer;" onclick="dashOpen_[\'' + pl.id + '\']=true; renderDash_();">' + head +
-        '<div style="font-size:12px;color:#b35c00;margin-top:6px;">いまやること：' + dashNowText_(st) + ' <span style="color:#8a94a6;">▸</span></div></div>';
-    }
     var sFin = (st.planDone && st.eqDone) ? 'done' : 'yet';
     return '<div class="card" style="margin-top:8px;">' + head +
       '<div style="display:flex;align-items:center;gap:4px;margin-top:10px;">' +
       dashStepHtml_('予定確定', sPlan, 1, oc.plan) + dashLine_(st.planDone) +
       dashStepHtml_('道具リスト確定', sEq, 2, oc.equip) + dashLine_(st.eqDone) +
       dashStepHtml_('完了', sFin, 3, '') + '</div>' +
-      '<div style="font-size:12px;color:#b35c00;margin-top:8px;">いまやること：' + dashNowText_(st) + '</div></div>';
+      '</div>';
   }
   var sConf = st.confDone ? 'done' : (st.planDone ? 'now' : 'yet');
   var sStaff = st.staffDone ? 'done' : ((st.eqDone && st.confDone) ? 'now' : 'yet');
@@ -3114,7 +3110,7 @@ function dashPlanHtml_(pl, eqRows, stRows){
     dashStepHtml_('予定確定', sPlan, 1, oc.plan) + dashLine_(st.planDone) + fork + dashLine_(st.eqDone && st.confDone) +
     dashStepHtml_('スタッフ情報', sStaff, 3, oc.staff) + dashLine_(st.staffDone) +
     dashStepHtml_('配車配信', sSent, 4, oc.sent) + '</div>' +
-    '<div style="font-size:12px;color:#b35c00;margin-top:8px;">いまやること：' + dashNowText_(st) + '</div>' + sentNote + '</div>';
+    sentNote + '</div>';
 }
 async function renderDash_(){
   var box = document.getElementById('dashBox'); if (!box) return;
@@ -3128,7 +3124,7 @@ async function renderDash_(){
   var eqBy = {}; ((r1 && r1.data) || []).forEach(function(r){ (eqBy[r.plan_id] = eqBy[r.plan_id] || []).push(r); });
   var r2 = await q_(sb.from('plan_staff').select('plan_id, group_num').in('plan_id', ids));
   var stBy = {}; ((r2 && r2.data) || []).forEach(function(r){ (stBy[r.plan_id] = stBy[r.plan_id] || []).push(r); });
-  box.innerHTML = '<p class="note" style="margin:2px 0 0;">直近の予定の進み具合です。ステップを押すと、その画面に移動します。</p>' +
+  box.innerHTML = '<p class="note" style="margin:2px 0 0;">直近の予定の進み具合です。ステップを押すと、その画面に移動します。グループが複数ある予定は、全部のグループが終わるまで完了になりません。</p>' +
     ups.map(function(pl){ return dashPlanHtml_(pl, eqBy[pl.id] || [], stBy[pl.id] || []); }).join('');
 }
 function dashGo_(kind, pid){
@@ -3695,7 +3691,7 @@ function myAttBlock615_(){
     return '<div class="mod-row" style="cursor:pointer;' + (missing ? 'background:#fdf3e3;' : '') + '" onclick="openAttFor_(\'' + p.id + '\')"><div class="mod-r1"><b>' + dashDateLbl_(p.date) + '</b><span style="margin-left:8px;">' + esc(dashPlace_(p)) + '</span>' + chip + '<span class="menu-chev">›</span></div></div>';
   }).join('');
   if (!rows) return '';
-  return '<div class="sd-h">出欠</div><div class="card">' + rows + '</div>';
+  return '<div class="sd-h">直近予定の出欠回答状況</div><div class="card">' + rows + '</div>';
 }
 function renderSupport_(){
   var box = document.getElementById('supportBox'); if (!box) return;
@@ -3738,13 +3734,21 @@ function renderSupport_(){
   var wtDone615 = mine615.length > 0 && mine615.every(function(pp){ return !!wtOf_(pp.id, ym615); });
   var wtTxt615 = !bootLoaded ? '読み込み中…' : (mine615.length ? (wtDone615 ? '報告済み' : '未報告') : '―');
   var wtCls615 = !bootLoaded ? 'wait' : (mine615.length ? (wtDone615 ? 'done' : 'warn') : 'wait');
+  var nsNext623 = null;
+  if (authUser && hasRole_('ナイターサポート')) { Object.keys(nightAssigns).sort().forEach(function(ds){ if (!nsNext623 && ds >= today && (nightAssigns[ds] || []).indexOf(authUser.id) >= 0) nsNext623 = ds; }); }
+  var nsTile623 = (authUser && hasRole_('ナイターサポート')) ? '<div class="dash-tile" onclick="openNightSup_()"><div class="st ' + (nsNext623 ? 'mid' : 'wait') + '">' + (nsNext623 ? nsDateLabel_(nsNext623) : '担当なし') + '</div><div class="sl">次のナイターサポート</div></div>' : '';
+  var wtBlock622 = '<div class="sd-h" style="margin-top:16px;">体重報告</div>' +
+    '<div class="dash-card" style="margin-bottom:16px;"><div class="dash-tiles sd-tiles" style="margin-top:0;">' +
+    '<div class="dash-tile" onclick="supGo_(\'weight\')"><div class="st ' + wtCls615 + '">' + wtTxt615 + '</div><div class="sl">今月</div></div>' +
+    '</div></div>';
   box.innerHTML =
     attBlock615 +
-    '<div class="sd-h"' + (attBlock615 ? ' style="margin-top:16px;"' : '') + '>サポートダッシュボード</div>' +
+    wtBlock622 +
+    '<div class="sd-h" style="margin-top:16px;">サポートダッシュボード</div>' +
     '<div class="dash-card" style="margin-bottom:16px;"><div class="dash-tiles sd-tiles" style="margin-top:0;">' +
-    '<div class="dash-tile" onclick="supGo_(\'weight\')"><div class="st ' + wtCls615 + '">' + wtTxt615 + '</div><div class="sl">体重報告（今月）</div></div>' +
     '<div class="dash-tile" onclick="supGo_(\'roster\')"><div class="st ' + (nextSup ? 'mid' : 'wait') + '">' + dutyTxt + '</div><div class="sl">次のサポート</div></div>' +
     '<div class="dash-tile" onclick="supGo_(\'report\')"><div class="st ' + repCls + '">' + repTxt + '</div><div class="sl">活動報告の未提出</div></div>' +
+    nsTile623 +
     (showDeclTile ? '<div class="dash-tile" onclick="supGo_(\'apply\')"><div class="st ' + declCls + '">' + declState + '</div><div class="sl">' + declLabel + '</div></div>' : '') +
     '</div></div>' +
     '<div class="menu-grid">' +
