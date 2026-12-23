@@ -645,6 +645,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .pub-car-line, .pub-car-msg { font-size: 15px; }
   .kakari-ro-banner { background: #fdf0bd; border: 1px solid #f0d9a8; color: #7a5a12; border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 700; margin-bottom: 10px; }
   .n-doc-row { display:flex; gap:6px; }
+  .card > h2:first-child, .card > h3:first-child, .card > p:first-child { margin-top: 0; }
   .eq-tpls { flex-wrap: wrap; }
   .eq-tpl { flex: none; font-size: 14px; padding: 8px 16px; }
   .eq-tpl.add { border-style: dashed; color: #1f5fa8; font-weight: bold; }
@@ -3462,9 +3463,9 @@ function renderGround_(){
   box.innerHTML = (staffModeOn_() ? '<button class="back-link" type="button" onclick="openStaffArea()">‹ スタッフ専用トップ</button>' : '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>') +
     alertHtml +
     '<div class="card" style="margin-top:10px;"><div style="display:flex;gap:8px;align-items:center;">' +
-    '<div class="seg-ro ro-ok">' +
-    '<span class="seg-it' + (gMode === 'list' ? ' on' : '') + '" onclick="gMode=\'list\'; renderGround_();">一覧</span>' +
-    '<span class="seg-it' + (gMode === 'cal' ? ' on' : '') + '" onclick="gMode=\'cal\'; renderGround_();">月</span></div>' +
+    '<div class="tabsw ro-ok" style="flex:1;margin:0;">' +
+    '<button type="button"' + (gMode === 'list' ? ' class="on"' : '') + ' onclick="gMode=\'list\'; renderGround_();">一覧</button>' +
+    '<button type="button"' + (gMode === 'cal' ? ' class="on"' : '') + ' onclick="gMode=\'cal\'; renderGround_();">月表示</button></div>' +
     (gCanEdit_() ? '<button class="primary" type="button" style="margin-left:auto;width:auto;padding:8px 14px;" onclick="gOpenForm_(\'\')">＋ 予約を追加</button>' : '') + '</div>' +
     (gMode === 'list'
       ? '<div style="margin-top:8px;">' + listHtml + '</div>'
@@ -3779,7 +3780,7 @@ function myAttBlock615_(){
   var fid = myFamId_(); if (!fid) return '';
   var mine = players[fid] || []; if (!mine.length) return '';
   var today = todayStr_();
-  var ups = plans.filter(function(p){ return p.status !== '中止' && p.date >= today; }).slice(0, 4);
+  var ups = plans.filter(function(p){ return p.status !== '中止' && p.date >= today; }).slice(0, 6);
   if (!ups.length) return '';
   var rows = ups.map(function(p){
     var attMap = att[p.id] || {};
@@ -5625,7 +5626,16 @@ function repSamePoint_(a, b){
   var na = String(a).replace(/体育館$/, ''), nb = String(b).replace(/体育館$/, '');
   return na !== '' && na === nb;
 }
+var REP_ONSITE_ = { '美東小': 1, '美東小体育館': 1, '美東小グランド': 1 };
+function repOnsiteOnly_(g){
+  var ps = (g.places || []).map(function(p){ return String(p || '').trim(); }).filter(Boolean);
+  if (!ps.length) return false;
+  if (!ps.every(function(p){ return !!REP_ONSITE_[p]; })) return false;
+  var dep = g.departure === '__other__' ? String(g.departureFree || '').trim() : String(g.departure || '').trim();
+  return dep === '' || !!REP_ONSITE_[dep];
+}
 function repRebuildLegs_(g){
+  if (repOnsiteOnly_(g)) { g.legs = []; return; }
   var pts = repPoints_(g);
   g.route = pts.slice();
   var old = {};
@@ -6100,7 +6110,9 @@ function openReportForm(ds){
         var bg = blankRepGroup_();
         bg.places = (g.places && g.places.length) ? g.places.slice() : [''];
         var meet669 = String(g.meet_place || '').trim();
-        if (meet669 === '美東小' || meet669 === '美東小体育館') bg.departure = '美東小';
+        var pls675 = bg.places.map(function(p){ return String(p || '').trim(); }).filter(Boolean);
+        if (pls675.length && pls675.every(function(p){ return !!REP_ONSITE_[p]; })) bg.departure = '';
+        else if (meet669 === '美東小' || meet669 === '美東小体育館') bg.departure = '美東小';
         else if (meet669 && meet669 !== '三角ベース駐車場') { bg.departure = '__other__'; bg.departureFree = meet669; }
         bg.vehicles = vehAll.filter(function(v){ return v.gnum ? (v.gnum === (g.num || '')) : (gi === 0); }).map(function(v){ return v.vehicle; });
         repRebuildLegs_(bg);
@@ -6134,7 +6146,7 @@ function repEdit_(id){
   var plE = null; plans.forEach(function(x){ if (x.date === repDate) plE = x; });
   if (plE) { var pgs = groups[plE.id] || []; repGroups.forEach(function(g, i){ var empty = !(g.places || []).some(function(p){ return String(p || '').trim() !== ''; }); if (empty && pgs[i] && pgs[i].places && pgs[i].places.length) g.places = pgs[i].places.slice(); }); }
   repCarNote_ = '';
-  repGroups.forEach(function(g){ if (!g.departure && !g.route.length) g.departure = '三角ベース駐車場'; repRebuildLegs_(g); });
+  repGroups.forEach(function(g){ if (!g.departure && !g.route.length && !repOnsiteOnly_(g)) g.departure = '三角ベース駐車場'; repRebuildLegs_(g); });
   supView = 'repform'; renderSupport_(); window.scrollTo(0,0); repSnap_();
 }
 function repSync_(){
@@ -6358,11 +6370,11 @@ function renderReportForm_(box){
       '<button type="button" class="sub danger" style="flex:none;" onclick="repDelDirectHome_(' + di + ')">外す</button></div>' +
       (d.name ? '<div class="hint" style="margin:2px 0 0;">この車の総距離 <span class="rp-dh-tot" data-di="' + di + '">' + repDhCarTotal_(g, d) + '</span> km</div>' : '');
   }).join('');
-  var dhHtml = '<div id="rp-dh-box" style="border:1.5px solid #f0b269;background:#fff7ef;border-radius:16px;padding:12px;margin-top:12px;">' +
+  var dhHtml = repOnsiteOnly_(g) ? '' : ('<div id="rp-dh-box" style="border:1.5px solid #f0b269;background:#fff7ef;border-radius:16px;padding:12px;margin-top:12px;">' +
     '<div style="font-weight:800;color:#8a4b00;">直帰する車</div>' +
     '<div class="field" style="margin-top:8px;"><span>区間</span><div style="padding:10px 0;">' + esc(dhFrom) + ' → 自宅</div></div>' +
     dhRows + '</div>' +
-    '<div class="btn-row"><button type="button" class="sub" onclick="repAddDirectHome_()">＋ 直帰する車を追加</button></div>';
+    '<div class="btn-row"><button type="button" class="sub" onclick="repAddDirectHome_()">＋ 直帰する車を追加</button></div>');
   var viaPlaces = (g.places || []).map(function(x){ return x.trim(); }).filter(Boolean);
   var vias = (g.vias || []).map(function(v){
     var vv = typeof v === 'string' ? { name: v, after: null } : v;
@@ -6405,6 +6417,7 @@ function renderReportForm_(box){
     '<button type="button" class="sub" onclick="repAddPlace_()">＋ 活動場所を追加</button>' +
     '<label for="rp-departure">出発地</label>' +
     '<select id="rp-departure" onchange="repSync_(); renderSupport_();">' +
+    '<option value=""' + (g.departure===''?' selected':'') + '></option>' +
     ['三角ベース駐車場', '美東小'].map(function(n){ return '<option' + (g.departure===n?' selected':'') + '>' + n + '</option>'; }).join('') +
     '<option value="__other__"' + (g.departure==='__other__'?' selected':'') + '>その他（下の欄に入力）</option></select>' +
     (g.departure === '__other__' ? '<input type="text" id="rp-departure-free" style="margin-top:8px;" value="' + esc(g.departureFree || '') + '">' : '<input type="hidden" id="rp-departure-free" value="' + esc(g.departureFree || '') + '">') +
@@ -6976,7 +6989,7 @@ function renderStaffArea_(){
   staffSubTitle_ = '';
   var box = document.getElementById('staffAreaBox'); if (!box) return;
   var today = todayStr_();
-  var upcoming = plans.filter(function(pl){ return pl.date >= today; }).sort(function(a, b){ return a.date < b.date ? -1 : 1; }).slice(0, 4);
+  var upcoming = plans.filter(function(pl){ return pl.date >= today; }).sort(function(a, b){ return a.date < b.date ? -1 : 1; }).slice(0, 6);
   var top = upcoming.map(function(pl){
     var psgT = planStaff[pl.id] || {};
     var gblocks = (groups[pl.id] || []).map(function(g){
@@ -7790,7 +7803,7 @@ function eqListHtml_(pl, g, list){
     var lbl = c.is_team_car ? (def.role || 'チーム道具車') : carDispName_(c);
     return esc(lbl) + (def.driver ? '（' + esc(def.driver) + '）' : '');
   }).join('、') : (String(g.equip_memo || '').trim() ? '道具車：' + esc(String(g.equip_memo).trim()) : '道具車は未定です');
-  html += '<div style="font-size:12px;color:#66707c;margin-top:6px;">道具車：' + eqLine + '</div>';
+  html += '<div style="font-size:14px;color:#66707c;margin-top:6px;">道具車：' + eqLine + '</div>';
   if (list.state === '下書き') {
     html += '<div class="eq-warn" style="margin-top:10px;">このリストは下書きです。道具係が「確定する」と、全員が見られるようになり、チェックを始められます。</div>';
     html += '<div style="margin-top:8px;">' + items.map(function(it){
@@ -7803,7 +7816,7 @@ function eqListHtml_(pl, g, list){
   }
   var can598 = eqCanCheck598_(pl);
   var locked = list.state === '返却完了' || staffModeOn_() || grpCancelled_(g) || !can598;
-  if (!locked) html += '<div style="font-size:12px;color:#66707c;margin-top:10px;">チェックする人：' + esc(myDisplayName_() || '') + '</div>';
+  if (!locked) html += '<div style="font-size:14px;color:#66707c;margin-top:10px;">チェックする人：' + esc(myDisplayName_() || '') + '</div>';
   if (grpCancelled_(g)) html += '<div class="eq-note" style="margin-top:10px;">このグループは中止のため、チェックはできません（見るだけです）。</div>';
   else if (!can598 && list.state === '確定') html += '<div class="eq-note" style="margin-top:10px;">チェックとコメントは、その日のサポート担当の家族と道具係（管理者を含む）だけができます。</div>';
   var stages = eqStages_(g);
