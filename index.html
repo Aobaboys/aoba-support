@@ -2758,12 +2758,27 @@ return { plan_id: pl.id, player_id: pid, car_id: asMap[pid], group_num: p? asPla
 });
 if (rows.length) { var r = await sb.from('assignments').insert(rows); if (r.error) { document.getElementById('am2').textContent = '保存できませんでした: ' + r.error.message; return;}}
 assigns[pl.id] = rows;
+var flip665 = [];
+var rolesDirty665 = asRolesDirty_();
+var eff665 = asEditedDefs || asDefs_(pl);
+var used665 = {}; Object.keys(asMap).forEach(function(pid){ if (asMap[pid]) used665[asMap[pid]] = 1; });
+eff665.forEach(function(d){ if (!d.car.is_team_car && String(d.role || '') === '選手配車' && !used665[d.carId]) flip665.push(d); });
+var prows665 = null;
+function prow665_(d, role665){ return { plan_id: pl.id, car_id: d.carId, role: role665, group_num: d.group || '', driver: d.driver || '', passengers: String(d.passengers || '').trim()? d.passengers: null, rider_count: (asRiderWork[d.carId] != null ? asRiderWork[d.carId] : (d.riderCount || 0)), updated_at: new Date().toISOString() }; }
+if (rolesDirty665) { var flipIds665 = {}; flip665.forEach(function(d){ flipIds665[d.carId] = 1; }); prows665 = eff665.map(function(d){ return prow665_(d, flipIds665[d.carId] ? '役割なし' : (d.role || '')); }); }
+else if (flip665.length) prows665 = flip665.map(function(d){ return prow665_(d, '役割なし'); });
+if (prows665 && prows665.length) {
+var pr665 = await sb.from('plan_cars').upsert(prows665, { onConflict: 'plan_id,car_id' });
+if (pr665.error) { document.getElementById('am2').textContent = '割り振りは保存しましたが、役割の保存ができませんでした: ' + pr665.error.message; return; }
+if (rolesDirty665) { asEditedDefs = null; asRiderWork = {}; }
+}
 await asReconfirm_(pl);
 var asKeep517 = asSnapshotPending_(pl);
+if (asKeep517) delete asKeep517.map;
 asDirty = false;
 await load(); openAssign(pl.id);
 asRestorePending_(asKeep517);
-var m = document.getElementById('am2'); if (m) m.textContent = wasConf2 ? '割り振りを保存しました（配車の確定は外れました。内容が決まったら、もう一度確定してください）' : '割り振りを保存しました';
+var m = document.getElementById('am2'); if (m) { m.textContent = wasConf2 ? '割り振りを保存しました（配車の確定は外れました。内容が決まったら、もう一度確定してください）' : '割り振りを保存しました'; if (flip665.length) m.textContent += '。選手が乗らなかった車 ' + flip665.length + '台（' + flip665.map(function(d){ return carDispName_(d.car); }).join('、') + '）を役割なしにしました'; }
 showMsg('割り振りを保存しました');
 }
 function runAutoAssign2_(){
