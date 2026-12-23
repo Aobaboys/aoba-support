@@ -9470,8 +9470,8 @@ function nSentBoxHtml_(){
       '<div style="font-size:12px;color:#44536a;margin-top:2px;">記録：' + esc(pl.car_notice_sent_by || '') + '</div>' +
       (canEdit ? '<button class="sub" type="button" style="margin-top:8px;" onclick="nSentClear_()">配信済みを取り消す</button>' : '') + '</div>';
   }
-  if (!canEdit) return '<p class="note" style="margin-top:10px;">配信したら、配信係がここで「配信した」を押して記録します。</p>';
-  return '<div style="margin-top:10px;"><button class="primary" type="button" style="width:100%;" onclick="nSentMark_()">配信した</button>' +
+  if (!canEdit) return '<p class="note" style="margin-top:10px;">配信したら、配信係がここで「配信完了」を押して記録します。</p>';
+  return '<div style="margin-top:10px;"><button class="primary" type="button" style="width:100%;" onclick="nSentMark_()">配信完了</button>' +
     '<p class="note" style="margin:4px 0 0;">LINEで配信できたら押してください。係ダッシュボードの「配車配信」が完了になります。</p></div>';
 }
 async function nSentMark_(){
@@ -9488,7 +9488,7 @@ async function nSentMark_(){
 async function nSentClear_(){
   if (!hasRoleEdit_('配信')) { showMsg('配車配信の記録は配信係だけができます', true); return; }
   var pl = planById_(noticePlanId); if (!pl) return;
-  if (!window.confirm('「配信した」を取り消しますか？')) return;
+  if (!window.confirm('配信完了を取り消しますか？')) return;
   var r = await sb.from('plans').update({ car_notice_sent_at: null, car_notice_sent_by: null }).eq('id', pl.id);
   if (r.error) { showMsg('更新できませんでした: ' + r.error.message, true); return; }
   pl.car_notice_sent_at = null; pl.car_notice_sent_by = null;
