@@ -7957,6 +7957,16 @@ async function eqSaveChecksCore_(){
     var r = await sb.from('eq_list_checks').insert(rows);
     if (r.error) { alert('保存できませんでした: ' + r.error.message); return false; }
   }
+  var sync657 = {};
+  Object.keys(eqLocal).forEach(function(sk){
+    sync657[sk] = {};
+    Object.keys(eqLocal[sk]).forEach(function(iid){ sync657[sk][iid] = { by: (eqLocalBy[sk] || {})[iid] || eqActor || '', at: null }; });
+  });
+  eqLChecks[list.id] = sync657;
+  if (clearFrom >= 0) {
+    var dkeys657 = stages.slice(clearFrom).map(function(sg){ return sg.key; });
+    dkeys657.forEach(function(k){ if (eqDoneMap[list.id]) delete eqDoneMap[list.id][k]; });
+  }
   return true;
 }
 async function eqSaveChecks2_(){
@@ -8017,6 +8027,8 @@ async function eqComplete2_(force){
   }
   var r = await sb.from('eq_stage_done').upsert({ list_id: list.id, stage: eqStage, by_name: actor }, { onConflict: 'list_id,stage' });
   if (r.error) { alert('保存できませんでした: ' + r.error.message); return; }
+  if (!eqDoneMap[list.id]) eqDoneMap[list.id] = {};
+  eqDoneMap[list.id][eqStage] = { by: actor, at: new Date().toISOString() };
   if (eqStage === 'return') {
     await sb.from('eq_lists').update({ state: '返却完了', done_by: actor, done_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', list.id);
   }
