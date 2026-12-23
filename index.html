@@ -1239,6 +1239,7 @@ var staffAvail = {}, saStaffId = '', saEdit = {}, saPreviewId = '';
 var feedback = [], eqItems = [], eqChecks = {}, eqReqs = [], eqPlanId = '', ridersM = [], pendingReqN = 0;
 var eqThreads = {}, eqMsgs = [], eqInboxOpen = {}, eqrPlanId = '', curViewKey_ = 'pub';
 var noticePlanId = '', savMonth = '', slMonth = '', fbOpen = false;
+var noticeKind_ = '';
 var noticeText = '', noticeReason = '雨の為', noticeStatus = '', noticeStatusOk = true;
 var noticeTextPlan_ = '', noticeCancelSel_ = null;
 var absenceContacts = [];
@@ -3176,7 +3177,7 @@ function dashPlanHtml_(pl, eqRows, stRows){
   var fork = '<div class="dfork646">' + dashFork646_('道具リスト確定', sEq, oc.equip, eqSub) + dashFork646_('配車確定', sConf, oc.assign, confSub) + '</div>';
   var sentExtra = '';
   if (st.sentDone) sentExtra = '<div class="dsub646" style="margin-top:2px;">' + (dashTime649_(pl.car_notice_sent_at) ? dashTime649_(pl.car_notice_sent_at) + '・' : '') + esc(pl.car_notice_sent_by || '') + ' が記録しました</div>';
-  else if (sSent === 'now' && canSent) sentExtra = '<button type="button" class="dsent646" onclick="event.stopPropagation();dashGo_(\'sent\',\'' + pl.id + '\')">配信した</button>';
+  
   return '<div class="dcard646">' + head + bar +
     dashStep646_('予定確定', sPlan, oc.plan, st.planDone ? timeSub(pl.confirmed_at) : '', false) + fork +
     dashStep646_('スタッフ情報', sStaff, oc.staff, st.staffDone ? timeSub(tStaff) : '', false) +
@@ -3204,21 +3205,7 @@ function dashGo_(kind, pid){
   else if (kind === 'equip') { var gs = (groups[pid] || []).filter(function(g){ return !grpCancelled_(g); }); openEquipFor_(pid, gs.length ? (gs[0].num || '') : ''); }
   else if (kind === 'assign') { openAssign(pid); }
   else if (kind === 'staff') { ssPlanId = pid; openStaffSel_(); }
-  else if (kind === 'sent') { dashSent_(pid); }
-}
-async function dashSent_(pid){
-  if (!hasRoleEdit_('配信')) { showMsg('配車配信の記録は配信係だけができます', true); return; }
-  var pl = planById_(pid); if (!pl) return;
-  if (pl.car_notice_sent_at) {
-    if (!window.confirm('「配信した」を取り消しますか？')) return;
-    var r1 = await sb.from('plans').update({ car_notice_sent_at: null, car_notice_sent_by: null }).eq('id', pid);
-    if (r1.error) { showMsg('更新できませんでした: ' + r1.error.message, true); return; }
-  } else {
-    if (!window.confirm('配車のお知らせをLINEで配信しましたか？\n配信した場合はOKを押してください（記録されます）。')) return;
-    var r2 = await sb.from('plans').update({ car_notice_sent_at: new Date().toISOString(), car_notice_sent_by: myDisplayName_() }).eq('id', pid);
-    if (r2.error) { showMsg('更新できませんでした: ' + r2.error.message, true); return; }
-  }
-  await refreshPlans_(); renderDash_();
+  else if (kind === 'sent') { openNoticeFor_(pid, true); }
 }
 /* ===== 614 係一覧（自動作成） ===== */
 var kakariRoles_ = [];
@@ -8591,7 +8578,7 @@ function dashNightOpen_(pid){
 }
 var dcPlanId = '';
 function openAttFor_(pid){ curAtt = pid; tabGo('att'); }
-function openNoticeFor_(pid){ if (curViewKey_ === 'planedit' && peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; if (!enterKakariRole_('notice', function(){ openNoticeFor_(pid); })) return; noticePlanId = pid; renderNotice_(); showView_('notice'); window.scrollTo(0,0); }
+function openNoticeFor_(pid, autoCar){ if (curViewKey_ === 'planedit' && peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; if (!enterKakariRole_('notice', function(){ openNoticeFor_(pid, autoCar); })) return; noticePlanId = pid; renderNotice_(); showView_('notice'); window.scrollTo(0,0); if (autoCar) { var plA = planById_(pid); if (plA && !isNight2_(plA)) makeNotice2_(); } }
 function openNoticeChange_(pid){ if (curViewKey_ === 'planedit' && peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; if (!enterKakariRole_('notice', function(){ openNoticeChange_(pid); })) return; noticePlanId = pid; renderNotice_(); showView_('notice'); window.scrollTo(0,0); makeNoticeChange_(); }
 function menuCard_(cls, icon, icCls, title, sub, onclick, badge, cardCls){
   // 【185】チップはタイトル横の inline ではなく、カード右上の .menu-card-chips に置いて全カードで位置を統一する
@@ -9472,11 +9459,47 @@ function cancelStateHtml_(pl){
   return '<p class="note">予定そのものを中止にする（取り消しも）ときは、予定入力画面の「予定の中止」から操作してください。ここでは中止文だけを作ります。</p>';
 }
 // 【191】配信文作成画面のタイトル選択肢（候補＋現在のタイトルが候補に無ければ追加して保持する）
+function nSentBoxHtml_(){
+  if (noticeKind_ !== 'car' || !noticeText) return '';
+  var pl = planById_(noticePlanId); if (!pl) return '';
+  var canEdit = hasRoleEdit_('配信');
+  if (pl.car_notice_sent_at) {
+    var t = dashTime649_(pl.car_notice_sent_at);
+    return '<div style="margin-top:10px;background:#e5f2e5;border-radius:10px;padding:10px 12px;">' +
+      '<div style="font-weight:bold;">✅ 配車のお知らせは配信済みです' + (t ? '（' + t + '）' : '') + '</div>' +
+      '<div style="font-size:12px;color:#44536a;margin-top:2px;">記録：' + esc(pl.car_notice_sent_by || '') + '</div>' +
+      (canEdit ? '<button class="sub" type="button" style="margin-top:8px;" onclick="nSentClear_()">配信済みを取り消す</button>' : '') + '</div>';
+  }
+  if (!canEdit) return '<p class="note" style="margin-top:10px;">配信したら、配信係がここで「配信した」を押して記録します。</p>';
+  return '<div style="margin-top:10px;"><button class="primary" type="button" style="width:100%;" onclick="nSentMark_()">配信した</button>' +
+    '<p class="note" style="margin:4px 0 0;">LINEで配信できたら押してください。係ダッシュボードの「配車配信」が完了になります。</p></div>';
+}
+async function nSentMark_(){
+  if (!hasRoleEdit_('配信')) { showMsg('配車配信の記録は配信係だけができます', true); return; }
+  var pl = planById_(noticePlanId); if (!pl) return;
+  if (!window.confirm('配車のお知らせをLINEで配信しましたか？\n配信した場合はOKを押してください（記録されます）。')) return;
+  var now = new Date().toISOString();
+  var r = await sb.from('plans').update({ car_notice_sent_at: now, car_notice_sent_by: myDisplayName_() }).eq('id', pl.id);
+  if (r.error) { showMsg('更新できませんでした: ' + r.error.message, true); return; }
+  pl.car_notice_sent_at = now; pl.car_notice_sent_by = myDisplayName_();
+  var sbx = document.getElementById('n-sent-box'); if (sbx) sbx.innerHTML = nSentBoxHtml_();
+  nSetStatus_('配信を記録しました。', true);
+}
+async function nSentClear_(){
+  if (!hasRoleEdit_('配信')) { showMsg('配車配信の記録は配信係だけができます', true); return; }
+  var pl = planById_(noticePlanId); if (!pl) return;
+  if (!window.confirm('「配信した」を取り消しますか？')) return;
+  var r = await sb.from('plans').update({ car_notice_sent_at: null, car_notice_sent_by: null }).eq('id', pl.id);
+  if (r.error) { showMsg('更新できませんでした: ' + r.error.message, true); return; }
+  pl.car_notice_sent_at = null; pl.car_notice_sent_by = null;
+  var sbx = document.getElementById('n-sent-box'); if (sbx) sbx.innerHTML = nSentBoxHtml_();
+  nSetStatus_('配信の記録を取り消しました。', true);
+}
 function renderNotice_(){
 var box = document.getElementById('noticeBox'); if (!box) return;
 var pl = planById_(noticePlanId);
 if (!pl && plans.length) { var t = todayStr_(); var act = plans.filter(function(x){ return x.status !== '中止'; }); var src = act.length ? act : plans; var nx = src.filter(function(x){ return x.date >= t; })[0]; pl = nx || src[src.length - 1]; noticePlanId = pl.id; }
-if (pl && noticeTextPlan_ !== pl.id) { noticeText = ''; noticeStatus = ''; noticeCancelSel_ = null; noticeTextPlan_ = pl.id; }
+if (pl && noticeTextPlan_ !== pl.id) { noticeText = ''; noticeStatus = ''; noticeCancelSel_ = null; noticeTextPlan_ = pl.id; noticeKind_ = ''; }
 var gs = pl? (groups[pl.id] || []): [];
 var titleNight = !!(pl && pl.is_night);
 box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
@@ -9496,6 +9519,7 @@ box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'st
 '<textarea id="n-text" class="notice" rows="14" readonly placeholder="ここに配信文が出ます"></textarea>' +
 '<div style="height:8px"></div>' +
 '<button class="sub" type="button" onclick="copyNotice_()">コピーする</button>' +
+'<div id="n-sent-box">' + nSentBoxHtml_() + '</div>' +
 '<div style="height:16px"></div>' +
 '<h3>中止文を作る</h3>' +
 '<label class="field"><span>中止の理由</span><input type="text" id="n-cancel-reason" value="' + esc(noticeReason) + '" onchange="noticeReason=this.value"></label>' +
@@ -9529,20 +9553,21 @@ function nSetText_(t, okMsg){
   if (ta) ta.value = noticeText;
   if (!noticeText) { nSetStatus_('配信文が作れませんでした。予定を選び直して、もう一度押してください。', false); return; }
   nSetStatus_(okMsg + ' 下の欄に配信文が出ています。', true);
+  var sbx659 = document.getElementById('n-sent-box'); if (sbx659) sbx659.innerHTML = nSentBoxHtml_();
 }
 function makeNotice1_(){
 if (!hasRole_('配信')) { requireRole_('配信', function(){ makeNotice1_(); }); return; }
 var pl = planById_(noticePlanId); if (!pl) return;
 if (pl.status === '中止') { nSetStatus_('この予定は中止になっています。配信文は作れません。', false); return; }
 var night = isNight2_(pl);
-nSetText_(night? genNightNotice_(pl): genNotice1_(pl), night? 'ナイター文を作りました。': '週末予定を作りました。');
+noticeKind_ = 'plan'; nSetText_(night? genNightNotice_(pl): genNotice1_(pl), night? 'ナイター文を作りました。': '週末予定を作りました。');
 }
 function makeNoticeChange_(){
 if (!hasRole_('配信')) { requireRole_('配信', function(){ makeNoticeChange_(); }); return; }
 var pl = planById_(noticePlanId); if (!pl) return;
 if (pl.status === '中止') { nSetStatus_('この予定は中止になっています。配信文は作れません。', false); return; }
 var night = isNight2_(pl);
-nSetText_(night? genNightNotice_(pl, PLAN_TITLES[2]): genNotice1_(pl, PLAN_TITLES[2]), '変更のお知らせを作りました。');
+noticeKind_ = 'change'; nSetText_(night? genNightNotice_(pl, PLAN_TITLES[2]): genNotice1_(pl, PLAN_TITLES[2]), '変更のお知らせを作りました。');
 }
 function makeNotice2_(){
 if (!hasRole_('配信')) { requireRole_('配信', function(){ makeNotice2_(); }); return; }
@@ -9556,7 +9581,7 @@ if (chk.absent && chk.absent.length) parts.push('欠席なのに割当済み：'
 if (parts.length) {
   if (!window.confirm('漏れチェックで問題があります。\n' + parts.join('\n') + '\n\nそれでも配信文を表示しますか？（警告は配信文には入りません）')) return;
 }
-nSetText_(genNotice2_(pl), '配車のお知らせを作りました。');
+noticeKind_ = 'car'; nSetText_(genNotice2_(pl), '配車のお知らせを作りました。');
 }
 function makeCancel_(){
 if (!hasRole_('配信')) { requireRole_('配信', function(){ makeCancel_(); }); return; }
@@ -9568,7 +9593,7 @@ document.querySelectorAll('.n-cancel-g:checked').forEach(function(el){ keys.push
 if (!keys.length) { alert('中止するグループを選んでください。'); return;}
 }
 noticeReason = document.getElementById('n-cancel-reason').value;
-nSetText_(genCancelNotice_(pl, keys, noticeReason), '中止文を作りました。');
+noticeKind_ = 'cancel'; nSetText_(genCancelNotice_(pl, keys, noticeReason), '中止文を作りました。');
 }
 function copyNotice_(){
 var ta = document.getElementById('n-text');
