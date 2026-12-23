@@ -645,6 +645,9 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .pub-car-line, .pub-car-msg { font-size: 15px; }
   .kakari-ro-banner { background: #fdf0bd; border: 1px solid #f0d9a8; color: #7a5a12; border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 700; margin-bottom: 10px; }
   .n-doc-row { display:flex; gap:6px; }
+  .eq-tpls { flex-wrap: wrap; }
+  .eq-tpl { flex: none; font-size: 14px; padding: 8px 16px; }
+  .eq-tpl.add { border-style: dashed; color: #1f5fa8; font-weight: bold; }
   .n-doc-row button { flex:1; height:42px; border-radius:10px; font-size:14px; font-weight:700; margin:0; padding:0 4px; width:auto; }
   .aa-req-role { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1.5px solid #dfe4ec; border-radius:12px; margin-top:8px; font-size:16px; font-weight:700; }
   .aa-req-role input { width:20px; height:20px; }
@@ -1583,6 +1586,7 @@ return out;
 }
 function pubCarHtml_(pl){
 if (pl.is_night) return '';
+if (confs[pl.id]) return '';
 var dl = attDeadlineLabel_(pl);
 if (!dl) return '';
 var targets = pubCarTargets_(pl);
@@ -3204,7 +3208,7 @@ async function renderDash_(){
   box.innerHTML = '<p class="note">読み込み中…</p>';
   await refreshPlans_();
   var t = todayStr_();
-  var ups = plans.filter(function(p){ return p.date >= t && p.status !== '中止'; }).slice(0, 4);
+  var ups = plans.filter(function(p){ return p.date >= t && p.status !== '中止'; }).slice(0, 6);
   if (!ups.length) { box.innerHTML = '<p class="note">直近の予定がありません</p>'; return; }
   var ids = ups.map(function(p){ return p.id; });
   var r1 = await q_(sb.from('eq_lists').select('plan_id, group_num, state, confirmed_at').in('plan_id', ids));
@@ -5612,7 +5616,14 @@ function repPoints_(g){
   vias.forEach(function(v){ if (v.after === 0) pts.push(v.name.trim()); });
   places.forEach(function(pn, i){ pts.push(pn); if (i + 1 < places.length) vias.forEach(function(v){ if (v.after === i + 1) pts.push(v.name.trim()); }); });
   vias.forEach(function(v){ if (v.after == null || v.after >= places.length) pts.push(v.name.trim()); });
-  return pts.filter(Boolean);
+  var ptsF = [];
+  pts.filter(Boolean).forEach(function(p){ if (!ptsF.length || !repSamePoint_(ptsF[ptsF.length - 1], p)) ptsF.push(p); });
+  return ptsF;
+}
+function repSamePoint_(a, b){
+  if (a === b) return true;
+  var na = String(a).replace(/体育館$/, ''), nb = String(b).replace(/体育館$/, '');
+  return na !== '' && na === nb;
 }
 function repRebuildLegs_(g){
   var pts = repPoints_(g);
@@ -6088,6 +6099,9 @@ function openReportForm(ds){
       repGroups = gs.map(function(g, gi){
         var bg = blankRepGroup_();
         bg.places = (g.places && g.places.length) ? g.places.slice() : [''];
+        var meet669 = String(g.meet_place || '').trim();
+        if (meet669 === '美東小' || meet669 === '美東小体育館') bg.departure = '美東小';
+        else if (meet669 && meet669 !== '三角ベース駐車場') { bg.departure = '__other__'; bg.departureFree = meet669; }
         bg.vehicles = vehAll.filter(function(v){ return v.gnum ? (v.gnum === (g.num || '')) : (gi === 0); }).map(function(v){ return v.vehicle; });
         repRebuildLegs_(bg);
         return bg;
@@ -6283,7 +6297,7 @@ function renderReportForm_(box){
   var pl = null; plans.forEach(function(x){ if (x.date === repDate) pl = x; });
   if (pl) {
     (planCarRows[pl.id] || []).forEach(function(pc){ var nm = pc.driver || ''; if (nm && carCand.indexOf(nm) < 0) carCand.push(nm); });
-    cars.forEach(function(c){ if (c.label && carCand.indexOf(c.label) < 0) carCand.push(c.label); });
+    cars.forEach(function(c){ var nm = carDispName_(c); if (nm && carCand.indexOf(nm) < 0) carCand.push(nm); });
   }
   staffList.forEach(function(s){ if (carCand.indexOf(s.name) < 0) carCand.push(s.name); });
   var placeInputs = g.places.map(function(pv){
@@ -7776,7 +7790,7 @@ function eqListHtml_(pl, g, list){
     var lbl = c.is_team_car ? (def.role || 'チーム道具車') : carDispName_(c);
     return esc(lbl) + (def.driver ? '（' + esc(def.driver) + '）' : '');
   }).join('、') : (String(g.equip_memo || '').trim() ? '道具車：' + esc(String(g.equip_memo).trim()) : '道具車は未定です');
-  html += '<div style="font-size:12px;color:#66707c;margin-top:6px;">担当：' + eqLine + '</div>';
+  html += '<div style="font-size:12px;color:#66707c;margin-top:6px;">道具車：' + eqLine + '</div>';
   if (list.state === '下書き') {
     html += '<div class="eq-warn" style="margin-top:10px;">このリストは下書きです。道具係が「確定する」と、全員が見られるようになり、チェックを始められます。</div>';
     html += '<div style="margin-top:8px;">' + items.map(function(it){
@@ -7789,7 +7803,7 @@ function eqListHtml_(pl, g, list){
   }
   var can598 = eqCanCheck598_(pl);
   var locked = list.state === '返却完了' || staffModeOn_() || grpCancelled_(g) || !can598;
-  if (!locked) html += '<div style="font-size:12px;color:#66707c;margin-top:10px;">チェックする人：<span style="font-size:16px;font-weight:700;color:#1c2733;">' + esc(myDisplayName_() || '') + '</span>（ログイン中のアカウントで記録）</div>';
+  if (!locked) html += '<div style="font-size:12px;color:#66707c;margin-top:10px;">チェックする人：' + esc(myDisplayName_() || '') + '</div>';
   if (grpCancelled_(g)) html += '<div class="eq-note" style="margin-top:10px;">このグループは中止のため、チェックはできません（見るだけです）。</div>';
   else if (!can598 && list.state === '確定') html += '<div class="eq-note" style="margin-top:10px;">チェックとコメントは、その日のサポート担当の家族と道具係（管理者を含む）だけができます。</div>';
   var stages = eqStages_(g);
@@ -8240,7 +8254,7 @@ function eqEditHtml_(pl, g){
       '<div style="font-size:12px;color:#66707c;margin:2px 0 8px;">テンプレートは新規追加して登録できます。既存のテンプレートの名前、内容を変更できます。</div>' +
       '<div class="eq-tpls">' + eqTplNames_().map(function(t){
         return '<div class="eq-tpl' + (e.tplOrig === t ? ' cur' : '') + '" onclick="eqTplPick2_(\'' + t + '\')">' + esc(t) + '</div>';
-      }).join('') + '<div class="eq-tpl" onclick="eqTplNew_()">＋ 追加</div></div>' +
+      }).join('') + '<div class="eq-tpl add" onclick="eqTplNew_()">＋ 追加</div></div>' +
       '<label class="field"><span>テンプレート名</span><input type="text" id="eq-tpl-name" oninput="eqEditDirty_=true; eqEdit.tplName = this.value" placeholder="例：練習" value="' + esc(e.tplName) + '"></label>';
   } else {
     html += '<div style="display:flex;align-items:center;gap:8px;"><div style="font-weight:bold;font-size:15px;flex:1;">道具リストを作る</div>' + eqBadge2_('下書き') + '</div>' +
