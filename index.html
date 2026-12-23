@@ -856,6 +856,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .acct-tbl tr.tot td { font-weight:700; border-top:2px solid #c9d4e4; }
   .tb-lb { display: block; font-size: 11.5px; line-height: 1.25; }
   #staffTabBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; background: linear-gradient(120deg, #09392d 0%, #0c4a3e 60%, #127a5f 100%); box-shadow: 0 -2px 10px rgba(10,20,40,.25); padding-bottom: env(safe-area-inset-bottom); }
+  #staffBootWait651 { position: fixed; inset: 0; z-index: 990; background: #f4f7fa; display: none; align-items: center; justify-content: center; color: #44536a; font-size: 14px; }
   #staffTabBar .tb-in { display: flex; max-width: 560px; margin: 0 auto; }
   .stab { flex: 1; background: none; border: none; color: rgba(255,255,255,.55); font-family: inherit; font-size: 14px; padding: 8px 2px 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; }
   .stab.active { color: #fff; font-weight: 800; }
@@ -1133,7 +1134,8 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   </div>
 </div>
 <div id="staffBackBar" style="display:none;"><button type="button" onclick="goStaffTop_()">スタッフ専用トップに戻る</button></div>
-<div id="staffTabBar" style="display:none;"><div class="tb-in"><button type="button" class="stab" id="stab-top" onclick="goStaffTop_()"><span class="st-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6.5 9.5V20h11V9.5"/></svg></span><span class="tb-lb">トップ</span></button><button type="button" class="stab" id="stab-avail" onclick="openStaffAvail()"><span class="st-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M9 15.5l2 2 4-4.5"/></svg></span><span class="tb-lb">予定入力</span></button><button type="button" class="stab" id="stab-list" onclick="openStaffList()"><span class="st-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.4"/><path d="M3.5 19.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><path d="M15.5 5.4a3.4 3.4 0 0 1 0 5.9M17.8 15.3c1.5.7 2.4 2 2.7 4.2"/></svg></span><span class="tb-lb">一覧</span></button></div></div>
+<div id="staffBootWait651"><div>読み込み中…</div></div>
+<div id="staffTabBar" style="display:none;"><div class="tb-in"><button type="button" class="stab" id="stab-top" onclick="goStaffTop_()"><span class="st-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6.5 9.5V20h11V9.5"/></svg></span><span class="tb-lb">トップ</span></button><button type="button" class="stab" id="stab-team" onclick="staffPub_()"><span class="st-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M9 15.5l2 2 4-4.5"/></svg></span><span class="tb-lb">チーム予定</span></button><button type="button" class="stab" id="stab-list" onclick="openStaffList()"><span class="st-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.4"/><path d="M3.5 19.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><path d="M15.5 5.4a3.4 3.4 0 0 1 0 5.9M17.8 15.3c1.5.7 2.4 2 2.7 4.2"/></svg></span><span class="tb-lb">スタッフ予定</span></button><button type="button" class="stab" id="stab-att" onclick="openAttDash_()"><span class="st-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9.5 4.5v-1h5v1"/><path d="M9 13.5l2 2 4-4.5"/></svg></span><span class="tb-lb">選手出欠</span></button></div></div>
 <div id="supPrintOverlay"></div>
 
 <div id="placeModal" style="display:none;position:fixed;inset:0;background:rgba(20,30,45,.55);z-index:200;overflow:auto;padding:60px 16px 16px;">
@@ -3274,14 +3276,27 @@ function renderAttDash_(){
   var pl = planById_(adPlanId);
   if (!pl) { box.innerHTML = '<p class="note">予定がありません。</p>'; return; }
   if (staffModeOn_()) {
-    var srows = '';
+    var canSeeTest654 = hasRole_('admin') || !!((famById_(myFamId_()) || {}).is_test);
+    var ent654 = [];
     families.forEach(function(f){
-      (players[f.id] || []).forEach(function(p){
-        var s = (att[pl.id] || {})[p.id] || '未回答';
-        var scls = s === '欠席' ? 'absent' : (s === '遅刻' ? 'late' : (s === '早退' ? 'early' : (s === '未回答' ? 'wait' : '')));
-        var sp = '<span class="att-pill ' + scls + '"' + (scls ? '' : ' style="background:#2e9e5b;"') + '>' + esc(s) + '</span>';
-        srows += '<div class="att-row"><div class="nm">' + esc(p.name) + '</div>' + sp + '</div>';
-      });
+      if (f.is_test && !canSeeTest654) return;
+      (players[f.id] || []).forEach(function(p){ ent654.push({ f: f, p: p }); });
+    });
+    ent654.sort(function(a, b){
+      var ka = a.f.is_test ? 9999 : (Number(a.f.kiki) || 9998);
+      var kb = b.f.is_test ? 9999 : (Number(b.f.kiki) || 9998);
+      if (ka !== kb) return ka - kb;
+      var c = famCmp_(a.f, b.f); if (c) return c;
+      return String(a.p.name) < String(b.p.name) ? -1 : 1;
+    });
+    var srows = ''; var lastK654 = null;
+    ent654.forEach(function(e){
+      var kk = e.f.is_test ? 'テスト' : (e.f.kiki ? String(e.f.kiki) + '期' : '期なし');
+      if (kk !== lastK654) { srows += '<div class="kiki-hd-div">' + esc(kk) + '</div>'; lastK654 = kk; }
+      var s = (att[pl.id] || {})[e.p.id] || '未回答';
+      var scls = s === '欠席' ? 'absent' : (s === '遅刻' ? 'late' : (s === '早退' ? 'early' : (s === '未回答' ? 'wait' : '')));
+      var sp = '<span class="att-pill ' + scls + '"' + (scls ? '' : ' style="background:#2e9e5b;"') + '>' + esc(s) + '</span>';
+      srows += '<div class="att-row"><div class="nm">' + esc(e.p.name) + '</div>' + sp + '</div>';
     });
     box.innerHTML = '<button class="back-link" type="button" onclick="openStaffArea()">‹ スタッフ専用トップ</button>' +
       '<div style="margin-top:10px;">' + attPlanCardHtml_(pl).replace('class="att-pcard-chg">', 'class="att-pcard-chg ro-ok" onclick="adPickerOpen_()">') + '</div>' +
@@ -6884,7 +6899,7 @@ function staffPassOk_(){
   var g = document.getElementById('passGate');
   if (g && pgRole_ === 'page' && g.style.display !== 'none') { g.style.display = 'none'; pgCb_ = null; }
 }
-function openStaffArea(){ requireRole_('staff', function(){ staffPassOk_(); staffModeSet_(); staffIconApply_(); renderStaffArea_(); showView_('staffarea'); window.scrollTo(0,0); }); }
+function openStaffArea(){ requireRole_('staff', function(){ staffPassOk_(); staffModeSet_(); staffIconApply_(); renderStaffArea_(); showView_('staffarea'); staffBootWaitOff651_(); window.scrollTo(0,0); }); }
 function staffDates_(){
   var out = [], d = new Date(); d.setHours(0,0,0,0);
   for (var i=0;i<21;i++){
@@ -6921,7 +6936,8 @@ function shiftMonth_(ym, delta){
 function renderStaffArea_(){
   staffSubTitle_ = '';
   var box = document.getElementById('staffAreaBox'); if (!box) return;
-  var upcoming = dashPlans_();
+  var today = todayStr_();
+  var upcoming = plans.filter(function(pl){ return pl.date >= today; }).sort(function(a, b){ return a.date < b.date ? -1 : 1; }).slice(0, 4);
   var top = upcoming.map(function(pl){
     var psgT = planStaff[pl.id] || {};
     var gblocks = (groups[pl.id] || []).map(function(g){
@@ -6934,26 +6950,21 @@ function renderStaffArea_(){
       '<div style="flex:1;min-width:0;">' + pubStatusBadge_(pl) + gblocks + '</div></div></div>';
   }).join('');
   var eqOpen = eqOpenCount_();
-  // 【161】大きな名前カードは廃止（ユーザ名はヘッダーのエンブレム下に出る）
   box.innerHTML = '<div class="st-sec first">直近の予定</div>' + (top || '<p class="note">直近の予定はありません。</p>') +
     '<div class="st-div"></div><div class="st-sec">スタッフメニュー</div>' +
     '<div class="menu-grid">' +
     menuCard_('mc-purple', '🗓️', 'p', 'スタッフ予定入力', '自分の予定を入力', 'openStaffAvail()') +
-    menuCard_('mc-green', '👥', 'g', 'スタッフ予定一覧', '参加可能なスタッフを見る', 'openStaffList()') +
     menuCard_('mc-green', '🧭', 'g', 'コーチ配置', '活動への配置を決める', 'openCoachPlace()', '<span class="ro-chip">ヘッドコーチ</span>') +
-    menuCard_('mc-blue', '⚖️', 'b', '体重一覧', '選手の体重を確認', 'openWeightList_()') +
+    menuCard_('mc-orange', '🧰', 'o', '道具リスト', 'リストの確認', 'openEquip()') +
     menuCard_('mc-purple', '📩', 'p', '道具リクエスト', '道具係へ頼みたいことを書く' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEqReq()') +
     '</div>' +
-    '<div class="st-div"></div><div class="st-sec">メニュー</div>' +
+    '<div class="st-div"></div><div class="st-sec">その他情報</div>' +
     '<div class="menu-grid">' +
-    menuCard_('mc-blue', '📅', 'b', 'チーム予定', '', 'staffPub_()', '<span class="ro-chip">閲覧のみ</span>') +
-    menuCard_('mc-blue', '📋', 'b', '出欠ダッシュボード', '出欠状況を一覧で確認', 'openAttDash_()', '<span class="ro-chip">閲覧のみ</span>') +
-    menuCard_('mc-orange', '🧰', 'o', '道具リスト', 'リストの確認', 'openEquip()', '<span class="ro-chip">閲覧のみ</span>') +
-    menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '', 'openGround()', '<span class="ro-chip">閲覧のみ</span>') +
+    menuCard_('mc-blue', '⚖️', 'b', '体重一覧', '選手の体重を確認', 'openWeightList_()') +
+    menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '', 'openGround()') +
     '</div>' +
     '<div class="note" style="text-align:center;margin-top:12px;">Aoba Hub ' + APP_VER_ + '</div>' +
     '<div style="text-align:center;margin-top:12px;"><button class="sub" type="button" onclick="location.reload()">アプリを再読み込み</button></div>' +
-    // 【184】スタッフ専用トップにもログアウト導線を置く（係メニュー最下部と同じ形式・実アカウントでログイン中の時のみ表示）
     ((authUser && !isAnonUser_()) ? '<div style="text-align:center;margin-top:10px;"><a href="javascript:void(0)" onclick="staffAreaLogout_()" style="font-size:12px;color:#66707c;">ログアウト</a></div>' : '');
 }
 function openStaffAvail(){
@@ -7220,28 +7231,22 @@ function openStaffList(){
 function slMonthNav_(delta){ slMonth = shiftMonth_(slMonth, delta); renderStaffList_(); }
 function renderStaffList_(){
   var box = document.getElementById('staffListBox'); if (!box) return;
-  var dates = monthDates_(slMonth);
-  var rows = dates.map(function(ds){
-    var parts = [];
-    Object.keys(staffAvail).forEach(function(sid){
-      var a = staffAvail[sid] && staffAvail[sid][ds];
-      if (a && a.status === '参加') { var st = staffById_(sid); if (st) parts.push({ name: st.name, memo: a.memo || '' }); }
-    });
-    var inner;
-    if (parts.length) {
-      var memos = parts.filter(function(p){ return !!p.memo; }).map(function(p){
-        return '<div class="sav-memo-line">' + esc(staffLabel_(p.name)) + '：' + esc(p.memo) + '</div>';
-      }).join('');
-      inner = '<div class="sav-count">参加 ' + parts.length + '名</div>' +
-        '<div class="sav-pills">' + parts.map(function(p){ return '<span class="mpill done">' + esc(staffLabel_(p.name)) + '</span>'; }).join('') + '</div>' + memos;
-    } else {
-      inner = '<div class="sav-count" style="color:#9aa7b5;">参加の回答なし</div>';
-    }
-    return '<div class="sav-row">' + dateBlock_(ds) + '<div class="sav-main">' + inner + '</div></div>';
+  var list = plans.filter(function(pl){ return (pl.date || '').slice(0, 7) === slMonth; }).sort(function(a, b){ return a.date < b.date ? -1 : 1; });
+  var rows = list.map(function(pl){
+    var psgT = planStaff[pl.id] || {};
+    var gblocks = (groups[pl.id] || []).map(function(g){
+      var canc = grpCancelled_(g);
+      var names = (psgT[g.num || ''] || {}).staff_names || [];
+      var pills = canc ? '<span style="color:#9aa7b5;">中止</span>' : (names.length ? names.map(function(n){ return '<span class="mpill done">' + esc(staffLabel_(n)) + '</span>'; }).join(' ') : '<span style="color:#9aa7b5;">まだ配置なし</span>');
+      return '<div class="att-pcard-g stafftop-g">' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
+        '<div style="margin:1px 0 7px 16px;">' + pills + '</div>';
+    }).join('');
+    return '<div class="card" style="margin-bottom:10px;"><div style="display:flex;gap:12px;">' + dateBlock_(pl.date) +
+      '<div style="flex:1;min-width:0;">' + pubStatusBadge_(pl) + gblocks + '</div></div></div>';
   }).join('');
   box.innerHTML = '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="openStaffArea();return false;">‹ スタッフ専用トップ</a></div>' +
     monthNav_(slMonth, 'slMonthNav_') +
-    (rows || '<p class="note">対象日がありません。</p>');
+    (rows || '<p class="note">この月の予定はありません。</p>');
 }
 /* ===== 道具リクエスト専用画面（スタッフ専用トップから） ===== */
 function eqrPosterName_(){ return myDisplayName_() || 'スタッフ'; }
@@ -9649,6 +9654,8 @@ function hdSet_(t, sub){
   var hdS = document.getElementById('hdSub'); if (hdS) hdS.textContent = t;
 }
 var staffSubTitle_ = '';
+function staffBootWaitOn651_(){ var el = document.getElementById('staffBootWait651'); if (el) el.style.display = 'flex'; }
+function staffBootWaitOff651_(){ var el = document.getElementById('staffBootWait651'); if (el) el.style.display = 'none'; }
 function staffModeOn_(){ try { return sessionStorage.getItem('repro_staff_mode') === '1'; } catch (e) { return false; } }
 function staffEntryWanted_(){
   try {
@@ -9666,7 +9673,7 @@ function staffHashClear_(){ try { if ((location.hash || '') === '#staff') histor
 // 【167】スタッフモードの明示解除。セッション終了に頼ると、プロセスが生きている間の開き直しでスタッフ画面に戻ってしまう
 function staffModeOff_(){ try { sessionStorage.removeItem('repro_staff_mode'); } catch (e) {} staffHashClear_(); staffChromeSync_(); }
 function staffPub_(){ showView_('pub'); window.scrollTo(0, 0); }
-function staffChromeSync_(){ var on = staffModeOn_(); document.body.classList.toggle('staff-mode', on); var bar = document.getElementById('staffBackBar'); if (bar) bar.style.display = 'none'; document.body.classList.toggle('staff-away', on); var sb = document.getElementById('staffTabBar'); if (sb) { sb.style.display = on ? 'block' : 'none'; if (on) { var act = curViewKey_ === 'stafflist' ? 'list' : (curViewKey_ === 'staffarea' ? (staffSubTitle_ === 'スタッフ予定入力' ? 'avail' : 'top') : ''); ['top','avail','list'].forEach(function(k){ var b = document.getElementById('stab-' + k); if (b) b.classList.toggle('active', k === act); }); } } famBarSync_(); }
+function staffChromeSync_(){ var on = staffModeOn_(); document.body.classList.toggle('staff-mode', on); var bar = document.getElementById('staffBackBar'); if (bar) bar.style.display = 'none'; document.body.classList.toggle('staff-away', on); var sb = document.getElementById('staffTabBar'); if (sb) { sb.style.display = on ? 'block' : 'none'; if (on) { var act = curViewKey_ === 'stafflist' ? 'list' : (curViewKey_ === 'pub' ? 'team' : (curViewKey_ === 'attdash' ? 'att' : (curViewKey_ === 'staffarea' ? 'top' : ''))); ['top','team','list','att'].forEach(function(k){ var b = document.getElementById('stab-' + k); if (b) b.classList.toggle('active', k === act); }); } } famBarSync_(); }
 function goStaffTop_(){ if (!leaveGuardOk_('staffarea')) return; renderStaffArea_(); showView_('staffarea'); window.scrollTo(0, 0); }
 function logoTap_(){ if (staffModeOn_()) { goStaffTop_(); return; } tabGo('pub'); }
 function showView_(v){
@@ -9758,7 +9765,7 @@ async function bootSession_(){
 }
 function isAnonUser_(){ return !!(authUser && authUser.is_anonymous); }
 /* ===== 【278】全面ログイン制：未ログインならログインゲートを出す ===== */
-function showLoginGate_(){
+function showLoginGate_(){ staffBootWaitOff651_();
   if (staffEntryWanted_()) authTitleRole_ = 'staff';
   authDlgOpen_('このツールは登録済みアカウント専用です。管理者から受け取ったログインIDとパスワードを入力してください。');
   var d = document.getElementById('authDlg'); if (d) d.classList.add('gate-mode');
@@ -11532,7 +11539,7 @@ async function load(){
   maybeShowFamPicker_();
   if (staffEntryWanted_()) {
     var staffIv_ = setInterval(function(){ if (authReady_) { clearInterval(staffIv_); openStaffArea(); } }, 300);
-    setTimeout(function(){ clearInterval(staffIv_); if (!authReady_ && !staffModeOn_()) showMsg('スタッフ専用画面を開けませんでした。通信状態を確認して、スタッフ用リンクから開き直してください。', true); }, 20000);
+    setTimeout(function(){ clearInterval(staffIv_); staffBootWaitOff651_(); if (!authReady_ && !staffModeOn_()) showMsg('スタッフ専用画面を開けませんでした。通信状態を確認して、スタッフ用リンクから開き直してください。', true); }, 20000);
   }
 }
 async function loadHistory_(){
@@ -11572,7 +11579,7 @@ bootSessionP_.then(function(sess){
   else { showLoginGate_(); }
 });
 initAuth_();
-if (staffEntryWanted_()) staffIconApply_();
+if (staffEntryWanted_()) { staffIconApply_(); staffBootWaitOn651_(); }
 var h = location.hash.replace('#',''); if (['att','support'].indexOf(h) >= 0) tabGo(h); else if (h === 'staff' && !staffEntryWanted_()) tabGo('staff');
 </script>
 </body>
