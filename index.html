@@ -698,6 +698,32 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   #view-staff .st-sec.first { margin-top: 14px; }
   #view-staff .st-sec { font-size: 15px; }
 .dash-tile.halftile{ flex:0 0 calc(50% - 3px); }
+.dcard646{ background:#fff; border-radius:18px; box-shadow:0 6px 20px rgba(31,58,95,.09); padding:14px 14px 10px; margin-top:10px; }
+.dhead646{ display:flex; gap:12px; align-items:center; }
+.dplace646{ font-size:15px; font-weight:700; }
+.dmem646{ font-size:12px; color:#66707c; margin-top:2px; }
+.ddone646{ margin-left:auto; flex:none; font-size:12px; font-weight:700; color:#177245; background:#e3f3e8; border-radius:10px; padding:3px 9px; }
+.dpbar646{ height:6px; border-radius:3px; background:#edf1f6; margin:12px 0 4px; overflow:hidden; }
+.dpbar646 i{ display:block; height:100%; border-radius:3px; background:linear-gradient(90deg,#2e9e5b,#57b877); }
+.dstep646{ display:flex; gap:12px; position:relative; padding:7px 0; }
+.dstep646:before{ content:""; position:absolute; left:12px; top:36px; bottom:-4px; width:2px; background:#e3e9f1; }
+.dstep646.last:before{ display:none; }
+.dnode646{ width:26px; height:26px; border-radius:50%; flex:none; text-align:center; line-height:26px; font-size:14px; z-index:1; background:#fff; }
+.dnode646.done{ background:#2e9e5b; color:#fff; }
+.dnode646.now{ border:2px solid #f08c00; color:#f08c00; box-shadow:0 0 0 5px rgba(240,140,0,.14); font-weight:800; line-height:23px; }
+.dnode646.yet{ border:2px solid #ccd4de; color:#b6bfca; line-height:23px; }
+.dsname646{ font-size:15px; font-weight:700; padding-top:2px; }
+.dsname646.yet{ color:#9aa3af; font-weight:600; }
+.dsname646.now{ color:#b45f00; }
+.dfork646{ display:flex; gap:8px; margin:2px 0 2px 38px; }
+.dfstep646{ flex:1; display:flex; gap:8px; align-items:center; background:#f7f9fc; border:1px solid #e7edf4; border-radius:12px; padding:8px 10px; }
+.dfstep646 .dnode646{ width:22px; height:22px; line-height:21px; font-size:12px; }
+.dfstep646 .dnode646.now, .dfstep646 .dnode646.yet{ line-height:18px; }
+.dfstep646 .dsname646{ font-size:13px; padding-top:0; }
+.dsub646{ font-size:11px; color:#66707c; }
+.dsent646{ margin-top:6px; background:#f08c00; color:#fff; border:none; font:inherit; font-weight:700; font-size:13px; border-radius:999px; padding:7px 18px; cursor:pointer; }
+#btab-dash .tb-lb{ white-space:nowrap; font-size:10.5px; }
+
   .tabsw { display: flex; gap: 4px; border-bottom: 2px solid #d7dfe9; margin: 2px 0 10px; }
   .tabsw button { flex: 1; width: auto; border: none; background: transparent; color: #66707c; font: inherit; font-weight: 700; padding: 9px 6px 7px; border-radius: 12px 12px 0 0; margin-bottom: -2px; cursor: pointer; box-shadow: none; }
   .tabsw button.on { background: #1f3a5f; color: #fff; }
@@ -1102,7 +1128,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   <div class="tb-in">
     <button type="button" id="btab-pub" class="btab active" onclick="tabGo('pub')"><span class="tb-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span><span class="tb-lb">予定</span></button>
     <button type="button" id="btab-support" class="btab" onclick="tabGo('support')"><span class="tb-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.4"/><path d="M3.5 19.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><path d="M15.5 5.4a3.4 3.4 0 0 1 0 5.9M17.8 15.3c1.5.7 2.4 2 2.7 4.2"/></svg></span><span class="tb-lb">マイページ</span></button>
-    <button type="button" id="btab-dash" class="btab" onclick="tabGo('dash')"><span class="tb-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M2.5 20h19"/></svg></span><span class="tb-lb">ダッシュボード</span></button>
+    <button type="button" id="btab-dash" class="btab" onclick="tabGo('dash')"><span class="tb-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M2.5 20h19"/></svg></span><span class="tb-lb">係ダッシュボード</span></button>
     <button type="button" id="btab-staff" class="btab" onclick="tabGo('staff')"><span class="tb-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="7" height="7" rx="1.8"/><rect x="13" y="4" width="7" height="7" rx="1.8"/><rect x="4" y="13" width="7" height="7" rx="1.8"/><rect x="13" y="13" width="7" height="7" rx="1.8"/></svg></span><span class="tb-lb">係メニュー</span></button>
   </div>
 </div>
@@ -1853,7 +1879,7 @@ function pubStatusBadge_(pl){
   if (pl.status === '中止') return '<span class="pub-badge chushi">中止</span>';
   if (pubHasUpdate_(pl)) return '<span class="pub-badge koushin">更新あり</span>';
   if (pl.status === '暫定') return '<span class="pub-badge zantei">暫定</span>';
-  if (pl.status === '確定') return '<span class="pub-badge kakutei">確定</span>';
+  if (pl.status === '確定') return '<span class="pub-badge kakutei">予定確定</span>';
   return '';
 }
 function catTagHtml_(cats){
@@ -2734,7 +2760,7 @@ var asKeep517 = asSnapshotPending_(pl);
 asDirty = false;
 await load(); openAssign(pl.id);
 asRestorePending_(asKeep517);
-var m = document.getElementById('am2'); if (m) m.textContent = wasConf2 ? '割り振りを保存しました（確定済みのまま、保護者に再通知されます）' : '割り振りを保存しました';
+var m = document.getElementById('am2'); if (m) m.textContent = wasConf2 ? '割り振りを保存しました（配車の確定は外れました。内容が決まったら、もう一度確定してください）' : '割り振りを保存しました';
 showMsg('割り振りを保存しました');
 }
 function runAutoAssign2_(){
@@ -3086,6 +3112,25 @@ function dashDateLbl_(ds){
   var d = new Date(ds + 'T00:00:00');
   return (d.getMonth() + 1) + '/' + d.getDate() + '（' + WEEKDAYS[d.getDay()] + '）';
 }
+function dashMembers646_(pl){
+  var gs = (groups[pl.id] || []).filter(function(g){ return !grpCancelled_(g); });
+  var ms = [];
+  gs.forEach(function(g){ var m = String(g.members_note || '').split('\n').map(function(x){ return x.trim(); }).filter(function(x){ return x !== ''; }); if (m.length) ms.push(m.join('、')); });
+  return ms.join('・');
+}
+function dashNode646_(state){
+  if (state === 'done') return '<div class="dnode646 done">✓</div>';
+  if (state === 'now') return '<div class="dnode646 now">!</div>';
+  return '<div class="dnode646 yet">・</div>';
+}
+function dashStep646_(label, state, onclick, extra, last){
+  return '<div class="dstep646' + (last ? ' last' : '') + '"' + (onclick ? ' style="cursor:pointer;" onclick="' + onclick + '"' : '') + '>' + dashNode646_(state) +
+    '<div><div class="dsname646 ' + state + '">' + label + '</div>' + (extra || '') + '</div></div>';
+}
+function dashFork646_(label, state, onclick, sub){
+  return '<div class="dfstep646"' + (onclick ? ' style="cursor:pointer;" onclick="' + onclick + '"' : '') + '>' + dashNode646_(state) +
+    '<div><div class="dsname646 ' + state + '">' + label + '</div>' + (sub ? '<div class="dsub646">' + sub + '</div>' : '') + '</div></div>';
+}
 function dashPlanHtml_(pl, eqRows, stRows){
   var st = dashStepsFor_(pl, eqRows, stRows);
   var canSent = hasRoleEdit_('配信');
@@ -3096,31 +3141,36 @@ function dashPlanHtml_(pl, eqRows, stRows){
     staff: "dashGo_('staff','" + pl.id + "')",
     sent: canSent ? "dashGo_('sent','" + pl.id + "')" : ''
   };
+  var gs = (groups[pl.id] || []).filter(function(g){ return !grpCancelled_(g); });
+  var mem = dashMembers646_(pl);
+  var allDone = st.full ? (st.planDone && st.eqDone && st.confDone && st.staffDone && st.sentDone) : (st.planDone && st.eqDone);
+  var doneN = st.full ? [st.planDone, st.eqDone, st.confDone, st.staffDone, st.sentDone].filter(Boolean).length : [st.planDone, st.eqDone].filter(Boolean).length;
+  var total = st.full ? 5 : 2;
+  var pct = Math.round(doneN * 100 / total);
+  var head = '<div class="dhead646">' + dateBlock_(pl.date) + '<div style="flex:1;min-width:0;"><div class="dplace646">' + esc(dashPlace_(pl)) + '</div>' + (mem ? '<div class="dmem646">' + esc(mem) + '</div>' : '') + '</div>' + (allDone ? '<div class="ddone646">完了</div>' : '') + '</div>';
+  var bar = '<div class="dpbar646"><i style="width:' + pct + '%;"></i></div>';
   var sPlan = st.planDone ? 'done' : 'now';
   var sEq = st.eqDone ? 'done' : (st.planDone ? 'now' : 'yet');
-  var head = '<div ><b>' + dashDateLbl_(pl.date) + '</b><span style="font-size:12px;color:#66707c;margin-left:8px;">' + esc(dashPlace_(pl)) + '</span></div>';
   if (!st.full) {
-    var sFin = (st.planDone && st.eqDone) ? 'done' : 'yet';
-    return '<div class="card" style="margin-top:8px;">' + head +
-      '<div style="display:flex;align-items:center;gap:4px;margin-top:10px;">' +
-      dashStepHtml_('予定確定', sPlan, 1, oc.plan) + dashLine_(st.planDone) +
-      dashStepHtml_('道具リスト確定', sEq, 2, oc.equip) + dashLine_(st.eqDone) +
-      dashStepHtml_('完了', sFin, 3, '') + '</div>' +
+    return '<div class="dcard646">' + head + bar +
+      dashStep646_('予定確定', sPlan, oc.plan, '', false) +
+      dashStep646_('道具リスト確定', sEq, oc.equip, '', true) +
       '</div>';
   }
   var sConf = st.confDone ? 'done' : (st.planDone ? 'now' : 'yet');
   var sStaff = st.staffDone ? 'done' : ((st.eqDone && st.confDone) ? 'now' : 'yet');
   var sSent = st.sentDone ? 'done' : (st.staffDone ? 'now' : 'yet');
-  var fork = '<div style="border:1.5px dashed #b9cfea;border-radius:12px;padding:6px 8px;display:flex;flex-direction:column;gap:6px;">' +
-    dashParHtml_('道具リスト確定', sEq, oc.equip) + dashParHtml_('配車確定', sConf, oc.assign) +
-    '<div style="font-size:10px;color:#8a94a6;text-align:center;">どちらが先でもOK</div></div>';
-  var sentNote = st.sentDone ? '<div style="font-size:11px;color:#66707c;margin-top:6px;">配車配信：' + esc(pl.car_notice_sent_by || '') + ' が記録しました</div>' : '';
-  return '<div class="card" style="margin-top:8px;">' + head +
-    '<div style="display:flex;align-items:center;gap:4px;margin-top:10px;">' +
-    dashStepHtml_('予定確定', sPlan, 1, oc.plan) + dashLine_(st.planDone) + fork + dashLine_(st.eqDone && st.confDone) +
-    dashStepHtml_('スタッフ情報', sStaff, 3, oc.staff) + dashLine_(st.staffDone) +
-    dashStepHtml_('配車配信', sSent, 4, oc.sent) + '</div>' +
-    sentNote + '</div>';
+  var eqSub = st.eqDone ? (gs.length > 1 ? '両グループ済み' : '') : (sEq === 'now' ? 'いまここ' : '');
+  var confSub = sConf === 'now' ? 'いまここ' : '';
+  var fork = '<div class="dfork646">' + dashFork646_('道具リスト確定', sEq, oc.equip, eqSub) + dashFork646_('配車確定', sConf, oc.assign, confSub) + '</div>';
+  var sentExtra = '';
+  if (st.sentDone) sentExtra = '<div class="dsub646" style="margin-top:2px;">' + esc(pl.car_notice_sent_by || '') + ' が記録しました</div>';
+  else if (sSent === 'now' && canSent) sentExtra = '<button type="button" class="dsent646" onclick="event.stopPropagation();dashGo_(\'sent\',\'' + pl.id + '\')">配信した</button>';
+  return '<div class="dcard646">' + head + bar +
+    dashStep646_('予定確定', sPlan, oc.plan, '', false) + fork +
+    dashStep646_('スタッフ情報', sStaff, oc.staff, '', false) +
+    dashStep646_('配車配信', sSent, oc.sent, sentExtra, true) +
+    '</div>';
 }
 async function renderDash_(){
   var box = document.getElementById('dashBox'); if (!box) return;
@@ -3306,7 +3356,7 @@ function adPick_(i){
   adPlanId = pl.id; adFilter = ''; adPickerClose_(); renderAttDash_();
 }
 async function clearConfirm_(pid){ await sb.from('car_confirmations').delete().eq('plan_id', pid); delete confs[pid];}
-async function asReconfirm_(pl){ if (!confs[pl.id]) return; var now = new Date().toISOString(); var r = await sb.from('car_confirmations').upsert({ plan_id: pl.id, confirmed_at: now }, { onConflict: 'plan_id' }); if (!r.error) confs[pl.id] = now; }
+async function asReconfirm_(pl){ if (confs[pl.id]) { await clearConfirm_(pl.id); } if (pl.car_notice_sent_at) { await sb.from('plans').update({ car_notice_sent_at: null, car_notice_sent_by: null }).eq('id', pl.id); pl.car_notice_sent_at = null; pl.car_notice_sent_by = null; } }
 var gMode = 'list', gStatus = '抽選待ち';
 function openGround(){
   // 【154②】グランド予約は誰でも参照OK（ログイン不要で開ける）。編集はグランド係だけ（画面側で出し分ける）
@@ -8727,7 +8777,7 @@ function renderWeightList_(){
 var MENU_TITLE_503_ = { planedit: '予定入力', notice: '配信文作成', staffsel: 'スタッフ割当', nightexc: '例外日設定', assign: '配車割当', equip: '道具リスト', template: '道具リストテンプレート管理', ground: 'グランド予約', acct: '会計', supassign: 'サポート割当', nightsup: 'ナイターサポート', attdash: '出欠ダッシュボード', req: '係申請と一覧', camp: '合宿', lifein: '入団ワークフロー', lifeout: '退団ワークフロー', acctadmin: 'アカウント申請承認', masters: 'マスタ管理', stafftop: 'スタッフ専用ページ', feedback: 'ご意見箱' };
 var MENU_GROUPS_503_ = [
   ['配信係', ['planedit', 'notice', 'staffsel', 'nightexc']],
-  ['配車係', ['assign', 'attdash']],
+  ['配車係', ['assign']],
   ['道具係', ['equip', 'template']],
   ['グランド係', ['ground', 'groundhow']],
   ['会計係', ['acct']],
@@ -9561,7 +9611,7 @@ var VIEW_HD_R_ = {
   assign: ['配車割当', '車と役割・割振り'],
   staffsel: ['スタッフ割当', 'グループごとに選ぶ'],
   attdash: ['出欠ダッシュボード', '未回答・遅刻・欠席・早退'],
-  dash: ['ダッシュボード', '直近の予定の進み具合'],
+  dash: ['係ダッシュボード', '直近の予定の進み具合'],
   kakari: ['係一覧', '係の担当者'],
   adminmenu: ['管理者メニュー', '管理者用'],
   ground: ['グランド予約', '予約とキャンセル期日'],
