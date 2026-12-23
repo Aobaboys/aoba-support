@@ -2231,12 +2231,12 @@ var sup = asSupportFams_(pl);
 var defs = [];
 availCars_(pl.id).forEach(function(c){
 var sv = saved[c.id];
-defs.push({ carId: c.id, car: c, role: sv? (sv.role || ''): (c.is_team_car? 'チーム道具車': '選手配車'), group: sv? (sv.group_num || ''): '', driver: sv? (sv.driver || ''): '', support:!!(c.family_id && sup[c.family_id]), passengers: sv? (sv.passengers || ''): '', riderCount: sv? (sv.rider_count || 0): 0});
+defs.push({ carId: c.id, car: c, role: sv? (sv.role || ''): (c.is_team_car? 'チーム道具車': '選手配車'), group: sv? (sv.group_num || ''): '', driver: sv? (sv.driver || ''): '', support:!!(c.family_id && sup[c.family_id]), passengers: sv? (sv.passengers || ''): '', riderCount: sv? (sv.rider_count || 0): 0, saved: !!sv });
 delete saved[c.id];
 });
 Object.keys(saved).forEach(function(cid){
 var c = cars.filter(function(x){ return x.id === cid;})[0]; if (!c) return;
-defs.push({ carId: cid, car: c, role: saved[cid].role || '', group: saved[cid].group_num || '', driver: saved[cid].driver || '', support:!!(c.family_id && sup[c.family_id]), passengers: saved[cid].passengers || '', riderCount: saved[cid].rider_count || 0});
+defs.push({ carId: cid, car: c, role: saved[cid].role || '', group: saved[cid].group_num || '', driver: saved[cid].driver || '', support:!!(c.family_id && sup[c.family_id]), passengers: saved[cid].passengers || '', riderCount: saved[cid].rider_count || 0, saved: true });
 });
 return asExcludeTeamDriverFam_(defs);
 }
@@ -5096,16 +5096,11 @@ function renderPlanEdit_(){
     peGroups.map(peGroupHtml_).join('') +
     '<button class="sub" type="button" onclick="peAddGroup_()">＋ グループを追加</button>' +
     '<p class="note">活動場所は「＋ 活動場所を追加」で増やせます。場所名はマスタの候補からも選べます。</p>' +
-    '<label class="field"><span>状態（あとから変えられます）</span></label>' +
-    '<div class="st-toggle">' +
-      '<button type="button" class="' + (peStatus==='暫定'?'on-z':'') + '" onclick="peStatus=\'暫定\'; peSync_(); renderPlanEdit_();">暫定</button>' +
-      '<button type="button" class="' + (peStatus==='確定'?'on-k':'') + '" onclick="peStatus=\'確定\'; peSync_(); renderPlanEdit_();">確定</button>' +
-    '</div>' +
-    '<p class="note">新しい予定は「暫定」で保存し、内容が固まったら「確定」に切り替えます。「更新あり」が出るのは、確定したあとに内容が変わったときだけです。</p>' +
+    '<p class="note">「下書き保存」は途中までで保存できます。「保存して確定」は、場所・活動概要・集合時間・集合場所・メンバー（と、サポートのグループ選択）が入っている時だけ押せます。</p>' +
     // 【199】サポートのグループ割当ては配信文作成から予定入力へ移動。保存済みの予定・グループに対してだけ出す
     // （新規作成中は pl が無いので出ない。複数グループ＋その日のサポートが居る時だけ supOverrideHtml_ が中身を返す）
     (pl ? '<div id="pe-support-groups">' + supOverrideHtml_(pl) + '</div>' : '') +
-    '<div class="att-savebar"><button class="primary" type="button" id="peSaveBtn" onclick="savePlan_()">予定を保存する</button></div>' +
+    '<div class="att-savebar" style="display:flex;gap:8px;"><button class="sub" type="button" id="peSaveDraftBtn" style="flex:1;" onclick="savePlanAs_(\'暫定\')">下書き保存</button><button class="primary" type="button" id="peSaveConfBtn" style="flex:1;" onclick="savePlanAs_(\'確定\')">保存して確定</button></div>' +
     '<p class="note" id="pem" style="margin:6px 0 0;"></p>' +
     (pl ? '<div style="margin-top:8px;"><button class="sub" type="button" style="width:100%;" onclick="openNoticeFor_(\'' + peId + '\')">この予定の配信文を作る</button></div>' : '') +
     (pl ? '<div style="height:8px"></div><button class="danger" type="button" onclick="peDelete_()">この予定を削除する</button>' : '') +
@@ -5160,7 +5155,7 @@ function peGroupCancelHtml_(){
       '<div style="flex:1;font-weight:bold;">' + nm + '</div>' +
       '<button class="sub danger" type="button" onclick="peGroupCancel_(' + i + ')">このグループを中止にする</button></div>';
   }).join('');
-  return '<div style="margin-top:14px;"><h4 style="margin:0 0 2px;">グループごとの中止</h4><p class="note" style="margin:0;">一部のグループだけ中止にできます。中止にしたグループの出欠・配車・道具のデータは消えず、中止を取り消すと元に戻ります。「予定を保存する」を押すと反映されます。</p>' + rows + '</div>';
+  return '<div style="margin-top:14px;"><h4 style="margin:0 0 2px;">グループごとの中止</h4><p class="note" style="margin:0;">一部のグループだけ中止にできます。中止にしたグループの出欠・配車・道具のデータは消えず、中止を取り消すと元に戻ります。「下書き保存」か「保存して確定」を押すと反映されます。</p>' + rows + '</div>';
 }
 function peSyncGCancel_(){ peGroups.forEach(function(g, i){ var el = document.getElementById('pe-gcancel-' + i); if (el) g.cancelReason = el.value; }); }
 function peGroupCancel_(i){ peSync_(); peSyncGCancel_(); peGroups[i].status = '中止'; if (!peGroups[i].cancelReason) peGroups[i].cancelReason = '雨の為'; renderPlanEdit_(); }
@@ -5349,10 +5344,38 @@ function peAlert_(text){
   document.body.appendChild(d);
 }
 // 【359】保存の二度押し防止（保存中はボタンを無効化し、処理同士の競合を防ぐ）
+function peConfirmCheck_(){
+  peSync_();
+  var miss = [];
+  peGroups.forEach(function(g, gi){
+    if (g.status === '中止') return;
+    var lbl = peGroups.length > 1 ? ('グループ' + ((g.num && g.num !== '?') ? g.num : (gi + 1)) + 'の') : '';
+    if (!g.places.some(function(p){ return String(p || '').trim(); })) miss.push(lbl + '場所');
+    if (!g.cats.length) miss.push(lbl + '活動概要');
+    if (!String(g.time || '').trim()) miss.push(lbl + '集合時間');
+    if (!String(g.meet || '').trim()) miss.push(lbl + '集合場所');
+    if (!String(g.members || '').trim()) miss.push(lbl + 'メンバー');
+  });
+  var pl = peId ? planById_(peId) : null;
+  if (pl && document.querySelector('#pe-support-groups input.n-sup-radio')) {
+    var rows = supAssign.filter(function(a){ return a.date === pl.date; });
+    if (rows.some(function(a){ return !peSupgChosen_(a.family_id); })) miss.push('サポートのグループ選択');
+  }
+  return miss;
+}
+function savePlanAs_(st){
+  peSync_();
+  peStatus = st;
+  if (st === '確定') {
+    var miss = peConfirmCheck_();
+    if (miss.length) { peAlert_('確定に必要な情報が入っていません：' + miss.join('、') + '。下書き保存はできます。'); return; }
+  }
+  savePlan_();
+}
 async function savePlan_(){
   if (peSaving) return;
   peSaving = true;
-  var btn = document.getElementById('peSaveBtn'); if (btn) btn.disabled = true;
+  var btn = document.getElementById('peSaveDraftBtn'); if (btn) btn.disabled = true; var btnC = document.getElementById('peSaveConfBtn'); if (btnC) btnC.disabled = true;
   try {
     if (peId && !pePlanDirty_() && supGroupsDirty_() && (hasRole_('サポート') || hasRole_('配信') || hasRole_('admin'))) {
       var plS = planById_(peId);
@@ -5364,7 +5387,7 @@ async function savePlan_(){
     }
     await savePlanBody_();
   }
-  finally { peSaving = false; var b2 = document.getElementById('peSaveBtn'); if (b2) b2.disabled = false; }
+  finally { peSaving = false; var b2 = document.getElementById('peSaveDraftBtn'); if (b2) b2.disabled = false; var b3 = document.getElementById('peSaveConfBtn'); if (b3) b3.disabled = false; }
 }
 async function savePlanBody_(){
   peSync_(); peSyncGCancel_();
@@ -5436,7 +5459,6 @@ async function savePlanBody_(){
 }
 async function peDelete_(){
   if (!peId) return;
-  if (peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して続けますか？')) return;
   var pl = planById_(peId);
   var label = pl ? dateLabel_(pl.date) : '';
   if (!window.confirm(label + ' の予定を削除しますか？ 出欠・配車のデータも一緒に消えます。')) return;
@@ -5461,6 +5483,7 @@ async function peDelete_(){
   var r = await sb.from('plans').delete().eq('id', pid);
   if (r.error) { alert('削除できませんでした: ' + r.error.message); return; }
   peId = '';
+  peSnapshot = null; peSnapshotPlan = null;
   await load(); openPlanEdit('');
 }
 async function setPlanStatus_(st){
@@ -9260,7 +9283,7 @@ if (pgk!== null && pgk!== '' && noCarKeys[pgk]) return;
 });
 var defs = asDefs_(pl);
 function carGroupKey_(def, passengers){
-if (def.car.is_team_car) return nNormGroup_(def.group || '');
+if (def.car.is_team_car) { var tk660 = nNormGroup_(def.group || ''); var keys660 = []; gs.forEach(function(g, i){ if (!grpCancelled_(g)) keys660.push(nGroupKey_(g, i)); }); if (tk660 && keys660.indexOf(tk660) >= 0) return tk660; return keys660.length ? keys660[0] : tk660; }
 if (passengers && passengers.length) { var k = nPlayerGroupKey_(pl, passengers[0]); if (k!== null) return k;}
 var ps = players[def.car.family_id] || [];
 for (var i = 0; i < ps.length; i++) { var k2 = nPlayerGroupKey_(pl, ps[i]); if (k2!== null) return k2;}
@@ -9272,13 +9295,14 @@ var passengers = byCar[def.carId];
 var car = def.car;
 if (car.is_team_car) {
 var tmemo = String(def.driver || '').trim();
-if (tmemo) {
-var tls = ['【' + (def.role || 'チーム道具車') + '】', '運転：' + tmemo];
+if (tmemo || def.saved) {
+var tls = ['【' + (def.role || 'チーム道具車') + '】'];
+if (tmemo) tls.push('運転：' + tmemo);
 if (passengers && passengers.length) tls.push(passengers.map(function(p){ return p.name;}).join('･'));
 return tls;
 }
 }
-if (!passengers ||!passengers.length) return null;
+if ((!passengers ||!passengers.length) && !(def.saved && EQUIP_ROLES.indexOf(String(def.role || '').split('・')[0]) >= 0)) return null;
 var header;
 if (car.is_team_car) header = def.role || 'チーム道具車';
 else {
@@ -9287,7 +9311,8 @@ var surname = fam? fam.name: '';
 var driver = nDriverLabel_(pl, car);
 header = '【' + surname + driver + '車' + (def.role && def.role !== '選手配車' ? '・' + def.role : '') + '】';
 }
-var ls = [header, passengers.map(function(p){ return p.name;}).join('･')];
+var ls = [header];
+if (passengers && passengers.length) ls.push(passengers.map(function(p){ return p.name;}).join('･'));
 if (!car.is_team_car && car.family_id) {
 var rider = riderLabel2_(pl.id, car.family_id);
 if (rider) ls.push(rider);
@@ -9329,10 +9354,12 @@ lines.push('');
 lines.push('■スタッフ');
 var sflines = nStaffLines_(pl, g);
 if (sflines.length) { sflines.forEach(function(l){ lines.push(l);}); lines.push('');} else lines.push('');
-defs.forEach(function(def){
+var ordered660 = defs.slice().sort(function(a, b){ return (b.car.is_team_car ? 1 : 0) - (a.car.is_team_car ? 1 : 0); });
+ordered660.forEach(function(def){
 var passengers = byCar[def.carId];
 var teamDriven = def.car.is_team_car && String(def.driver || '').trim()!== '';
-if ((!passengers ||!passengers.length) &&!teamDriven) return;
+var savedEquip660 = !!def.saved && EQUIP_ROLES.indexOf(String(def.role || '').split('・')[0]) >= 0;
+if ((!passengers ||!passengers.length) &&!teamDriven &&!savedEquip660) return;
 if (carGroupKey_(def, passengers)!== gkey) return;
 usedCars[def.carId] = true;
 var ls = carBlock_(def);
@@ -9509,10 +9536,9 @@ box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'st
 
 '<div id="n-nightcar">' + (pl? nightcarHtml_(pl): '') + '</div>' +
 '<div class="n-doc-row">' +
-'<button class="primary" type="button" onclick="makeNotice1_()">予定</button>' +
-'<button class="sub" type="button" onclick="makeNoticeChange_()">変更</button>' +
-'<div style="height:8px"></div>' +
-(titleNight? '': '<button class="sub" type="button" onclick="makeNotice2_()">配車</button>') +
+'<button id="n-btn-plan" class="primary" type="button" onclick="makeNotice1_()">予定のお知らせ</button>' +
+'<button id="n-btn-change" class="sub" type="button" onclick="makeNoticeChange_()">変更のお知らせ</button>' +
+(titleNight? '': '<button id="n-btn-car" class="sub" type="button" onclick="makeNotice2_()">配車のお知らせ</button>') +
 '</div>' +
 '<p class="note">タップすると、そのお知らせ文が下に出ます。見出しは種類ごとに決まります（予定は通常／ナイターで自動、変更は『予定変更のお知らせ』固定）。配車は、漏れチェックで問題があると先に警告が出ます（警告は配信文には入りません）。</p>' +
 '<p class="note" id="n-gen-status" style="display:' + (noticeStatus? 'block': 'none') + ';margin:4px 0;color:' + (noticeStatusOk? '#2e7d32': '#b03a3a') + ';font-weight:bold;">' + esc(noticeStatus) + '</p>' +
@@ -9532,6 +9558,7 @@ box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'st
 '<div class="ro-ok" id="n-picker" style="display:none;"><div class="att-pick-dim" onclick="nPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 4px;">予定を選ぶ</h3><p class="note" style="margin:0 0 8px;">配信文を作る予定を選んでください</p><div id="n-picker-list"></div></div></div>';
 var ta = document.getElementById('n-text');
 if (ta) ta.value = noticeText;
+nBtnSync_();
 }
 function noticeCancelOff_(key){ return !!(noticeCancelSel_ && noticeCancelSel_.planId === noticePlanId && noticeCancelSel_.keys.indexOf(key) < 0); }
 function noticeCancelToggle_(el){
@@ -9547,12 +9574,21 @@ function nSetStatus_(msg, ok){
   var st = document.getElementById('n-gen-status');
   if (st) { st.style.display = 'block'; st.style.color = ok? '#2e7d32': '#b03a3a'; st.textContent = msg; }
 }
+function nBtnSync_(){
+  var map = { 'n-btn-plan': 'plan', 'n-btn-change': 'change', 'n-btn-car': 'car' };
+  Object.keys(map).forEach(function(id){
+    var b = document.getElementById(id); if (!b) return;
+    var on = noticeKind_ === map[id] || (noticeKind_ === '' && id === 'n-btn-plan');
+    b.className = on ? 'primary' : 'sub';
+  });
+}
 function nSetText_(t, okMsg){
   noticeText = t || '';
   var ta = document.getElementById('n-text');
   if (ta) ta.value = noticeText;
-  if (!noticeText) { nSetStatus_('配信文が作れませんでした。予定を選び直して、もう一度押してください。', false); return; }
+  if (!noticeText) { noticeKind_ = ''; nBtnSync_(); nSetStatus_('配信文が作れませんでした。予定を選び直して、もう一度押してください。', false); return; }
   nSetStatus_(okMsg + ' 下の欄に配信文が出ています。', true);
+  nBtnSync_();
   var sbx659 = document.getElementById('n-sent-box'); if (sbx659) sbx659.innerHTML = nSentBoxHtml_();
 }
 function makeNotice1_(){
