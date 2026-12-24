@@ -698,6 +698,10 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .as-rider-in { width:64px; padding:6px 8px; font-size:15px; text-align:center; }
   .role-row, #view-assign .role-row { border:none; border-radius:0; padding:6px 2px; margin-bottom:0; border-bottom:1px solid #c9d4e4; background:transparent; }
   .role-row:last-child, #view-assign .role-row:last-child { border-bottom:none; }
+  #as-roles h3 { background:#e8eff8; color:#12294d; border-left:none; border-radius:8px; padding:6px 10px; font-size:15px; margin:0 0 8px; }
+  #as-roles .sec-hd { font-size:14px; }
+  #as-roles select { height:38px; font-size:14px; padding-top:4px; padding-bottom:4px; }
+  #as-roles .role2-wrap .role-driver { width:50%; }
   #view-assign .carcard { border: none; border-bottom: 1px solid #e3e9f0; border-radius: 0; background: transparent; padding: 10px 2px; margin-bottom: 0; }
   #view-assign .carcard:last-child { border-bottom: none; }
   .eq-grow.open { background:#e8f0fa; border-color:#b9cfea; }
@@ -2519,12 +2523,12 @@ var opts = TEAM_ROLES2_.slice();
 if (!opts.some(function(o){ return o[0] === cur;})) opts.push([cur, cur]);
 var roleOpts = opts.map(function(o){ return '<option value="' + esc(o[0]) + '"' + (o[0] === cur? ' selected': '') + '>' + esc(o[1]) + '</option>';}).join('');
 var sup = asSupportFams_(pl);
-var cands = families.filter(function(f){ return sup[f.id];}).map(function(f){ return f.name;});
+var cands = families.filter(function(f){ return sup[f.id];}).reduce(function(acc, f){ return acc.concat([f.name + '父', f.name + '母']); }, []);
 var dsel =!def.driver? '': (cands.indexOf(def.driver) >= 0? def.driver: '__other__');
 var dopts = '<option value="">（未定）</option>' + cands.map(function(nm){ return '<option value="' + esc(nm) + '"' + (nm === dsel? ' selected': '') + '>' + esc(nm) + '</option>';}).join('') + '<option value="__other__"' + (dsel === '__other__'? ' selected': '') + '>その他（下の欄に入力）</option>';
 var gopts = '<option value="">グループなし</option>' + gs.filter(function(g){ return !!g.num;}).map(function(g){ return '<option value="' + esc(g.num) + '"' + (g.num === (def.group || '')? ' selected': '') + '>' + esc(g.num) + '</option>';}).join('');
 return '<div class=\"role-row\" data-car=\"' + c.id + '\">' +
-'<div class=\"role-flex\"><div class=\"rname2\">' + esc('チーム道具車（' + (c.label || 'チーム車') + '）') + '</div>' +
+'<div class=\"role-flex\"><div class=\"rname2\">' + esc('チーム道具車') + '</div>' +
 '<select class=\"role-sel\" onchange=\"asTeamRoleChanged_(this)\">' + roleOpts + '</select></div>' +
 (cur === '役割なし'? '<input type=\"hidden\" class=\"role-driver\" value=\"\">' : '<div class=\"role2-wrap\"><div class=\"cap\">運転</div><select class=\"role-driver\" onchange=\"asTeamDriverChanged_(this)\">' + dopts + '</select></div>' +
 '<input type=\"text\" class=\"role-driver-other\" onchange=\"asTeamOtherChanged_()\" placeholder=\"運転手の名前（例：田中父）\" value=\"' + esc(dsel === '__other__'? def.driver: '') + '\"' + (dsel === '__other__'? '': ' style=\"display:none\"') + '>') +
