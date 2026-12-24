@@ -645,7 +645,10 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .pub-car-line, .pub-car-msg { font-size: 15px; }
   .kakari-ro-banner { background: #fdf0bd; border: 1px solid #f0d9a8; color: #7a5a12; border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 700; margin-bottom: 10px; }
   .n-doc-row { display:flex; gap:6px; }
-  .card > h2:first-child, .card > h3:first-child, .card > p:first-child { margin-top: 0; }
+  .card > :first-child, .card > :first-child > :first-child { margin-top: 0; }
+  .dt-tri { text-align: center; color: #fff; font-size: 15px; line-height: 1.1; margin-top: 1px; }
+  .dtpick { cursor: pointer; }
+  .rp-itin-dep { display: flex; align-items: center; height: 100%; font-weight: 700; padding: 0 4px; }
   .eq-tpls { flex-wrap: wrap; }
   .eq-tpl { flex: none; font-size: 14px; padding: 8px 16px; }
   .eq-tpl.add { border-style: dashed; color: #1f5fa8; font-weight: bold; }
@@ -1262,6 +1265,13 @@ function dateBlock_(ds){
   var cls = 'att-pcard-dt' + ((holidays_[ds] || d.getDay()===0) ? ' sun' : d.getDay()===6 ? ' sat' : '');
   return '<div class="' + cls + '"><div class="m">' + (d.getMonth()+1) + '月</div><div class="d">' + d.getDate() + '</div><div class="w">(' + WEEKDAYS[d.getDay()] + ')</div></div>';
 }
+function dateBlockPick_(ds, fn){
+  var h = dateBlock_(ds);
+  h = h.replace('att-pcard-dt', 'att-pcard-dt dtpick');
+  if (fn) h = h.replace('class="att-pcard-dt', 'onclick="' + fn + '()" class="att-pcard-dt');
+  var cut = h.lastIndexOf('</div>');
+  return h.slice(0, cut) + '<div class="dt-tri">▾</div>' + h.slice(cut);
+}
 function catHtml_(cats){
   var rank_ = function(t){
     if (t === '公式戦') return 0;
@@ -1827,14 +1837,13 @@ function planHeadGrp_(g, can527, meetSep){
     (mem ? '<div class="att-pcard-s">' + esc(mem) + '</div>' : '') +
     '<div class="att-pcard-s">' + esc(g.start_time || '') + (off && mp ? meetSep + esc(mp) : '') + (can527 && g.cancel_reason ? ' 中止（' + esc(g.cancel_reason) + '）' : '') + '</div></div></div>';
 }
-function attPlanCardHtml_(pl){
+function attPlanCardHtml_(pl, pickFn682){
   // 【505】締切は出さない（配車の締め切り期日はこのカードに載せない）。集合場所が活動場所と同じなら繰り返さない
   var gl = (groups[pl.id] || []).map(function(g){
     return planHeadGrp_(g, g.status === '中止', ' ');
   }).join('');
-  return '<div class="att-pcard">' + dateBlock_(pl.date) +
-    '<div class="att-pcard-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(pl) + '</div>' + gl + '</div>' +
-    '<button type="button" class="att-pcard-chg">変更</button></div>';
+  return '<div class="att-pcard">' + dateBlockPick_(pl.date, pickFn682) +
+    '<div class="att-pcard-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(pl) + '</div>' + gl + '</div>';
 }
 function todayStr_(){
   var d = new Date();
@@ -2387,7 +2396,7 @@ var pl = nx || cand[cand.length - 1] || plans[plans.length - 1];
 if (pl) openAssign(pl.id);
 }
 function asPlanCardHtml_(pl){
-return attPlanCardHtml_(pl).replace('class="att-pcard-chg">', 'class="att-pcard-chg ro-ok" onclick="asPickerOpen_()">');
+return attPlanCardHtml_(pl, 'asPickerOpen_');
 }
 function asPickerOpen_(){
 var ov = document.getElementById('as-picker'); if (!ov) return;
@@ -2533,13 +2542,13 @@ var inG = defs.filter(function(d){ return asCarGroupKey_(pl, d) === g.num;});
 var noRole = inG.filter(function(d){ return String(d.role || '').split('・')[0] === '役割なし';});
 var main = inG.filter(function(d){ return String(d.role || '').split('・')[0]!== '役割なし';});
 var hidden = 0;
-if (g.noCar) { var kept = []; main.forEach(function(d){ if (d.car.is_team_car || EQUIP_ROLES.indexOf(String(d.role || '').split('・')[0]) >= 0) kept.push(d); else hidden++;}); main = kept;}
+if (g.noCar) { var kept = []; main.forEach(function(d){ if (d.car.is_team_car || d.support || EQUIP_ROLES.indexOf(String(d.role || '').split('・')[0]) >= 0) kept.push(d); else hidden++;}); main = kept;}
 if (!main.length &&!noRole.length &&!hidden) return;
 if (g.label) html += '<h3>' + esc(g.label) + (g.cancelled ? ' <span class="mpill st-can">中止</span>' : '') + '</h3>';
 if (g.cancelled) html += '<div class="grp-can-wrap">';
 html += rowsWithSections2_(main.slice().sort(bySec2_), pl, gs, multi);
 if (noRole.length) html += '<div class="sec-hd">使わない車（役割なし）</div>' + noRole.map(function(d){ return roleRow2_(d, pl, gs, multi);}).join('');
-if (hidden) html += '<p class="note">このグループは配車がないため、道具系以外の車（' + hidden + '台）は表示していません。</p>';
+if (hidden) html += '<p class="note">このグループは配車がないため、道具・サポート以外の車（' + hidden + '台）は表示していません。</p>';
 if (g.cancelled) html += '</div>';
 });
 el.innerHTML = html || '<p class="note">使う車がまだありません。</p>';
@@ -2951,7 +2960,7 @@ function renderStaffSel_(){
   box.innerHTML = '<button class="back-link" type="button" onclick="ssBack_()">‹ 係メニュー</button>' +
     // 【202】外側の白い .card で二重に包むと余白分だけ狭くなり活動概要（公式戦・練習）が次の行に落ちるため、
     // 出欠画面と同じく予定カードを単体で置く（出欠画面の表示が正）
-    '<div style="margin-top:10px;">' + attPlanCardHtml_(pl).replace('class="att-pcard-chg">', 'class="att-pcard-chg ro-ok" onclick="ssPickerOpen_()">') + '</div>' +
+    '<div style="margin-top:10px;">' + attPlanCardHtml_(pl, 'ssPickerOpen_') + '</div>' +
     psBandHtml_(pl.id) +
     '<div class="card"><h3 style="margin:0 0 6px;">スタッフ割当</h3>' +
     '<p class="note">その日に来るコーチ・マネージャーをグループごとに選びます。選んだ内容は「配車のお知らせ」の■スタッフに入ります。</p>' +
@@ -3050,6 +3059,13 @@ function ssPick_(i){
 var adPlanId = '';
 var adFilter = '';
 var adUnansIds_ = [];
+function adDateBlockPick_(ds, fn){
+  var h = adDateBlock_(ds);
+  h = h.replace('dash-date', 'dash-date dtpick');
+  if (fn) h = h.replace('class="dash-date', 'onclick="' + fn + '()" class="dash-date');
+  var cut = h.lastIndexOf('</div>');
+  return h.slice(0, cut) + '<div class="dt-tri">▾</div>' + h.slice(cut);
+}
 function adDateBlock_(ds){
   var d = new Date(ds + 'T00:00:00');
   var cls = 'dash-date' + ((holidays_[ds] || d.getDay() === 0) ? ' sun' : d.getDay() === 6 ? ' sat' : '');
@@ -3306,7 +3322,7 @@ function renderAttDash_(){
       srows += '<div class="att-row"><div class="nm">' + esc(e.p.name) + '</div>' + sp + '</div>';
     });
     box.innerHTML = '<button class="back-link" type="button" onclick="openStaffArea()">‹ スタッフ専用トップ</button>' +
-      '<div style="margin-top:10px;">' + attPlanCardHtml_(pl).replace('class="att-pcard-chg">', 'class="att-pcard-chg ro-ok" onclick="adPickerOpen_()">') + '</div>' +
+      '<div style="margin-top:10px;">' + attPlanCardHtml_(pl, 'adPickerOpen_') + '</div>' +
       '<div class="card"><h2>選手の出欠</h2>' + (srows || '<p class="note">選手が登録されていません。</p>') + '</div>' +
       '<div id="ad-picker" style="display:none;"><div class="att-pick-dim" onclick="adPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 4px;">予定を選ぶ</h3><p class="note" style="margin:0 0 8px;">出欠を確認する予定を選んでください</p><div id="ad-picker-list"></div></div></div>';
     return;
@@ -3317,7 +3333,7 @@ function renderAttDash_(){
   var html = (staffModeOn_() ? '<button class="back-link" type="button" onclick="openStaffArea()">‹ スタッフ専用トップ</button>' : '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>') +
     // 【203】日付＋画面名だけのヘッダーを、出欠入力画面と同じ予定情報カードに替える（画面名は上のヘッダーに出ている）。
     // 202の教訓で二重カードにせず、予定カードは単体・タイル群は下のカードに分ける。「変更」はこの画面の予定ピッカーへ
-    '<div style="margin-top:10px;">' + attPlanCardHtml_(pl).replace('class="att-pcard-chg">', 'class="att-pcard-chg ro-ok" onclick="adPickerOpen_()">') + '</div>' +
+    '<div style="margin-top:10px;">' + attPlanCardHtml_(pl, 'adPickerOpen_') + '</div>' +
     '<div class="dash-card">' +
     '<div class="dash-tiles">' +
     '<div class="dash-tile c-todo' + (adFilter === 'wait' ? ' sel' : '') + '" onclick="adSetFilter_(\'wait\')"><div class="st">' + d.unans.length + '世帯</div><div class="sl">未回答</div></div>' +
@@ -5685,6 +5701,7 @@ function repItineraryHtml_(g){
   if (srcs.length < 2) return '<p class="note">出発地と活動場所を入れると、ここに行程が出ます。</p>';
   var legs = g.legs || [];
   var placeCell = function(o, row){
+    if (o.src === 'dep') return '<div class="itin-place" style="grid-row:' + row + ';"><div class="rp-itin-dep">' + esc(o.name) + '</div></div>';
     return '<div class="itin-place" style="grid-row:' + row + ';"><input type="text" class="rp-itin-place" data-src="' + o.src + '" value="' + esc(o.name) + '" oninput="repItinMirror_(this)"></div>';
   };
   var kmCell = function(li, row){
@@ -6146,7 +6163,7 @@ function repEdit_(id){
   var plE = null; plans.forEach(function(x){ if (x.date === repDate) plE = x; });
   if (plE) { var pgs = groups[plE.id] || []; repGroups.forEach(function(g, i){ var empty = !(g.places || []).some(function(p){ return String(p || '').trim() !== ''; }); if (empty && pgs[i] && pgs[i].places && pgs[i].places.length) g.places = pgs[i].places.slice(); }); }
   repCarNote_ = '';
-  repGroups.forEach(function(g){ if (!g.departure && !g.route.length && !repOnsiteOnly_(g)) g.departure = '三角ベース駐車場'; repRebuildLegs_(g); });
+  repGroups.forEach(function(g){ repRebuildLegs_(g); });
   supView = 'repform'; renderSupport_(); window.scrollTo(0,0); repSnap_();
 }
 function repSync_(){
@@ -6197,10 +6214,7 @@ function repSync_(){
   if (qa('.rp-itin-place').length) {
     qa('.rp-itin-place').forEach(function(inp){
       var k = inp.getAttribute('data-src'); var v = inp.value;
-      if (k === 'dep') {
-        if (v === '三角ベース駐車場' || v === '美東小') { g.departure = v; g.departureFree = ''; }
-        else { g.departure = '__other__'; g.departureFree = v; }
-      } else if (k && k.indexOf('place:') === 0) {
+      if (k && k.indexOf('place:') === 0) {
         g.places[Number(k.slice(6))] = v;
       } else if (k && k.indexOf('via:') === 0) {
         var vi = Number(k.slice(4));
@@ -6499,8 +6513,8 @@ function repPlanSummaryHtml_(ds){
   }
   var right = repEditId
     ? '<input type="date" value="' + ds + '" onchange="repDateChange_(this.value)" style="flex:none;width:auto;">'
-    : '<button type="button" class="sub" style="flex:none;" onclick="repPickerOpen_()">変更</button>';
-  return '<div class="dash-hd" style="margin-top:2px;">' + adDateBlock_(ds) +
+    : '';
+  return '<div class="dash-hd" style="margin-top:2px;">' + (repEditId ? adDateBlock_(ds) : adDateBlockPick_(ds, 'repPickerOpen_')) +
     '<div style="flex:1;min-width:0;">' + glines + '</div>' + right + '</div>';
 }
 function repDateChange_(v){
@@ -7174,9 +7188,9 @@ function cpPlanCardHtml_(pl){
       '<div class="att-pcard-s">' + esc(g.start_time || '') + (g.meet_place ? ' ' + esc(g.meet_place) : '') + '</div>';
   }).join('');
   var badge = pubStatusBadge_(pl);
-  return '<div class="att-pcard" style="margin-top:10px;">' + dateBlock_(pl.date) +
+  return '<div class="att-pcard" style="margin-top:10px;">' + dateBlockPick_(pl.date, 'cpPickerOpen_') +
     '<div class="att-pcard-main">' + (badge ? '<div style="margin-bottom:2px;">' + badge + '</div>' : '') + gl + '</div>' +
-    '<button type="button" class="att-pcard-chg" onclick="cpPickerOpen_()">変更</button></div>';
+    '</div>';
 }
 function cpBack_(){ if (cpDirty && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; openStaffArea(); }
 function renderCoachPlace_(){
@@ -7308,9 +7322,9 @@ function eqReqPlanCardHtml_(pl){
       '<div class="att-pcard-s">' + esc(g.start_time || '') + (g.meet_place ? ' ' + esc(g.meet_place) : '') + '</div>';
   }).join('');
   var badge = pubStatusBadge_(pl);
-  return '<div class="att-pcard">' + dateBlock_(pl.date) +
+  return '<div class="att-pcard">' + dateBlockPick_(pl.date, 'eqrPickerOpen_') +
     '<div class="att-pcard-main">' + (badge ? '<div style="margin-bottom:2px;">' + badge + '</div>' : '') + gl + '</div>' +
-    '<button type="button" class="att-pcard-chg" onclick="eqrPickerOpen_()">変更</button></div>';
+    '</div>';
 }
 function eqrPickerOpen_(){
   var box = document.getElementById('eqr-picker'); if (!box) return;
@@ -7730,9 +7744,9 @@ function eqPlanCardHtml_(pl){
     return '<div class="att-pcard-g">' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' + (mem ? '<div class="att-pcard-s">' + esc(mem) + '</div>' : '');
   }).join('');
   var badge = pubStatusBadge_(pl);
-  return '<div class="att-pcard">' + dateBlock_(pl.date) +
+  return '<div class="att-pcard">' + dateBlockPick_(pl.date, 'eqPickerOpen_') +
     '<div class="att-pcard-main">' + (badge ? '<div style="margin-bottom:2px;">' + badge + '</div>' : '') + gl + '</div>' +
-    '<button type="button" class="att-pcard-chg ro-ok" onclick="eqPickerOpen_()">変更</button></div>';
+    '</div>';
 }
 function eqReqJump_(el){
   var pid = el && el.getAttribute ? el.getAttribute('data-pid') : '';
@@ -7803,7 +7817,7 @@ function eqListHtml_(pl, g, list){
     var lbl = c.is_team_car ? (def.role || 'チーム道具車') : carDispName_(c);
     return esc(lbl) + (def.driver ? '（' + esc(def.driver) + '）' : '');
   }).join('、') : (String(g.equip_memo || '').trim() ? '道具車：' + esc(String(g.equip_memo).trim()) : '道具車は未定です');
-  html += '<div style="font-size:14px;color:#66707c;margin-top:6px;">道具車：' + eqLine + '</div>';
+  html += '<div style="font-size:14px;margin-top:6px;">道具車：' + eqLine + '</div>';
   if (list.state === '下書き') {
     html += '<div class="eq-warn" style="margin-top:10px;">このリストは下書きです。道具係が「確定する」と、全員が見られるようになり、チェックを始められます。</div>';
     html += '<div style="margin-top:8px;">' + items.map(function(it){
@@ -7816,7 +7830,7 @@ function eqListHtml_(pl, g, list){
   }
   var can598 = eqCanCheck598_(pl);
   var locked = list.state === '返却完了' || staffModeOn_() || grpCancelled_(g) || !can598;
-  if (!locked) html += '<div style="font-size:14px;color:#66707c;margin-top:10px;">チェックする人：' + esc(myDisplayName_() || '') + '</div>';
+  if (!locked) html += '<div style="font-size:14px;margin-top:10px;">チェックする人：' + esc(myDisplayName_() || '') + '</div>';
   if (grpCancelled_(g)) html += '<div class="eq-note" style="margin-top:10px;">このグループは中止のため、チェックはできません（見るだけです）。</div>';
   else if (!can598 && list.state === '確定') html += '<div class="eq-note" style="margin-top:10px;">チェックとコメントは、その日のサポート担当の家族と道具係（管理者を含む）だけができます。</div>';
   var stages = eqStages_(g);
@@ -9452,7 +9466,7 @@ lines.push('各自、自主練習をお願いいたします。');
 return lines.join('\n');
 }
 function nPlanCardHtml_(pl){
-  return attPlanCardHtml_(pl).replace('class="att-pcard-chg">', 'class="att-pcard-chg ro-ok" onclick="nPickerOpen_()">');
+  return attPlanCardHtml_(pl, 'nPickerOpen_');
 }
 function nPickerOpen_(){
   var ov = document.getElementById('n-picker'); if (!ov) return;
