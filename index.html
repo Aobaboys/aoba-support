@@ -1244,6 +1244,7 @@ var supPeriods = [], supNg = {}, supAns = {}, supAssign = [], supBreaks = [], su
 var supFoldState = {};
 var supNotices = [];
 var nightExcRows = [];
+var specialDays = []; var supaView = 'assign';
 /* 【474】合宿 */
 var camps = [], campSched = {}, campDecls = {}, campFees = {}, campTasks = {}, campCars = [], campRiders = {}, campEquip = {};
 var weightReports = [];
@@ -1798,7 +1799,9 @@ function isNightPlan_(pl){
   return true;
 }
 // 【419】ナイター判定は日付から自動で行う（平日＝ナイター、土日祝と例外日＝通常）。チェックボックスは廃止
-function nightExcSet_(){ var st = {}; nightExcRows.forEach(function(r){ st[String(r.date).slice(0, 10)] = true; }); return st; }
+function nightExcSet_(){ return sdSet_('通常活動日'); }
+function sdSet_(kind){ var st = {}; specialDays.forEach(function(r){ if (r.kind === kind) st[String(r.date).slice(0, 10)] = true; }); return st; }
+function sdRangeHas_(ds, kind){ return specialDays.some(function(r){ if (r.kind !== kind) return false; var a = String(r.date).slice(0, 10); var b = r.end_date ? String(r.end_date).slice(0, 10) : a; return ds >= a && ds <= b; }); }
 function isNightDate_(ds){
   if (!ds) return false;
   var d = new Date(ds + 'T00:00:00');
@@ -1806,12 +1809,14 @@ function isNightDate_(ds){
   if (dow === 0 || dow === 6) return false;
   if (holidays_[ds]) return false;
   if (nightExcSet_()[ds]) return false;
+  if (sdRangeHas_(ds, '休暇期間') || sdSet_('自主練日')[ds]) return false;
   return true;
 }
 function peNightLabel_(ds){
   if (!ds) return '';
   if (isNightDate_(ds)) return '平日ナイター';
-  if (nightExcSet_()[ds]) return '例外日';
+  if (sdSet_('自主練日')[ds]) return '自主練日';
+  if (nightExcSet_()[ds]) return '通常活動日';
   return '';
 }
 // 【134】家族の並び：選手の最小の期 → よみ（families.yomi、ひらがな）で五十音順。yomi が無い家族は名前で照合する。yomi は表示には使わない（並び替え専用）。
@@ -3777,8 +3782,8 @@ function periodDates_(per){
     if (w === 0 || w === 6 || holidays_[ds]) out.push(ds);
     d.setDate(d.getDate() + 1);
   }
-  supExtras.forEach(function(x){ if (x.date >= per.start_date && x.date <= per.end_date && out.indexOf(x.date) < 0) out.push(x.date); });
-  out = out.filter(function(ds){ return !supBreaks.some(function(b){ return ds >= b.start_date && ds <= b.end_date; }); });
+  specialDays.forEach(function(x){ var a = String(x.date).slice(0, 10); if (x.kind === '通常活動日' && a >= per.start_date && a <= per.end_date && out.indexOf(a) < 0) out.push(a); });
+  out = out.filter(function(ds){ return !specialDays.some(function(r){ if (r.kind === '通常活動日') return false; var a = String(r.date).slice(0, 10); var b = r.end_date ? String(r.end_date).slice(0, 10) : a; return ds >= a && ds <= b; }); });
   out.sort();
   return out;
 }
@@ -4134,7 +4139,7 @@ function nsPlanOn_(ds){
   return found;
 }
 function nsIsOff_(ds){
-  if (ds.slice(5) >= '12-29') return true;
+  if (sdRangeHas_(ds, '休暇期間') || sdSet_('自主練日')[ds]) return true;
   if (holidays_[ds]) return true;
   if (nightExcSet_()[ds]) return true;
   var d = new Date(ds + 'T00:00:00');
@@ -4568,6 +4573,30 @@ function supNgConflicts_(per, dates){
 function saDirty_(){ var per = supPeriod_(); if (!per) return false; var dates = periodDates_(per); for (var i = 0; i < dates.length; i++) { var cur = saCurrent_(dates[i]).slice().sort().join('|'); var saved = supAssign.filter(function(a){ return a.date === dates[i]; }).map(function(a){ return a.family_id; }).sort().join('|'); if (cur !== saved) return true; } return false; }
 function supPeriodSwitch_(v){ if (saDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) { renderSupAssign_(); return; } supPeriodId = v; saSel = {}; renderSupAssign_(); }
 function supAssignBack_(){ if (saDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; showView_('staff'); }
+function supDeclPaneHtml_(per){
+  if (!per) return '<p class="note">期間がありません。</p>';
+  var perOpts = supPeriods.map(function(x){ return '<option value="' + x.id + '"' + (x.id === per.id ? ' selected' : '') + '>' + esc(supPeriodLabel_(x)) + '</option>'; }).join('');
+  var total = families.filter(function(f){ return !f.is_test; }).length;
+  var ansCount = families.filter(function(f){ return !f.is_test && supAns[per.id] && supAns[per.id][f.id]; }).length;
+  var pct = total ? Math.round(ansCount * 100 / total) : 0;
+  var canEditFam = (hasRole_('admin') || myRoles.indexOf('サポート') >= 0) && !per.assigned_at;
+  var lastKiki = null, rows = '';
+  families.forEach(function(f){
+    if (f.is_test) return;
+    var done = !!(supAns[per.id] && supAns[per.id][f.id]);
+    var kiki = String(f.kiki || '');
+    if (kiki !== lastKiki) { rows += '<div class="kiki-hd-div">' + esc(kiki ? kiki + '期' : '期なし') + '</div>'; lastKiki = kiki; }
+    var ngDays = (supNg[per.id] && supNg[per.id][f.id]) || [];
+    var days = ngDays.map(function(ds){ return '<span class="mngd">' + esc(supFmtDate2_(ds)) + '</span>'; }).join(' ');
+    rows += '<div class="mod-row"' + (canEditFam ? ' style="cursor:pointer;" onclick="supEditFamily_(\'' + f.id + '\')"' : '') + '><div class="mod-r1"><b>' + esc(famLabel_(f)) + '</b>' +
+      '<span class="mpill ' + (done ? 'done' : 'wait') + '" style="margin-left:auto;">' + (done ? '入力済み' : '未入力') + '</span>' + (canEditFam ? '<span class="menu-chev">›</span>' : '') + '</div>' +
+      (done ? '<div class="mod-r2">' + (days || '<span class="note">都合の悪い日なし</span>') + '</div>' : '') + '</div>';
+  });
+  return '<label class="field"><span>対象期間</span><select onchange="supPeriodSwitch_(this.value)">' + perOpts + '</select></label>' +
+    '<div class="mod-prog g"><div style="width:' + pct + '%"></div></div>' +
+    '<p class="note" style="margin:2px 0 8px;">入力済み ' + ansCount + ' / ' + total + '家族</p>' +
+    (canEditFam ? '<p class="note">名前を押すと、その家族の申告を表示して直せます。</p>' : '') + rows;
+}
 function renderSupAssign_(){
   var box = document.getElementById('supAssignBox'); if (!box) return;
   var keep523 = {};
@@ -4626,41 +4655,31 @@ function renderSupAssign_(){
   var latestSave = null;
   supAssign.forEach(function(a){ if (dates.indexOf(a.date) >= 0 && a.updated_at && (!latestSave || a.updated_at > latestSave.updated_at)) latestSave = a; });
   if (latestSave) saveInfo = '最終保存：' + fmtAt_(latestSave.updated_at) + (latestSave.updated_by ? '（' + userName_(latestSave.updated_by) + '）' : '');
-  box.innerHTML = '<button class="back-link" type="button" onclick="supAssignBack_()">‹ 係メニュー</button>' + (!supAssignCanEdit_() ? '<span class="mpill ro" style="margin-left:8px;">閲覧のみ</span>' : '') +
-    '<div class="card support-admin" style="margin-top:10px;">' +
-    '<p class="note">期間は開始の約6週間前に自動で作られます（3ヶ月分の土日・祝日が対象日になります）。申告は開始の5週間前から、開始の3週間前まで入力できます。</p>' +
-    '<div style="font-weight:700;cursor:pointer;margin-top:14px;" onclick="supFold_(this,\'adjust\')">対象日の調整 <span>' + (supFoldState.adjust ? '\u25B4' : '\u25BE') + '</span></div>' +
-    '<div style="display:' + (supFoldState.adjust ? '' : 'none') + ';margin-top:8px;">' +
-    '<p class="note">活動のない期間は「休み」、土日・祝日ではない活動日は「追加」で登録します。休みの期間は対象日から外れ、その期間に入っている割当ては消えます（消した件数は登録後に知らせます）。追加した日は申告と割当ての対象日になります。</p>' +
-    '<div>' + (adjList || '<p class="note">登録はありません</p>') + '</div>' +
-    '<label class="field"><span>種別</span><select id="sa-kind" onchange="supAdjKind_(this.value)"><option value="break">休み（期間で外す）</option><option value="extra">追加（1日を足す）</option></select></label>' +
-    '<div id="sa-form-break">' +
-    '<div class="row2"><label class="field"><span>開始日</span><input type="date" id="sb-start"></label>' +
-    '<label class="field"><span>終了日</span><input type="date" id="sb-end"></label></div>' +
-    '<label class="field"><span>メモ（任意）</span><input type="text" id="sb-memo" placeholder="例：年末年始"></label>' +
-    '<button class="sub" type="button" style="width:100%" onclick="addBreak_()">休みを登録する</button>' +
-    '<p class="note" id="sbm" style="margin:6px 0 0;"></p></div>' +
-    '<div id="sa-form-extra" style="display:none;">' +
-    '<div class="row2"><label class="field"><span>日付</span><input type="date" id="se-date"></label><label class="field"><span>メモ（任意）</span><input type="text" id="se-memo" placeholder="例：活動日"></label></div>' +
-    '<button class="sub" type="button" style="width:100%" onclick="addExtra_()">追加日を登録する</button><p class="note" id="sem" style="margin:6px 0 0;"></p></div>' +
-    '</div>' +
-    '</div>' +
-
-    '<div class="card support-admin">' +
-    '<h3>割当て</h3>' +
+  var covLine = '';
+  if (per) {
+    var covTotal = families.filter(function(f){ return !f.is_test; }).length;
+    var covAns = families.filter(function(f){ return !f.is_test && supAns[per.id] && supAns[per.id][f.id]; }).length;
+    covLine = '<p class="note" style="margin:8px 0 0;">回答済み <b>' + covAns + ' / ' + covTotal + '家庭</b></p>';
+  }
+  var tabsHtml = '<div class="tabsw" style="margin-top:10px;">' +
+    '<button type="button"' + (supaView === 'assign' ? ' class="on"' : '') + ' onclick="supaView=\'assign\'; renderSupAssign_();">割当</button>' +
+    '<button type="button"' + (supaView === 'decl' ? ' class="on"' : '') + ' onclick="supaView=\'decl\'; renderSupAssign_();">申告内容</button>' +
+    '<button type="button"' + (supaView === 'count' ? ' class="on"' : '') + ' onclick="supaView=\'count\'; renderSupAssign_();">回数</button></div>';
+  var assignHtml = '<div class="card support-admin">' +
+    '<p class="note">期間は開始の約6週間前に自動で作られます。申告は開始の5週間前から、開始の3週間前まで入力できます。申告のお知らせは、申告期間が始まると自動で出ます。</p>' +
     '<div style="display:flex;gap:8px;align-items:flex-end;"><label class="field" style="flex:1;margin:0;min-width:0;"><span>対象期間</span><select onchange="supPeriodSwitch_(this.value)">' + perOpts + '</select></label>' +
     '<button class="primary sup-auto" type="button" style="flex:1;" onclick="autoSup_()">自動割当て</button></div>' +
+    covLine +
     '<p class="note">各日に全学年の中から2家を、都合の悪い日を避けて、回数が均等になるように選びます（44期は1日1家まで。3年生は8月末まで対象です）。すでに割当がある期間は上書きされます。</p>' +
-    '<div style="display:flex;gap:8px;align-items:flex-end;margin-top:10px;"><label class="field" style="flex:1;margin:0;min-width:0;"><span>申告お知らせの回答期日（期間の開始3週間前で固定）</span><input type="date" id="sn-deadline" value="' + snDef + '" readonly></label>' +
-    '<button class="sub" type="button" style="flex:1;" onclick="postSupNotice_()">申告のお知らせを出す</button></div>' +
-    '<p class="note" id="snm" style="margin:6px 0 0;"></p>' +
     '<div style="height:8px"></div>' + (saveInfo ? '<p class="note" style="margin:0 0 6px;">' + esc(saveInfo) + '</p>' : '') + (saDirty_() ? '<p class="note" style="color:#b03a3a;font-weight:700;margin:0 0 6px;">※ まだ保存していない変更があります。「割当てを保存する」を押してください。</p>' : '') + rowsHtml + '<div style="height:8px"></div>' +
     '<div class="att-savebar"><button class="primary" type="button" onclick="saveSup_()">割当てを保存する</button></div>' +
     '<p class="note" id="sam" style="margin:6px 0 0;"></p>' +
     '<div style="display:flex;gap:8px;margin-top:8px;"><button class="sub ro-ok" type="button" style="flex:1;" onclick="openSupPrint_()">PDF用一覧を表示</button><button class="sub" type="button" style="flex:1;" onclick="restoreSup_()">前の保存に戻す</button></div>' +
     '<p class="note">自動割当・割当ての保存は、サポート担当または配信の権限でログインしているときにできます。結果はサポート表に入り、週末予定のお知らせに載ります。</p>' +
-    '</div>' +
-    '<div class="card support-admin"><h3>サポート回数</h3><p class="note">実データの期間（2027年1月〜3月以降）だけを数えています。2026年分は含みません。</p><div class="tablewrap"><table>' + cntHead + cntBody + '</table></div></div>';
+    '</div>';
+  var countHtml = '<div class="card support-admin"><h3>サポート回数</h3><p class="note">実データの期間（2027年1月〜3月以降）だけを数えています。2026年分は含みません。</p><div class="tablewrap"><table>' + cntHead + cntBody + '</table></div></div>';
+  box.innerHTML = '<button class="back-link" type="button" onclick="supAssignBack_()">‹ 係メニュー</button>' + (!supAssignCanEdit_() ? '<span class="mpill ro" style="margin-left:8px;">閲覧のみ</span>' : '') +
+    tabsHtml + (supaView === 'assign' ? assignHtml : (supaView === 'decl' ? supDeclPaneHtml_(per) : countHtml));
   Object.keys(keep523).forEach(function(id){ var el = document.getElementById(id); if (el && keep523[id] !== '') el.value = keep523[id]; });
 }
 function saPick_(ds, slot, fid){
@@ -4746,6 +4765,21 @@ function closeSupPrint_(){
   var ov = document.getElementById('supPrintOverlay');
   if (ov) { ov.classList.remove('open'); ov.innerHTML = ''; }
   document.body.classList.remove('sup-printing');
+}
+var supAutoNoticeDone_ = false;
+async function supAutoNotice_(){
+  if (supAutoNoticeDone_) return; supAutoNoticeDone_ = true;
+  if (!supAssignCanEdit_()) return;
+  var t = todayDs_();
+  for (var i = 0; i < supPeriods.length; i++) {
+    var per = supPeriods[i];
+    if (per.assigned_at) continue;
+    var open = supDeclOpenDs_(per); var dl = supFixedDeadline_(per);
+    if (!open || !dl || t < open || t > dl) continue;
+    if ((supNotices || []).some(function(n){ return n.period_id === per.id; })) continue;
+    var r = await sb.from('support_notices').insert({ period_id: per.id, deadline: dl });
+    if (!r.error) supNotices.push({ period_id: per.id, deadline: dl, created_at: new Date().toISOString() });
+  }
 }
 async function postSupNotice_(){
   if (!supAssignCanEdit_()) { showMsg('閲覧のみです。割当ての変更はサポート係・配信係・管理者が行います。', true); return; }
@@ -5319,35 +5353,42 @@ function openNightExc_(){
 }
 function renderNightExc_(){
   var box = document.getElementById('nightExcBox'); if (!box) return;
-  var rows = nightExcRows.slice().sort(function(a, b){ return String(a.date) < String(b.date) ? -1 : 1; });
+  var rows = specialDays.slice().sort(function(a, b){ return String(a.date) < String(b.date) ? -1 : 1; });
+  var pill = { '休暇期間': 'ro', '通常活動日': 'ok', '自主練日': '' };
   box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
-    '<div class="card" style="margin-top:10px;"><h2 style="margin-top:0;">例外日設定</h2>' +
-    '<p class="note">平日でも「通常」の活動として扱う日です（上部大会の日など）。ここに登録した日は、予定入力で自動的に通常扱いになります。登録しなければカレンダー通り（平日＝ナイター、土日祝＝通常）です。</p>' +
+    '<div class="card" style="margin-top:10px;"><h2 style="margin-top:0;">特別日設定</h2>' +
+    '<p class="note">ふだんと違う日は、ここに1回だけ登録します。種類で効き方が変わります。<br>・平日の通常活動日：平日でも通常の活動日（サポート対象・活動報告の対象日・ナイターにはなりません）<br>・自主練日：予定は登録できますが、サポート対象にはなりません<br>・休暇期間：活動なし・ナイターなし・サポート対象外（期間で登録できます）</p>' +
     '<label class="field"><span>日付</span><input type="date" id="exc-date" style="width:50%;"></label>' +
+    '<label class="field"><span>終わりの日（休暇期間のときだけ）</span><input type="date" id="exc-end" style="width:50%;"></label>' +
+    '<label class="field"><span>種類</span><select id="exc-kind"><option value="通常活動日">平日の通常活動日</option><option value="自主練日">自主練日</option><option value="休暇期間">休暇期間</option></select></label>' +
     '<label class="field"><span>メモ</span><input type="text" id="exc-note" placeholder="例：上部大会"></label>' +
-    '<button class="primary" type="button" style="width:100%;" onclick="excAdd_()">追加する</button></div>' +
-    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">登録済みの例外日</h3>' +
-    (rows.length ? rows.map(function(r){ var ds = String(r.date).slice(0, 10); return '<div class="me-row" style="display:flex;align-items:center;gap:8px;"><div style="flex:1;min-width:0;"><div style="font-weight:bold;">' + esc(dateLabel_(ds)) + '</div>' + (r.note ? '<div style="font-size:12px;color:#666;">' + esc(r.note) + '</div>' : '') + '</div><button class="danger" type="button" onclick="excDel_(\'' + ds + '\')">削除</button></div>'; }).join('') : '<p class="note">まだ登録がありません。</p>') +
+    '<button class="primary" type="button" style="width:100%;" onclick="sdAdd_()">登録</button></div>' +
+    '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">登録済みの特別日</h3>' +
+    (rows.length ? rows.map(function(r){ var a = String(r.date).slice(0, 10); var b = r.end_date ? String(r.end_date).slice(0, 10) : ''; var lbl = b && b !== a ? dateLabel_(a) + ' 〜 ' + dateLabel_(b) : dateLabel_(a); return '<div class="me-row" style="display:flex;align-items:center;gap:8px;"><div style="flex:1;min-width:0;"><div style="font-weight:bold;"><span class="mpill ' + (pill[r.kind] || '') + '" style="margin-right:6px;">' + esc(r.kind) + '</span>' + esc(lbl) + '</div>' + (r.memo ? '<div style="font-size:12px;color:#666;">' + esc(r.memo) + '</div>' : '') + '</div><button class="danger" type="button" onclick="sdDel_(\'' + r.id + '\')">削除</button></div>'; }).join('') : '<p class="note">まだ登録がありません。</p>') +
     '</div>';
 }
-async function refreshNightExc_(){
-  var r = await sb.from('night_exception_dates').select('*').order('date');
-  if (!r.error && r.data) nightExcRows = r.data;
+async function refreshSpecialDays_(){
+  var r = await sb.from('special_days').select('*').order('date');
+  if (!r.error && r.data) specialDays = r.data;
 }
-async function excAdd_(){
+async function sdAdd_(){
   var ds = peVal_('exc-date');
-  var note = peVal_('exc-note').trim();
-  if (!ds) return '<div class="dash-hd" style="margin-top:2px;"><div style="flex:1;min-width:0;font-weight:700;">日付を選んでください</div>' + right + '</div>';
-  if (nightExcSet_()[ds]) { showMsg('その日はすでに登録されています。', true); return; }
-  var r = await sb.from('night_exception_dates').insert({ date: ds, note: note });
-  if (r.error) { showMsg('追加できませんでした: ' + r.error.message, true); return; }
-  await refreshNightExc_(); renderNightExc_(); peOkPopup_('追加しました');
+  var de = peVal_('exc-end');
+  var kind = peVal_('exc-kind');
+  var memo = peVal_('exc-note').trim();
+  if (!ds) { showMsg('日付を選んでください', true); return; }
+  var end = null;
+  if (kind === '休暇期間') { end = de || ds; if (end < ds) { showMsg('終わりの日が始まりより前になっています', true); return; } }
+  if (specialDays.some(function(r){ return String(r.date).slice(0, 10) === ds && r.kind === kind; })) { showMsg('その日はすでに登録されています。', true); return; }
+  var r = await sb.from('special_days').insert({ date: ds, end_date: end, kind: kind, memo: memo });
+  if (r.error) { showMsg('登録できませんでした: ' + r.error.message, true); return; }
+  await refreshSpecialDays_(); renderNightExc_(); peOkPopup_('登録しました');
 }
-async function excDel_(ds){
-  if (!window.confirm(dateLabel_(ds) + ' を例外日から削除しますか？')) return;
-  var r = await sb.from('night_exception_dates').delete().eq('date', ds);
+async function sdDel_(id){
+  if (!window.confirm('この特別日を削除しますか？')) return;
+  var r = await sb.from('special_days').delete().eq('id', id);
   if (r.error) { showMsg('削除できませんでした: ' + r.error.message, true); return; }
-  await refreshNightExc_(); renderNightExc_(); peOkPopup_('削除しました');
+  await refreshSpecialDays_(); renderNightExc_(); peOkPopup_('削除しました');
 }
 function peCopyToggle_(){ var el = document.getElementById('pe-copy-list'); if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none'; }
 function peCopy_(pid){
@@ -8802,7 +8843,7 @@ function staffCardSets_(){
     ['mc-orange', '🔑', 'o', 'アカウント申請承認', '申請の承認・権限と家族の登録', 'openAcctAdmin()', hasRole_('admin') && pendingReqN ? '<span class="notif-badge">' + pendingReqN + '</span>' : '', '', 'adm'],
     ['mc-orange', '🌱', 'o', '入団ワークフロー', '家族・選手・アカウントの登録', "openLife_('in')", officerChip_('life'), '', 'adm'],
     ['mc-orange', '🚪', 'o', '退団ワークフロー', '割当・係の引き継ぎとアカウント停止', "openLife_('out')", officerChip_('life'), '', 'adm'],
-    ['mc-orange', '📅', 'o', '例外日設定', '平日でも通常扱いにする日', 'openNightExc_()', profBadge_('配信') + officerChip_('nightexc') + roChip_('nightexc'), roGreyCls_('nightexc')],
+    ['mc-orange', '📅', 'o', '特別日設定', 'ふだんと違う日の登録', 'openNightExc_()', profBadge_('配信') + officerChip_('nightexc') + roChip_('nightexc'), roGreyCls_('nightexc')],
     ['mc-green', '👤', 'g', 'スタッフ専用ページ', '', 'openStaffArea()', '', roGreyCls_('stafftop'), 'adm2'],
     ['mc-orange', '📮', 'o', 'ご意見箱', '', 'openFeedback()', hasRole_('admin') && fbOpenN ? '<span class="notif-badge">' + fbOpenN + '</span>' : '', '', 'adm']
   ];
@@ -8918,7 +8959,7 @@ function renderWeightList_(){
 }
 
 // [503] 係メニュー再構成：係ごとのグループ制（ログイン時のみ。全カード常時表示）
-var MENU_TITLE_503_ = { planedit: '予定入力', notice: '配信文作成', staffsel: 'スタッフ割当', nightexc: '例外日設定', assign: '配車割当', equip: '道具リスト', template: '道具リストテンプレート管理', ground: 'グランド予約', acct: '会計', supassign: 'サポート割当', nightsup: 'ナイターサポート', attdash: '出欠ダッシュボード', req: '係申請と一覧', camp: '合宿', lifein: '入団ワークフロー', lifeout: '退団ワークフロー', acctadmin: 'アカウント申請承認', masters: 'マスタ管理', stafftop: 'スタッフ専用ページ', feedback: 'ご意見箱' };
+var MENU_TITLE_503_ = { planedit: '予定入力', notice: '配信文作成', staffsel: 'スタッフ割当', nightexc: '特別日設定', assign: '配車割当', equip: '道具リスト', template: '道具リストテンプレート管理', ground: 'グランド予約', acct: '会計', supassign: 'サポート割当', nightsup: 'ナイターサポート', attdash: '出欠ダッシュボード', req: '係申請と一覧', camp: '合宿', lifein: '入団ワークフロー', lifeout: '退団ワークフロー', acctadmin: 'アカウント申請承認', masters: 'マスタ管理', stafftop: 'スタッフ専用ページ', feedback: 'ご意見箱' };
 var MENU_GROUPS_503_ = [
   ['配信係', ['planedit', 'notice', 'staffsel', 'nightexc']],
   ['配車係', ['assign']],
@@ -9820,7 +9861,7 @@ var VIEW_HD_R_ = {
   acctadmin: ['アカウント申請承認', '申請の承認・権限と家族の登録'],
   life: ['退団・入団ワークフロー', 'アカウントの停止と作成'],
   pwchange: ['パスワード変更', '自分のパスワードを変える'],
-  nightexc: ['例外日設定', '平日でも通常扱いにする日'],
+  nightexc: ['特別日設定', 'ふだんと違う日の登録'],
   camp: ['合宿', '申告・配車・段取り'],
   acct: ['会計', 'チェックと取込'],
   groundhow: ['グランド予約方法', '各施設の予約手順'],
@@ -11669,6 +11710,8 @@ async function load(){
   supExtras = rs[22].data || [];
   supNotices = rs[23].data || [];
   nightExcRows = rs[24].data || [];
+  try { var rsd703 = await sb.from('special_days').select('*').order('date'); if (!rsd703.error && rsd703.data) specialDays = rsd703.data; } catch (e703) {}
+  supAutoNotice_();
   staffList = live_(rs[9].data);
   staffList.sort(function(a, b){ var ka = a.role === '監督' ? 0 : 1, kb = b.role === '監督' ? 0 : 1; if (ka !== kb) return ka - kb; return (a.sort == null ? 9999 : a.sort) - (b.sort == null ? 9999 : b.sort); });
   feedback = rs[11].data || [];
