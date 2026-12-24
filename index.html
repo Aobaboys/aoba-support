@@ -7900,7 +7900,7 @@ function eqListHtml_(pl, g, list){
   // 【193】作成者に加えて最終更新者（updated_by、記録済みだったが当画面では未表示）も出す
   var eqMeta = [];
   if (list.created_by) eqMeta.push('作成：' + list.created_by);
-  var eqUpd = updText_(list); if (eqUpd) eqMeta.push(eqUpd);
+  if (list.updated_by) eqMeta.push('最終更新：' + fmtAt_(list.updated_at) + '（' + userName_(list.updated_by) + '）');
   var html = '<div style="display:flex;gap:12px;align-items:center;">' +
     adDateBlock_(pl.date) +
     '<div style="flex:1;min-width:0;"><div style="display:flex;align-items:center;gap:8px;"><div style="font-size:16px;font-weight:bold;flex:1;">道具リスト</div>' + eqBadge2_(list.state) + '</div>' +
@@ -8116,6 +8116,7 @@ async function eqSaveChecksCore_(){
   if (rows.length) {
     var r = await sb.from('eq_list_checks').insert(rows);
     if (r.error) { alert('保存できませんでした: ' + r.error.message); return false; }
+    await sb.from('eq_lists').update({ updated_by: (authUser ? authUser.id : null), updated_at: new Date().toISOString() }).eq('id', list.id);
   }
   var sync657 = {};
   Object.keys(eqLocal).forEach(function(sk){
@@ -8190,14 +8191,14 @@ async function eqComplete2_(force){
   if (!eqDoneMap[list.id]) eqDoneMap[list.id] = {};
   eqDoneMap[list.id][eqStage] = { by: actor, at: new Date().toISOString() };
   if (eqStage === 'return') {
-    await sb.from('eq_lists').update({ state: '返却完了', done_by: actor, done_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', list.id);
+    await sb.from('eq_lists').update({ state: '返却完了', done_by: actor, done_at: new Date().toISOString(), updated_by: (authUser ? authUser.id : null), updated_at: new Date().toISOString() }).eq('id', list.id);
   }
   await load();
   eqOpenList_(eqListId);
 }
 async function eqPublish2_(){
   if (!await requireRoleEditP_('道具')) return;
-  var r = await sb.from('eq_lists').update({ state: '確定', confirmed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', eqListId);
+  var r = await sb.from('eq_lists').update({ state: '確定', confirmed_at: new Date().toISOString(), updated_by: (authUser ? authUser.id : null), updated_at: new Date().toISOString() }).eq('id', eqListId);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
   await load(); eqOpenList_(eqListId);
   bcpSnap_();
@@ -8209,7 +8210,7 @@ async function eqUnpublish2_(){
   // リスト削除（eqDeleteList2_）は【512】で道具係にも開放（管理者＋道具係）
   if (!await requireRoleEditP_('道具')) return;
   if (!window.confirm(eqDirty2 ? '下書きに戻しますか？（保存していないチェックは消えてしまいます。保存済みのチェックは残りますが、確定するまでチェックできません）' : '下書きに戻しますか？（チェックは残りますが、確定するまでチェックできません）')) return;
-  var r = await sb.from('eq_lists').update({ state: '下書き', confirmed_at: null, updated_at: new Date().toISOString() }).eq('id', eqListId);
+  var r = await sb.from('eq_lists').update({ state: '下書き', confirmed_at: null, updated_by: (authUser ? authUser.id : null), updated_at: new Date().toISOString() }).eq('id', eqListId);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
   await load(); eqOpenList_(eqListId); eqOpenEditor_('edit'); renderEquip_();
 }
@@ -8263,7 +8264,7 @@ async function eqReopen2_(){
   var actor = eqActor_() || '道具係';
   if (!window.confirm('返却完了を取り消しますか？（道具係だけが行う操作です）')) return;
   await sb.from('eq_stage_done').delete().eq('list_id', eqListId).eq('stage', 'return');
-  var r = await sb.from('eq_lists').update({ state: '確定', done_by: '', done_at: null, updated_at: new Date().toISOString() }).eq('id', eqListId);
+  var r = await sb.from('eq_lists').update({ state: '確定', done_by: '', done_at: null, updated_by: (authUser ? authUser.id : null), updated_at: new Date().toISOString() }).eq('id', eqListId);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
   await load(); eqOpenList_(eqListId);
   peOkPopup_('返却完了を取り消しました。');
@@ -8379,7 +8380,7 @@ function eqEditHtml_(pl, g){
       '<label class="field"><span>テンプレート名</span><input type="text" id="eq-tpl-name" oninput="eqEditDirty_=true; eqEdit.tplName = this.value" placeholder="例：練習" value="' + esc(e.tplName) + '"></label>';
   } else {
     html += '<div style="display:flex;align-items:center;gap:8px;"><div style="font-weight:bold;font-size:15px;flex:1;">道具リストを作る</div>' + eqBadge2_('下書き') + '</div>' +
-      '<div style="font-size:14px;color:#12294d;margin:4px 0 10px;">' + esc(dateLabel_(pl.date)) + '　' + esc(g ? (g.num || '') : '') + ' ' + esc(g ? (g.places || []).join('・') : '') + '　<span style="text-decoration:underline;cursor:pointer;color:#1f5fa8;" onclick="eqOpenTplEditor_()">テンプレを編集する</span></div>' +
+      '<div style="font-size:14px;color:#12294d;margin:4px 0 10px;">' + esc(dateLabel_(pl.date)) + '　' + esc(g ? (g.num || '') : '') + ' ' + esc(g ? (g.places || []).join('・') : '') + '</div>' +
       // 【193】作成者の手入力は廃止。新規はログイン中アカウント名を自動記録し、編集では元の作成者をそのまま表示する
       '<div style="font-size:12px;color:#66707c;margin:0 0 10px;">作成：' + esc(e.listId ? (eqEditName || '―') : (myDisplayName_() || 'ログイン中のアカウント')) + (e.listId ? '' : '（アカウントから自動）') + '</div>' +
       '<div class="eq-tpls">' +
@@ -8487,7 +8488,7 @@ async function eqSaveEdit2_(publish){
     if (msg556 && !window.confirm(msg556)) return;
   }
   if (listId) {
-    var r0 = await sb.from('eq_lists').update({ state: '下書き', confirmed_at: null, updated_at: new Date().toISOString(), done_by: '', done_at: null }).eq('id', listId); // 【193】created_by は元の作成者のまま（誰が編集したかは最終更新で分かる）
+    var r0 = await sb.from('eq_lists').update({ state: '下書き', confirmed_at: null, updated_by: (authUser ? authUser.id : null), updated_at: new Date().toISOString(), done_by: '', done_at: null }).eq('id', listId); // 【193】created_by は元の作成者のまま（誰が編集したかは最終更新で分かる）
     if (r0.error) { alert('保存できませんでした: ' + r0.error.message); return; }
     await sb.from('eq_list_items').delete().eq('list_id', listId);
     // 【189】チェックは「新しいリストにも残る品目」の分を保持し、外した品目の分だけ消す
@@ -8502,7 +8503,7 @@ async function eqSaveEdit2_(publish){
     if (itemSetChanged) await sb.from('eq_stage_done').delete().eq('list_id', listId);
   } else {
     listId = 'EQ' + Date.now();
-    var r1 = await sb.from('eq_lists').insert({ id: listId, plan_id: pl.id, group_num: eqGkey, state: '下書き', created_by: name });
+    var r1 = await sb.from('eq_lists').insert({ id: listId, plan_id: pl.id, group_num: eqGkey, state: '下書き', created_by: name, updated_by: (authUser ? authUser.id : null), updated_at: new Date().toISOString() });
     if (r1.error) { alert('保存できませんでした: ' + r1.error.message); return; }
   }
   var rows = ids.map(function(iid){
@@ -8512,7 +8513,7 @@ async function eqSaveEdit2_(publish){
   });
   var r2 = await sb.from('eq_list_items').insert(rows);
   if (r2.error) { alert('保存できませんでした: ' + r2.error.message); return; }
-  if (publish) await sb.from('eq_lists').update({ state: '確定', confirmed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', listId);
+  if (publish) await sb.from('eq_lists').update({ state: '確定', confirmed_at: new Date().toISOString(), updated_by: (authUser ? authUser.id : null), updated_at: new Date().toISOString() }).eq('id', listId);
   eqEdit = null; eqEditDirty_ = false;
   await load();
   eqOpenList_(listId);
@@ -9691,17 +9692,18 @@ box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'st
 (titleNight? '': '<button id="n-btn-car" class="sub" type="button" onclick="makeNotice2_()">配車のお知らせ</button>') +
 '</div>' +
 '<p class="note" id="n-gen-status" style="display:' + (noticeStatus? 'block': 'none') + ';margin:4px 0;color:' + (noticeStatusOk? '#2e7d32': '#b03a3a') + ';font-weight:bold;">' + esc(noticeStatus) + '</p>' +
-'<textarea id="n-text" class="notice" rows="14" readonly placeholder="ここに配信文が出ます" style="margin-top:10px;"></textarea>' +
-'<div style="height:8px"></div>' +
-'<button class="sub" type="button" onclick="copyNotice_()">コピー</button>' +
-'<div id="n-sent-box">' + nSentBoxHtml_() + '</div>' +
-((pl && (pl.status === '中止' || gs.some(function(g){ return g.status === '中止'; }))) ? '<div style="height:16px"></div>' +
+((pl && (pl.status === '中止' || gs.some(function(g){ return g.status === '中止'; }))) ? '<div style="height:10px"></div>' +
 '<h3>中止文を作る</h3>' +
 '<label class="field"><span>中止の理由</span><input type="text" id="n-cancel-reason" value="' + esc(noticeReason) + '" onchange="noticeReason=this.value"></label>' +
 (gs.length > 1? '<div><span class="note">中止するグループ</span>' + gs.map(function(g, gi){ return '<label style="display:block;margin:4px 0"><input type="checkbox" class="n-cancel-g" value="' + esc(nGroupKey_(g, gi)) + '"' + (((pl.status === '中止' || g.status === '中止') && !noticeCancelOff_(nGroupKey_(g, gi)))? ' checked': '') + ' onchange="noticeCancelToggle_(this)" style="width:20px;height:20px;"> ' + esc(nHeading_(g)) + '</label>';}).join('') + '</div>': '') +
 '<button class="sub" type="button" style="width:100%;" onclick="makeCancel_()">中止文を作る</button>' +
 '<div id="n-cancel-state" style="margin-top:10px;">' + (pl? cancelStateHtml_(pl): '') + '</div>' +
 '<p class="note">グループが複数のときは、中止するグループにチェックを入れてください（1つだけの予定ではそのまま作られます）。</p>' : '') +
+'<textarea id="n-text" class="notice" rows="14" readonly placeholder="ここに配信文が出ます" style="margin-top:10px;"></textarea>' +
+'<div style="height:8px"></div>' +
+'<button class="sub" type="button" onclick="copyNotice_()">コピー</button>' +
+'<div id="n-sent-box">' + nSentBoxHtml_() + '</div>' +
+
 '</div>' +
 '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">BCP用スナップショット</h3><p class="note" style="margin:0 0 8px;">ツールが止まったときに備えて、今日と明日の予定を別の場所に保存します。予定の保存と道具リストの確定でも自動で保存されます。</p><button class="sub" type="button" style="width:100%;" onclick="bcpSnapManual_()">今すぐ保存</button>' + (bcpLastAt_ ? '<p class="note" style="margin:6px 0 0;">最終保存：' + esc(bcpLastAt_) + '</p>' : '') + '</div>' +
 '<div class="ro-ok" id="n-picker" style="display:none;"><div class="att-pick-dim" onclick="nPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 4px;">予定を選ぶ</h3><p class="note" style="margin:0 0 8px;">配信文を作る予定を選んでください</p><div id="n-picker-list"></div></div></div>';
