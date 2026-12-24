@@ -924,6 +924,8 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .staff-row { display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-top:3px; }
   .staff-cap { font-size:10.5px; font-weight:700; color:#66707c; flex:none; }
   .staff-none { font-size:12px; color:#9aa7b5; }
+  .eq-stage.done.cur { background:#12294d; color:#fff; border-color:#12294d; box-shadow: inset 0 0 0 2px #f07d1a; }
+  .pub-chip.eq.done { background:#e5f2e5; color:#2e7d32; border-color:#bfe3c0; }
   .att-row { display:flex; align-items:center; gap:8px; padding:10px 2px; border-bottom:1px solid #eef1f5; font-size:14px; cursor:pointer; }
   .att-row:last-child { border-bottom:none; }
   .att-row .nm { flex:1; min-width:0; font-weight:700; }
@@ -1363,7 +1365,7 @@ function pubCardHtml_(pl){
   var st = pubStatusBadge_(pl);
   var chips = '';
   if (confs[pl.id]) chips += '<span class="pub-chip car">🚗 配車</span>';
-  if (eqAllConf_(pl)) chips += '<span class="pub-chip eq">🧰 道具リスト</span>';
+  chips += eqChipHtml_(pl);
   var upd = pubHasUpdate_(pl) ? pubFmtUpdated_(pl) : '';
   var changeLines = String(pl.change_text || '').split('　').filter(function(x){ return x.trim() !== ''; });
   return '<div class="pub-card" onclick="openDetail(\'' + pl.id + '\')">' + dateBlock_(pl.date) +
@@ -1633,7 +1635,7 @@ targets.map(function(t){ return '<div class="pub-car-line">' + esc(t) + '</div>'
 function eqPubNoteHtml_(eqL, g){
   if (eqL.state === '返却完了') {
     return '<div style="margin-top:6px;"><span class="eq-badge done">返却完了 ✓</span></div>' +
-      '<div style="font-size:12px;margin-top:2px;">' + esc(eqL.done_at ? String(eqL.done_at).slice(5, 16).replace('T', ' ') : '') + ' ' + esc(eqL.done_by || '') + '</div>';
+      '<div style="font-size:12px;margin-top:2px;">' + esc(eqFmtTime_(eqL.done_at)) + ' ' + esc(eqL.done_by || '') + '</div>';
   }
   var items = eqItemsOf_(eqL.id);
   var cks = eqLChecks[eqL.id] || {};
@@ -1694,7 +1696,7 @@ var past = isPast_(pl);
 var upd = pubHasUpdate_(pl)? pubFmtUpdated_(pl): '';
 var chips = '';
 if (confs[pl.id]) chips += '<span class="pub-chip car">🚗 配車</span>';
-if (eqAllConf_(pl)) chips += '<span class="pub-chip eq">🧰 道具リスト</span>';
+chips += eqChipHtml_(pl);
 var attBtn = (pl.status === '中止' || past || staffModeOn_() || !myFamId_())
 ? '<button class="primary" type="button" disabled style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;opacity:.55;">出欠を入力 ›</button>'
 : '<button class="primary" type="button" style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;" onclick="goAtt(\'' + pl.id + '\')">出欠を入力 ›</button>';
@@ -7113,7 +7115,7 @@ function staffPubCardHtml_(pl){
   var st = pubStatusBadge_(pl);
   var chips = '';
   if (confs[pl.id]) chips += '<span class="pub-chip car">🚗 配車</span>';
-  if (eqAllConf_(pl)) chips += '<span class="pub-chip eq">🧰 道具リスト</span>';
+  chips += eqChipHtml_(pl);
   var upd = pubHasUpdate_(pl) ? pubFmtUpdated_(pl) : '';
   var changeLines = String(pl.change_text || '').split('　').filter(function(x){ return x.trim() !== ''; });
   return '<div class="pub-card" onclick="openDetail(\'' + pl.id + '\')">' + dateBlock_(pl.date) +
@@ -7682,6 +7684,22 @@ function eqBack_(){ if ((eqDirty2 || eqEditDirty_ || eqTextDirty_()) && !window.
 var eqFromDetail_ = '';
 function eqBackDetail_(){ if ((eqDirty2 || eqEditDirty_ || eqTextDirty_()) && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; eqDirty2 = false; eqEditDirty_ = false; eqEdit = null; var pid = eqFromDetail_; eqFromDetail_ = ''; if (pid) openDetail(pid); else showView_('plans'); }
 var eqTplSolo_ = false; // 【194】係メニューの「道具テンプレート」カードから単独で開いている印（戻り先＝係メニュー）
+function eqFmtTime_(iso){
+  if (!iso) return '';
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+}
+function eqAllDone_(pl){
+  var gs = groups[pl.id] || [];
+  if (!gs.length) gs = [{ num: '' }];
+  return gs.every(function(g){ var l = eqListFor_(pl.id, g.num || ''); return l && l.state === '返却完了'; });
+}
+function eqChipHtml_(pl){
+  if (eqAllDone_(pl)) return '<span class="pub-chip eq done">🧰 返却完了</span>';
+  if (eqAllConf_(pl)) return '<span class="pub-chip eq">🧰 道具リスト</span>';
+  return '';
+}
 function eqAllConf_(pl){
   var gs = groups[pl.id] || [];
   if (!gs.length) gs = [{ num: '' }];
@@ -7962,7 +7980,7 @@ function eqListHtml_(pl, g, list){
     return html;
   }
   if (list.state === '返却完了') {
-    html += '<div class="eq-note" style="margin-top:10px;background:#e5f2e5;">返却完了（' + esc(list.done_at ? String(list.done_at).slice(5, 16).replace('T', ' ') : '') + '　' + esc(list.done_by || '') + '）。編集はできません。直す必要がある場合は道具係に連絡してください。</div>';
+    html += '<div class="eq-note" style="margin-top:10px;background:#e5f2e5;">返却完了（' + esc(eqFmtTime_(list.done_at)) + '　' + esc(list.done_by || '') + '）。編集はできません。直す必要がある場合は道具係に連絡してください。</div>';
   }
   var can598 = eqCanCheck598_(pl);
   var locked = list.state === '返却完了' || staffModeOn_() || grpCancelled_(g) || !can598;
@@ -7975,7 +7993,7 @@ function eqListHtml_(pl, g, list){
     var ck = (eqLocal && eqLocal[sg.key]) || {};
     var cnt = Object.keys(ck).filter(function(id){ return id !== '__photo__'; }).length;
     var tot = eqStageTotal2_(items, sg.key);
-    var cls = sg.key === eqStage ? 'cur' : (doneMap[sg.key] ? 'done' : '');
+    var cls = (doneMap[sg.key] ? 'done' : '') + (sg.key === eqStage ? ' cur' : '');
     return '<div class="eq-stage ' + cls + '" onclick="eqStage=\'' + sg.key + '\'; renderEquip_();">' + esc(sg.label) + '<br>' + cnt + '/' + tot + (doneMap[sg.key] ? ' ✓' : '') + '</div>';
   }).join('') + '</div>';
   html += eqStageBodyHtml_(pl, g, list, items, locked);
@@ -8076,7 +8094,7 @@ function eqStageBodyHtml_(pl, g, list, items, locked){
       '<div style="font-size:12px;color:#66707c;">×' + it.qty + '</div></div>';
   }).join('');
   var comp = (eqDoneMap[list.id] || {})[key];
-  if (comp && !locked) html += '<div class="eq-note" style="background:#e5f2e5;margin-top:10px;">この段階は完了済みです（' + esc(comp.by || '') + '　' + esc(comp.at ? String(comp.at).slice(5, 16).replace('T', ' ') : '') + '）。チェックを変えると完了は取り消されます。</div>';
+  if (comp && !locked) html += '<div class="eq-note" style="background:#e5f2e5;margin-top:10px;">この段階は完了済みです（' + esc(comp.by || '') + '　' + esc(eqFmtTime_(comp.at)) + '）。チェックを変えると完了は取り消されます。</div>';
   html += eqCommentsHtml2_(list, key, locked);
   return html;
 }
@@ -8084,7 +8102,7 @@ function eqCommentsHtml2_(list, key, locked){
   var rows = ((eqCmts[list.id] || {})[key] || []);
   var html = '<div class="eq-cmts"><div style="font-size:12px;font-weight:bold;">コメント（何かあったらここに残してください）</div>';
   html += rows.map(function(c){
-    return '<div class="eq-cmt">' + esc(c.text) + '<div class="who">' + esc(c.by_name || '') + '　' + esc(c.at ? String(c.at).slice(5, 16).replace('T', ' ') : '') + '</div></div>';
+    return '<div class="eq-cmt">' + esc(c.text) + '<div class="who">' + esc(c.by_name || '') + '　' + esc(eqFmtTime_(c.at)) + '</div></div>';
   }).join('');
   if (!locked) html += '<div style="display:flex;gap:6px;margin-top:8px;"><input type="text" id="eqCmtInput" placeholder="例：タープのペグが1本足りません" style="flex:1;font-size:16px;"><button class="sub" type="button" onclick="eqPostComment2_()">追加</button></div>';
   html += '</div>';
