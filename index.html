@@ -921,7 +921,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .dash-tile.sel { outline: 2px solid #1f5fa8; outline-offset: 1px; }
   .back-link { display:inline-block; background:none; border:none; color:#1f5fa8; font-size:13px; font-weight:700; padding:6px 2px; cursor:pointer; text-decoration:none; font-family:inherit; }
   #view-staffarea .stafftop-g { font-size:16px; color:#12294d; }
-  .staff-row { display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-top:3px; }
+  .staff-row { display:flex; align-items:center; gap:0; flex-wrap:wrap; margin-top:3px; }
   .staff-cap { font-size:10.5px; font-weight:700; color:#66707c; flex:none; }
   .staff-none { font-size:12px; color:#9aa7b5; }
   .eq-stage.done.cur { background:#12294d; color:#fff; border-color:#12294d; box-shadow: inset 0 0 0 2px #f07d1a; }
@@ -1358,8 +1358,8 @@ function pubCardHtml_(pl){
     var canCls604 = can604 ? ' can' : '';
     var canPill604 = can604 ? ' <span class="mpill st-can">中止</span>' : '';
     if (!mem) return '<div class="pub-grp' + canCls604 + '"><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b>' + catHtml_(g.cats) + canPill604 + '</div>' + supHtml;
-    return '<div class="pub-grp' + canCls604 + '"><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b>' + canPill604 + '</div>' +
-      '<div class="pub-grp-place' + canCls604 + '">' + esc(mem) + catHtml_(g.cats) + '</div>' + supHtml;
+    return '<div class="pub-grp' + canCls604 + '"><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b>' + catHtml_(g.cats) + canPill604 + '</div>' +
+      '<div class="pub-grp-place' + canCls604 + '">' + esc(mem) + '</div>' + supHtml;
   }).join('');
   if (dist.rest.length) ghtml += '<div class="pub-grp-sup"><span class="pub-sup-cap">サポート（グループ未定）</span>' + dist.rest.map(function(lb){ return '<span class="pub-sup-chip">' + esc(lb) + '</span>'; }).join('') + '</div>';
   var st = pubStatusBadge_(pl);
@@ -2256,14 +2256,40 @@ var grade3 = g3 && (mon >= 9 || mon <= 3);
 return { num: g.num || '', label: label, noCar:!!allBito || (onsite && ps.length <= 1) || grade3, onsite: onsite, grade3: grade3, cancelled: g.status === '中止'};
 });
 }
+function asGivenName_(p){
+  var f = famById_(p.family_id);
+  var nm = String(p.name || '');
+  if (f && f.name && nm.indexOf(f.name) === 0) return nm.slice(f.name.length);
+  return nm;
+}
+function asFullIn_(note, p){ return !!p.name && String(note || '').indexOf(p.name) >= 0; }
+function asGivenIn_(note, p){ var gv = asGivenName_(p); return !!gv && gv !== String(p.name || '') && String(note || '').indexOf(gv) >= 0; }
+function asClaimsAll_(g, grade, ds){
+  if (grade == null) return false;
+  var note = String(g.members_note || '');
+  if (note.indexOf(grade + '年生') < 0) return false;
+  if (note.indexOf(grade + '年生全員') >= 0) return true;
+  var named = false;
+  Object.keys(players).forEach(function(fid){
+    if ((famById_(fid) || {}).is_test) return;
+    (players[fid] || []).forEach(function(q){ if (pGrade_(q, ds) === grade && (asFullIn_(note, q) || asGivenIn_(note, q))) named = true; });
+  });
+  return !named;
+}
 function asPlayerGroup_(pl, p){
-var gs = groups[pl.id] || [];
-for (var i = 0; i < gs.length; i++) {
-var grades = groupGrades_(gs[i]);
-if (!grades || grades.indexOf(pGrade_(p, pl.date)) >= 0) return gs[i].num || '';
+  var gs = groups[pl.id] || [];
+  var i, gr, pg;
+  for (i = 0; i < gs.length; i++) if (asFullIn_(gs[i].members_note, p)) return gs[i].num || '';
+  for (i = 0; i < gs.length; i++) if (asGivenIn_(gs[i].members_note, p)) return gs[i].num || '';
+  pg = pGrade_(p, pl.date);
+  for (i = 0; i < gs.length; i++) {
+    gr = groupGrades_(gs[i]);
+    if (!gr) return gs[i].num || '';
+    if (gr.indexOf(pg) >= 0 && asClaimsAll_(gs[i], pg, pl.date)) return gs[i].num || '';
+  }
+  return '';
 }
-return '';
-}
+
 function asSupportFams_(pl){
 var s = {};
 supAssign.forEach(function(r){ if (r.date === pl.date) s[r.family_id] = 1;});
@@ -3156,6 +3182,12 @@ function adData_(pl){
 }
 /* ===== 612 ダッシュボード（ステップ表示） ===== */
 var dashOpen_ = {};
+function grpPlaceLines_(pl){
+  var gs = (groups[pl.id] || []).filter(function(g){ return !grpCancelled_(g); });
+  if (!gs.length) return '<div>場所未定</div>';
+  if (gs.length === 1) { var ps1 = gs[0].places || []; return '<div>' + esc(ps1.length ? ps1.join('→') : '場所未定') + '</div>'; }
+  return gs.map(function(g){ var ps = g.places || []; return '<div>' + esc((g.num ? g.num + ' ' : '') + (ps.length ? ps.join('→') : '場所未定')) + '</div>'; }).join('');
+}
 function dashPlace_(pl){
   var gs = (groups[pl.id] || []).filter(function(g){ return !grpCancelled_(g); });
   var ps = [];
@@ -3249,7 +3281,7 @@ function dashPlanHtml_(pl, eqRows, stRows){
   var doneN = st.full ? [st.planDone, st.eqDone, st.confDone, st.staffDone, st.sentDone].filter(Boolean).length : [st.planDone, st.eqDone].filter(Boolean).length;
   var total = st.full ? 5 : 2;
   var pct = Math.round(doneN * 100 / total);
-  var head = '<div class="dhead646">' + dateBlock_(pl.date) + '<div style="flex:1;min-width:0;"><div class="dplace646">' + esc(dashPlace_(pl)) + '</div>' + (mem ? '<div class="dmem646">' + esc(mem) + '</div>' : '') + '</div>' + (allDone ? '<div class="ddone646">完了</div>' : '') + '</div>';
+  var head = '<div class="dhead646">' + dateBlock_(pl.date) + '<div style="flex:1;min-width:0;"><div class="dplace646">' + grpPlaceLines_(pl) + '</div>' + (mem ? '<div class="dmem646">' + esc(mem) + '</div>' : '') + '</div>' + (allDone ? '<div class="ddone646">完了</div>' : '') + '</div>';
   var bar = '<div class="dpbar646"><i style="width:' + pct + '%;"></i></div>';
   var sPlan = st.planDone ? 'done' : 'now';
   var sEq = st.eqDone ? 'done' : (st.planDone ? 'now' : 'yet');
@@ -3859,7 +3891,7 @@ function myAttBlock615_(){
     var missing = active.some(function(pl){ return !attMap[pl.id]; });
     if (!missing && !isNightPlan_(p)) { var rp = respOf_(p.id, fid); if (!rp.father || !rp.mother || !rp.car) missing = true; }
     var chip = missing ? '<span class="mpill warn" style="margin-left:auto;">未回答</span>' : '<span class="mpill done" style="margin-left:auto;">回答済</span>';
-    return '<div class="mod-row" style="cursor:pointer;' + (missing ? 'background:#fdf3e3;' : '') + '" onclick="openAttFor_(\'' + p.id + '\')"><div class="mod-r1"><b>' + dashDateLbl_(p.date) + '</b><span style="margin-left:8px;">' + esc(dashPlace_(p)) + '</span>' + chip + '<span class="menu-chev">›</span></div></div>';
+    return '<div class="mod-row" style="cursor:pointer;display:flex;align-items:center;gap:10px;' + (missing ? 'background:#fdf3e3;' : '') + '" onclick="openAttFor_(\'' + p.id + '\')">' + dateBlock_(p.date) + '<div style="flex:1;min-width:0;">' + grpPlaceLines_(p) + '</div>' + chip + '<span class="menu-chev">›</span></div>';
   }).join('');
   if (!rows) return '';
   return '<div class="sd-h">直近予定の出欠回答状況</div><div class="card">' + rows + '</div>';
@@ -5161,7 +5193,8 @@ function peGroupHtml_(g, gi){
     '<div style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px;">' + chips + '</div>' +
     (g.cats.indexOf('球団イベント') >= 0 ? '<label class="field"><span>イベントの種類</span><select class="pe-event"><option value="">（選んでください）</option>' +
       EVENTS.map(function(e){ return '<option' + (g.event===e?' selected':'') + '>' + e + '</option>'; }).join('') + '</select></label>' : '<input type="hidden" class="pe-event" value="' + esc(g.event) + '">') +
-    '<label class="field"><span>メンバー</span><input type="text" class="pe-members" list="memberList" placeholder="例：2年生全員・1年生全員" value="' + esc(g.members) + '"></label>' +
+    '<label class="field"><span>メンバー</span><input type="text" class="pe-members" oninput="peInterp_()" list="memberList" placeholder="例：2年生全員・1年生全員" value="' + esc(g.members) + '"></label>' +
+    '<div class="note" id="pe-interp-' + gi + '" style="margin:2px 0 6px;color:#46617c;"></div>' +
     '<label class="field pe-f-meet"><span>集合場所</span><span class="pe-dd-wrap"><input type="text" class="pe-meet" placeholder="例：三角ベース駐車場" value="' + esc(g.meet) + '">' + peDdBtn_() + peDdPanel_() + '</span></label>' +
     '<div class="row2">' +
       '<label class="field"><span>時刻</span><input type="time" class="pe-time" value="' + peTimeVal_(g.time) + '"></label>' +
@@ -5183,6 +5216,44 @@ function peSavedInfoHtml_(pl){
   gs.forEach(function(g){ if (g.updated_at && g.updated_at > at) { at = g.updated_at; by = g.updated_by || ''; } });
   if (!at) return '';
   return '<span style="font-size:12px;color:#66707c;">最終更新：' + fmtAt_(at) + (by ? '（' + esc(userName_(by)) + '）' : '') + '</span>';
+}
+function peInterp_(){
+  var warn = document.getElementById('pe-interp-warn');
+  var anyEl = document.getElementById('pe-interp-0');
+  if (!warn && !anyEl) return;
+  peSync_();
+  var dateEl = document.getElementById('pe-date');
+  var ds = dateEl && dateEl.value ? dateEl.value : todayDs_();
+  var key = '__pe';
+  groups[key] = peGroups.map(function(g){ return { num: g.num ? ('①②③④⑤'[Number(g.num) - 1] || '') : '', members_note: g.members || '', status: g.status || '' }; });
+  var fake = { id: key, date: ds };
+  var byNum = {}, un = [], gradeTotals = {};
+  Object.keys(players).forEach(function(fid){
+    if ((famById_(fid) || {}).is_test) return;
+    (players[fid] || []).forEach(function(p){
+      var gr = pGrade_(p, ds); var kk = gr == null ? '?' : String(gr);
+      gradeTotals[kk] = (gradeTotals[kk] || 0) + 1;
+      var k = asPlayerGroup_(fake, p);
+      if (k) (byNum[k] = byNum[k] || []).push(p); else un.push(p);
+    });
+  });
+  delete groups[key];
+  peGroups.forEach(function(g, gi){
+    var el = document.getElementById('pe-interp-' + gi); if (!el) return;
+    if (!String(g.members || '').trim()) { el.textContent = ''; return; }
+    var num = g.num ? ('①②③④⑤'[Number(g.num) - 1] || '') : '';
+    var ps = byNum[num] || [];
+    if (!ps.length) { el.textContent = '対象の読み取り：なし'; return; }
+    var byGrade = {};
+    ps.forEach(function(p){ var gr = pGrade_(p, ds); var kk = gr == null ? '?' : String(gr); (byGrade[kk] = byGrade[kk] || []).push(p); });
+    var parts = Object.keys(byGrade).sort().map(function(kk){
+      var list = byGrade[kk];
+      if (kk !== '?' && list.length === (gradeTotals[kk] || 0)) return kk + '年生全員';
+      return (kk === '?' ? '学年不明' : kk + '年生') + 'は' + list.map(function(p){ return p.name; }).join('、');
+    });
+    el.textContent = '対象の読み取り：' + parts.join('、');
+  });
+  if (warn) warn.textContent = un.length ? '⚠ どのグループにも入らない選手：' + un.map(function(p){ return p.name; }).join('、') : '';
 }
 function renderPlanEdit_(){
   var box = document.getElementById('planEditBox'); if (!box) return;
@@ -5217,6 +5288,7 @@ function renderPlanEdit_(){
     '</div></div>' +
     '<h3>グループ</h3>' +
     peGroups.map(peGroupHtml_).join('') +
+    '<div id="pe-interp-warn" style="color:#c0392b;font-weight:700;font-size:13px;margin:2px 0 6px;"></div>' +
     '<button class="sub" type="button" onclick="peAddGroup_()">＋ グループを追加</button>' +
     '<p class="note">予定を確定するには、場所・活動概要・集合時間・メンバー・サポートのグループ割当てが入力されている必要があります。</p>' +
     // 【199】サポートのグループ割当ては配信文作成から予定入力へ移動。保存済みの予定・グループに対してだけ出す
@@ -5244,6 +5316,7 @@ function renderPlanEdit_(){
   peNight = peDateNow_ ? isNightDate_(peDateNow_) : false;
   var pnl_ = document.getElementById('pe-night-label'); if (pnl_) pnl_.textContent = peNightLabel_(peDateNow_);
   peApplyNightFields_();
+  peInterp_();
 }
 // 【191】旧 peApplyTitleFields_（タイトルの文字列マッチで表示を切り替え）を、ナイターフラグ駆動に置き換え。
 // 配車期限の行はタイトル連動をやめて常時表示にする（期限は予定の属性で、タイトルとは無関係のため）。
@@ -7108,8 +7181,8 @@ function staffPubCardHtml_(pl){
     var names713 = (psgT[g.num || ''] || {}).staff_names || [];
     var staffHtml = can604 ? '' : '<div class="staff-row"><span class="pub-sup-cap">スタッフ</span>' + (names713.length ? names713.map(function(n){ return '<span class="pub-sup-chip">' + esc(staffLabel_(n)) + '</span>'; }).join('') : '<span class="staff-none">まだ配置なし</span>') + '</div>';
     if (!mem) return '<div class="pub-grp' + canCls604 + '"' + (gi > 0 ? ' style="margin-top:10px"' : '') + '><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b>' + catHtml_(g.cats) + canPill604 + '</div>' + supHtml + staffHtml;
-    return '<div class="pub-grp' + canCls604 + '"' + (gi > 0 ? ' style="margin-top:10px"' : '') + '><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b>' + canPill604 + '</div>' +
-      '<div class="pub-grp-place' + canCls604 + '">' + esc(mem) + catHtml_(g.cats) + '</div>' + supHtml + staffHtml;
+    return '<div class="pub-grp' + canCls604 + '"' + (gi > 0 ? ' style="margin-top:10px"' : '') + '><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b>' + catHtml_(g.cats) + canPill604 + '</div>' +
+      '<div class="pub-grp-place' + canCls604 + '">' + esc(mem) + '</div>' + supHtml + staffHtml;
   }).join('');
   if (dist.rest.length) ghtml += '<div class="pub-grp-sup"><span class="pub-sup-cap">サポート（グループ未定）</span>' + dist.rest.map(function(lb){ return '<span class="pub-sup-chip">' + esc(lb) + '</span>'; }).join('') + '</div>';
   var st = pubStatusBadge_(pl);
