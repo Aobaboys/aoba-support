@@ -7098,7 +7098,7 @@ function staffPubCardHtml_(pl){
   var dist = supDist_(pl);
   var psgT = planStaff[pl.id] || {};
   var gs = groups[pl.id] || [];
-  var ghtml = gs.map(function(g){
+  var ghtml = gs.map(function(g, gi){
     var mem = String(g.members_note || '').split('\n').filter(function(x){ return x.trim() !== ''; }).join('、');
     var sups = dist.byNum[g.num] || [];
     var supHtml = sups.length ? '<div class="pub-grp-sup"><span class="pub-sup-cap">サポート</span>' + sups.map(function(lb){ return '<span class="pub-sup-chip">' + esc(lb) + '</span>'; }).join('') + '</div>' : '';
@@ -7106,9 +7106,9 @@ function staffPubCardHtml_(pl){
     var canCls604 = can604 ? ' can' : '';
     var canPill604 = can604 ? ' <span class="mpill st-can">中止</span>' : '';
     var names713 = (psgT[g.num || ''] || {}).staff_names || [];
-    var staffHtml = can604 ? '' : '<div class="staff-row"><span class="staff-cap">スタッフ</span>' + (names713.length ? names713.map(function(n){ return '<span class="pub-sup-chip">' + esc(staffLabel_(n)) + '</span>'; }).join('') : '<span class="staff-none">まだ配置なし</span>') + '</div>';
-    if (!mem) return '<div class="pub-grp' + canCls604 + '"><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b>' + catHtml_(g.cats) + canPill604 + '</div>' + supHtml + staffHtml;
-    return '<div class="pub-grp' + canCls604 + '"><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b>' + canPill604 + '</div>' +
+    var staffHtml = can604 ? '' : '<div class="staff-row"><span class="pub-sup-cap">スタッフ</span>' + (names713.length ? names713.map(function(n){ return '<span class="pub-sup-chip">' + esc(staffLabel_(n)) + '</span>'; }).join('') : '<span class="staff-none">まだ配置なし</span>') + '</div>';
+    if (!mem) return '<div class="pub-grp' + canCls604 + '"' + (gi > 0 ? ' style="margin-top:10px"' : '') + '><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b>' + catHtml_(g.cats) + canPill604 + '</div>' + supHtml + staffHtml;
+    return '<div class="pub-grp' + canCls604 + '"' + (gi > 0 ? ' style="margin-top:10px"' : '') + '><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b>' + canPill604 + '</div>' +
       '<div class="pub-grp-place' + canCls604 + '">' + esc(mem) + catHtml_(g.cats) + '</div>' + supHtml + staffHtml;
   }).join('');
   if (dist.rest.length) ghtml += '<div class="pub-grp-sup"><span class="pub-sup-cap">サポート（グループ未定）</span>' + dist.rest.map(function(lb){ return '<span class="pub-sup-chip">' + esc(lb) + '</span>'; }).join('') + '</div>';
