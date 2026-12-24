@@ -1180,7 +1180,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
       <div style="font-size:13px;font-weight:700;margin:14px 0 6px;">名前（任意）</div>
       <input type="text" id="fb-name" placeholder="名前（任意）" oninput="fbNameDraft_ = this.value">
       <p class="note">いま開いている画面の名前が自動で一緒に送られます。不具合のとき場所が分かると助かります。</p>
-      <div style="margin-top:12px;"><button class="primary" type="button" id="fb-send" onclick="fbSubmit_()">送信する</button></div>
+      <div style="margin-top:12px;"><button class="primary" type="button" id="fb-send" onclick="fbSubmit_()">送信</button></div>
     </div>
     <div id="fb-thanks" style="display:none;text-align:center;padding:18px 0 6px;">
       <div style="font-size:30px;">📮</div>
@@ -2085,7 +2085,7 @@ function renderAtt_(){
     inner += '<label class="field"><span>コメント（任意）</span><input type="text" id="c-' + pl.id + '" placeholder="例：委員会のため遅刻します" value="' + esc(attTextDraft[pl.id] ? attTextDraft[pl.id].comment : (saved.comment || '')) + '"' + (past ? ' disabled' : '') + '></label>' +
       '<div class="att-savebar">' +
       (past ? '<p class="note" style="color:#b03a3a;font-weight:bold;margin:0 0 8px;">' + (cancelled ? 'この予定は中止のため、出欠は変更できません。' : '過去の予定のため、出欠は変更できません。') + '</p>' : '') +
-      '<button class="primary" type="button"' + (past ? ' disabled' : '') + ' onclick="saveAtt(\'' + pl.id + '\')">出欠を保存する</button>' +
+      '<button class="primary" type="button"' + (past ? ' disabled' : '') + ' onclick="saveAtt(\'' + pl.id + '\')">出欠を保存</button>' +
       '</div>';
   }
   inner += '<p class="note" id="m-' + pl.id + '" style="margin:8px 0 0;"></p></div>';
@@ -2502,7 +2502,7 @@ box.innerHTML = '<button class="back-link" type="button" onclick="asBack_()">‹
 (night? '<div style="background:#eef4fb;border:1px solid #b9cfea;border-radius:8px;padding:10px 12px;margin-top:10px;font-size:14px;">この予定は平日ナイターのため、配車割当はありません（道具車のみ）。道具車の立候補は出欠で集まります。</div>': '') +
 (night? '<button class="sub" type="button" style="margin-top:10px;" onclick="asNotice_()">この予定の配信文を作る ›</button>': '') +
 (night? '': '<div class="card"><div id="as-supwarn"></div><div id="as-roles"></div>' +
-'<button class="primary" type="button" id="as-roles-btn" onclick="saveRoles2_()">車と役割を保存する</button>' +
+'<button class="primary" type="button" id="as-roles-btn" onclick="saveRoles2_()">車と役割を保存</button>' +
 '<div class="edit-banner" id="as-roles-banner">車と役割を変えたら、必ず先に保存してください。</div>' +
 '<p class="note" id="am1" style="margin:6px 0 0;"></p></div>' +
 '<div class="card"><h3 style="margin:0 0 6px;">割り振り</h3>' +
@@ -2510,7 +2510,7 @@ box.innerHTML = '<button class="back-link" type="button" onclick="asBack_()">‹
 '<p class="note" style="margin:6px 0 0;">自動割当て後、選手の名前をタップして入れ替えることができます。</p>' +
 '<div style="height:8px"></div><div id="as-cards"></div>' +
 '<div id="as-check" class="checkbox-area"></div><div style="height:8px"></div>' +
-'<div class="att-savebar"><button class="primary" type="button" id="as-save-btn" onclick="saveAssign2_()">割り振りを保存する</button></div>' +
+'<div class="att-savebar"><button class="primary" type="button" id="as-save-btn" onclick="saveAssign2_()">割り振りを保存</button></div>' +
 '<div id="as-confirm" style="margin-top:10px;"></div>' +
 '<button class="sub" type="button" style="margin-top:10px;" onclick="asNotice_()">この予定の配信文を作る ›</button>' +
 '<p class="note" id="am2" style="margin:6px 0 0;"></p></div>') +
@@ -2747,13 +2747,13 @@ function asRefreshBtns_(){
   if (rb) {
     var bn = document.getElementById('as-roles-banner');
     if (confs[assignId]) { rb.style.display = 'none'; if (bn) bn.style.display = 'none'; }
-    else if (asRolesDirty_()) { rb.style.display = ''; rb.className = 'primary'; rb.textContent = '車と役割を保存する'; rb.onclick = function(){ saveRoles2_(); }; if (bn) bn.style.display = ''; }
+    else if (asRolesDirty_()) { rb.style.display = ''; rb.className = 'primary'; rb.textContent = '車と役割を保存'; rb.onclick = function(){ saveRoles2_(); }; if (bn) bn.style.display = ''; }
     else { rb.style.display = 'none'; if (bn) bn.style.display = 'none'; }
   }
   var ab = document.getElementById('as-save-btn');
   if (ab) {
     if (confs[assignId]) { ab.style.display = 'none'; }
-    else if (asDirty) { ab.style.display = ''; ab.className = 'primary'; ab.textContent = '割り振りを保存する'; ab.onclick = function(){ saveAssign2_(); }; }
+    else if (asDirty) { ab.style.display = ''; ab.className = 'primary'; ab.textContent = '割り振りを保存'; ab.onclick = function(){ saveAssign2_(); }; }
     else { ab.style.display = 'none'; }
   }
   renderConfirm2_();
@@ -2770,7 +2770,7 @@ box.innerHTML = '<div style="background:#eef7f1;border:1px solid #b5dfc6;border-
 box.innerHTML = '<div style="background:#fdf6ec;border:1px solid #f0d9ae;border-radius:12px;padding:10px 12px;">' +
 '<div style="font-weight:bold;">まだ確定していません</div>' +
 '<div class="note" style="margin:4px 0 0;">調整が終わったら、割り振りを保存してから確定してください。</div>' +
-((asDirty || asRolesDirty_()) ? '<button class="dis" type="button" style="width:100%;margin-top:8px;">配車を確定する（先に保存してください）</button></div>' : '<button class="primary" type="button" style="width:100%;margin-top:8px;" onclick="asConfirm2_()">配車を確定する</button></div>');
+((asDirty || asRolesDirty_()) ? '<button class="dis" type="button" style="width:100%;margin-top:8px;">配車を確定する（先に保存してください）</button></div>' : '<button class="primary" type="button" style="width:100%;margin-top:8px;" onclick="asConfirm2_()">配車を確定</button></div>');
 }
 }
 async function asConfirm2_(){
@@ -3007,7 +3007,7 @@ function renderStaffSel_(){
     '<div class="card"><h3 style="margin:0 0 6px;">スタッフ割当</h3>' +
     '<p class="note">その日に来るコーチ・マネージャーをグループごとに選びます。選んだ内容は「配車のお知らせ」の■スタッフに入ります。</p>' +
     '<div id="ss-staff-body"></div>' +
-    '<button class="primary" type="button" onclick="ssSave_()">スタッフを保存する</button>' +
+    '<button class="primary" type="button" onclick="ssSave_()">スタッフを保存</button>' +
     '<p class="note" id="ssm" style="margin:6px 0 0;"></p></div>' +
     '<div class="ro-ok" id="ss-picker" style="display:none;"><div class="att-pick-dim" onclick="ssPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 4px;">予定を選ぶ</h3><p class="note" style="margin:0 0 8px;">スタッフを選ぶ予定を選んでください</p><div id="ss-picker-list"></div></div></div>';
   ssRenderBody_();
@@ -3575,12 +3575,12 @@ function gGuideDetailHtml_(n){
   var h = '<div style="background:#f6f9fc;border-radius:10px;padding:10px 12px;margin:4px 0 8px;">';
   if (gGuideEdit) {
     h += '<label class="field"><span>予約方法</span><textarea id="gg-text" rows="5" placeholder="例：市のサイトから抽選申込。毎月1日9時から先着。">' + esc(g ? g.method : '') + '</textarea></label>' +
-      '<div style="display:flex;gap:8px;"><button class="primary" type="button" style="flex:1;" onclick="gGuideSave_(\'' + esc(n) + '\')">保存する</button>' +
+      '<div style="display:flex;gap:8px;"><button class="primary" type="button" style="flex:1;" onclick="gGuideSave_(\'' + esc(n) + '\')">保存</button>' +
       '<button class="sub" type="button" style="flex:1;" onclick="gGuideCancel_()">キャンセル</button></div>';
   } else {
     h += (g && g.method ? '<div style="font-size:14px;line-height:1.6;">' + gLinkify_(g.method) + '</div>' : '<p class="note" style="margin:0;">まだ書かれていません。</p>');
     if (g && g.updated_by) h += '<p class="note" style="margin:8px 0 0;">最終更新：' + esc(userName_(g.updated_by)) + (g.updated_at ? '（' + fmtAt_(g.updated_at) + '）' : '') + '</p>';
-    if (canW) h += '<div style="margin-top:8px;"><button class="sub" type="button" style="width:100%;" onclick="gGuideEdit=true; renderGroundHow_();">編集する</button></div>';
+    if (canW) h += '<div style="margin-top:8px;"><button class="sub" type="button" style="width:100%;" onclick="gGuideEdit=true; renderGroundHow_();">編集</button></div>';
   }
   return h + '</div>';
 }
@@ -3708,7 +3708,7 @@ function renderGroundForm_(box){
     '<label class="field"><span>キャンセル時刻</span><input type="time" id="gf-deadtime" value="' + esc(r.cancel_time || '') + '"></label></div>' +
     '<label class="field" style="width:50%;"><span>使用料（円）</span><input type="number" id="gf-fee" placeholder="2500" value="' + (r.fee != null ? r.fee : '') + '"></label>' +
     '<label class="field"><span>メモ（面・区分・備考）</span><textarea id="gf-memo" rows="4">' + esc(r.memo || '') + '</textarea></label>' +
-    (staffModeOn_() ? '' : '<button class="primary" type="button" onclick="gSave_()">' + (gEditId ? '更新する' : '保存する') + '</button>') +
+    (staffModeOn_() ? '' : '<button class="primary" type="button" onclick="gSave_()">' + (gEditId ? '更新' : '保存') + '</button>') +
     '<p class="note" id="gm" style="margin:6px 0 0;"></p>' +
     (gEditId && !staffModeOn_() ? '<div style="margin-top:14px;"><button class="danger" type="button" style="width:100%;" onclick="gDel_(\'' + gEditId + '\')">この予約を削除</button></div>' : '') +
     (gEditId && r.updated_by ? '<p class=\"note\" style=\"margin:10px 0 0;\">' + esc(updText_(r)) + '</p>' : '') +
@@ -4038,7 +4038,7 @@ function renderApply_(box){
     (per && !per.assigned_at && supDeadlineFor_(per.id) ? '<p class="note" style="color:#b3261e;font-weight:700;">回答期限：' + supDeadlineLbl_(supDeadlineFor_(per.id)) + 'までに申告してください</p>' : '') +
     (supClosed ? '<p class="note" style="color:#b3261e;font-weight:700;">' + (supNotOpen526 ? 'この期間の申告は' + supDeadlineLbl_(supDeclOpenDs_(per)) + 'から始まります（回答期限：' + supDeadlineLbl_(supFixedDeadline_(per)) + '）。' : ((per && per.assigned_at) ? 'この期間の申告は締め切りました（割当が決まっています）。変更はサポート係に相談してください。' : '申告期限を過ぎたため、この期間の申告は締め切りました。変更はサポート係に相談してください。')) + '</p>' : '<p class="note">その期間の土日・祝日のうち、サポート当番をできない日（都合の悪い日）をすべて選んで保存してください。できない日が無い場合は、そのまま保存してください（選んだ日は赤くなります）。</p>') +
     (!per ? '<p class="note">申告できる期間がまだありません。期間は開始の約6週間前に自動で作られます。</p>' : (supClosed ? '' : (fid ? daysHtml : ''))) +
-    (supClosed || !fid ? '' : (ngDirty ? '<p class="note" style="color:#b03a3a;font-weight:700;margin:0 0 6px;">※ まだ保存していない変更があります。「都合を保存する」を押してください。</p>' : '') + '<div class="att-savebar"><button class="primary" type="button" onclick="saveNg_()">都合を保存する</button>' +
+    (supClosed || !fid ? '' : (ngDirty ? '<p class="note" style="color:#b03a3a;font-weight:700;margin:0 0 6px;">※ まだ保存していない変更があります。「都合を保存する」を押してください。</p>' : '') + '<div class="att-savebar"><button class="primary" type="button" onclick="saveNg_()">都合を保存</button>' +
     '<p class="note" id="sm" style="margin:6px 0 0;"></p></div>') +
     '<h3>みんなの入力状況</h3>' +
     '<div class="mod-prog g"><div style="width:' + pct + '%"></div></div>' +
@@ -4402,7 +4402,7 @@ function nsInputHtml_(){
       + '<div style="flex:1;font-size:14px;">' + (d.plan ? nsPlaceLabel_(d.plan.id) : '（予定なし）') + '</div>'
       + btn(true, '○') + btn(false, '×') + '</div>';
   });
-  if (isMember) h += '<button type="button" class="primary" style="margin-top:6px;" onclick="nsSaveDecls_()">保存する</button>';
+  if (isMember) h += '<button type="button" class="primary" style="margin-top:6px;" onclick="nsSaveDecls_()">保存</button>';
   h += '<div class="note" style="margin:16px 0 6px;">全員の申告状況</div><div style="overflow-x:auto;"><table style="border-collapse:collapse;font-size:13px;white-space:nowrap;">'
     + '<tr><th style="padding:4px 6px;text-align:left;"> </th>' + ps.map(function(d){ return '<th style="padding:4px;">' + Number(d.date.slice(8, 10)) + '</th>'; }).join('') + '</tr>'
     + nsGroups_().map(function(g){
@@ -4672,7 +4672,7 @@ function renderSupAssign_(){
     covLine +
     '<p class="note">各日に全学年の中から2家を、都合の悪い日を避けて、回数が均等になるように選びます（44期は1日1家まで。3年生は8月末まで対象です）。すでに割当がある期間は上書きされます。</p>' +
     '<div style="height:8px"></div>' + (saveInfo ? '<p class="note" style="margin:0 0 6px;">' + esc(saveInfo) + '</p>' : '') + (saDirty_() ? '<p class="note" style="color:#b03a3a;font-weight:700;margin:0 0 6px;">※ まだ保存していない変更があります。「割当てを保存する」を押してください。</p>' : '') + rowsHtml + '<div style="height:8px"></div>' +
-    '<div class="att-savebar"><button class="primary" type="button" onclick="saveSup_()">割当てを保存する</button></div>' +
+    '<div class="att-savebar"><button class="primary" type="button" onclick="saveSup_()">割当てを保存</button></div>' +
     '<p class="note" id="sam" style="margin:6px 0 0;"></p>' +
     '<div style="display:flex;gap:8px;margin-top:8px;"><button class="sub ro-ok" type="button" style="flex:1;" onclick="openSupPrint_()">PDF用一覧を表示</button><button class="sub" type="button" style="flex:1;" onclick="restoreSup_()">前の保存に戻す</button></div>' +
     '<p class="note">自動割当・割当ての保存は、サポート担当または配信の権限でログインしているときにできます。結果はサポート表に入り、週末予定のお知らせに載ります。</p>' +
@@ -5181,7 +5181,7 @@ function renderPlanEdit_(){
   var pastPlans = plans.filter(function(x){ return x.date < todayDs_(); });
   box.innerHTML = '<button class="back-link" type="button" onclick="peBack_()">‹ 係メニュー</button>' +
     '<div class="card plan-admin" style="margin-top:10px;">' +
-    '<h2 style="margin-top:0;">' + (pl ? '予定を更新する' : '予定を作る') + '</h2>' +
+    '<h2 style="margin-top:0;">' + (pl ? '予定を更新' : '予定を作る') + '</h2>' +
     peCalHtml_() +
     // 【504】並びはカレンダー→新規/コピーボタン→日付（過去コピーのあと日付を入れ直す流れに合わせる）
     '<div style="display:flex;gap:8px;margin:2px 0 10px;">' +
@@ -5215,14 +5215,14 @@ function renderPlanEdit_(){
     '<div class="att-savebar" style="display:flex;gap:8px;"><button class="sub" type="button" id="peSaveDraftBtn" style="flex:1;" onclick="savePlanAs_(\'暫定\')">下書き保存</button><button class="primary" type="button" id="peSaveConfBtn" style="flex:1;" onclick="savePlanAs_(\'確定\')">保存して確定</button></div>' +
     '<p class="note" id="pem" style="margin:6px 0 0;"></p>' +
     (pl ? '<div style="margin-top:8px;"><button class="sub" type="button" style="width:100%;" onclick="openNoticeFor_(\'' + peId + '\')">この予定の配信文を作る</button></div>' : '') +
-    (pl ? '<div style="height:8px"></div><button class="danger" type="button" onclick="peDelete_()">この予定を削除する</button>' : '') +
+    (pl ? '<div style="height:8px"></div><button class="danger" type="button" onclick="peDelete_()">この予定を削除</button>' : '') +
     (pl ? '<div style="margin-top:16px;"><h3>予定の中止</h3>' +
       (pl.status === '中止'
         ? '<p class="note" style="color:#a33;font-weight:bold;">この予定は「中止」になっています。</p><button class="sub" type="button" onclick="setPlanStatus_(\'暫定\')">中止を取り消す（暫定に戻す）</button>'
         : '<label class="field"><span>中止の理由</span><input type="text" id="pe-cancel-reason" value="雨の為"></label>' +
           '<button class="danger" type="button" onclick="peCancelUi_()">この予定を中止にして、中止文を作る</button>' +
           '<div id="pe-cancel-result" style="display:none;margin-top:10px;"><textarea id="pe-cancel-text" class="notice" rows="6" readonly></textarea>' +
-          '<div style="margin-top:8px;"><button class="sub" type="button" onclick="peCopyCancelText_()">中止文をコピーする</button></div></div>' +
+          '<div style="margin-top:8px;"><button class="sub" type="button" onclick="peCopyCancelText_()">中止文をコピー</button></div></div>' +
           '<p class="note">中止にすると、一覧に「中止」と出ます。中止文は全グループ分が作られます。</p>') + peGroupCancelHtml_() + '</div>' : '') +
     '</div>' +
     '<datalist id="placeList">' + places.map(function(x){ return '<option value="' + esc(x.name) + '">'; }).join('') + '</datalist>' +
@@ -5964,15 +5964,15 @@ function repDetailHtml_(r){
     (r.cancelled ? '<p class="msg" style="color:#b91c1c;font-weight:bold;">取り消し済み' + (r.cancel_reason ? '（理由：' + esc(r.cancel_reason) + '）' : '') + '</p>' : '') +
     (st === 'checked' && !r.cancelled ? '<p class="note">完了した報告は編集できません。</p>' : '') +
     ((canEdit && !r.cancelled) || canAct ? '<div class="btn-row">' +
-    (canEdit && !r.cancelled && st !== 'checked' ? '<button type="button" class="sub" onclick="repEdit_(\'' + r.id + '\')">編集する</button>' : '') +
-    (st === 'draft' && canEdit ? '<button type="button" class="primary" onclick="repDetailSubmit_(\'' + r.id + '\')">提出する</button>' : '') +
+    (canEdit && !r.cancelled && st !== 'checked' ? '<button type="button" class="sub" onclick="repEdit_(\'' + r.id + '\')">編集</button>' : '') +
+    (st === 'draft' && canEdit ? '<button type="button" class="primary" onclick="repDetailSubmit_(\'' + r.id + '\')">提出</button>' : '') +
     (!r.cancelled && canAct ? '<button type="button" class="sub danger" onclick="repCancelOpen=true; renderSupport_();">報告取り消し</button>' : '') +
     (r.cancelled && canAct ? '<button type="button" class="sub" onclick="repRestore_(\'' + r.id + '\')">取り消しを戻す</button>' : '') +
     '</div>' : '') +
     (st === 'submitted' ? '<div class="btn-row"><button type="button" class="primary" onclick="repDetailCheck_(\'' + r.id + '\')">会計チェックOK（確定する）</button></div>' : '') +
     (repCancelOpen && !r.cancelled ? '<div style="margin-top:10px;"><label for="rp-cancel-reason">取り消しの理由（必須）</label>' +
       '<textarea id="rp-cancel-reason" placeholder="例：金額を間違えたので登録し直します"></textarea>' +
-      '<div class="btn-row"><button type="button" class="sub danger" onclick="repDetailCancel_(\'' + r.id + '\')">取り消しを実行する</button>' +
+      '<div class="btn-row"><button type="button" class="sub danger" onclick="repDetailCancel_(\'' + r.id + '\')">取り消しを実行</button>' +
       '<button type="button" class="sub" onclick="repCancelOpen=false; renderSupport_();">キャンセル</button></div></div>' : '') +
     '</div>';
 }
@@ -6523,7 +6523,7 @@ function renderReportForm_(box){
     '<div class="card"><h3 style="margin-top:0;">配車</h3>' + vehicles + '</div>' +
     '<div class="card"><h3 style="margin-top:0;">距離</h3>' +
     '<p><a href="' + (repPoints_(g).length >= 2 ? 'https://www.google.com/maps/dir/' + repPoints_(g).map(encodeURIComponent).join('/') : 'https://www.google.com/maps') + '" target="_blank" rel="noopener">Googleマップでルートと距離を確認する</a></p>' +
-    '<div class="btn-row"><button type="button" class="sub" id="rp-calc-btn" onclick="repCalcDist_()">距離を自動計算する</button></div>' +
+    '<div class="btn-row"><button type="button" class="sub" id="rp-calc-btn" onclick="repCalcDist_()">距離を自動計算</button></div>' +
     '<p class="msg" id="rp-calc-msg">' + esc(repCalcMsg) + '</p>' +
     '<p class="hint">場所マスタに座標があるか、名前・住所で検索できれば自動計算できます。それ以外は数字を修正してください。</p>' +
     '<div>' + vias + '</div>' +
@@ -6545,7 +6545,7 @@ function renderReportForm_(box){
     '<textarea id="rp-notes" placeholder="例：※領収書は報告者が回収し、会計に提出済みです。">' + esc(g.notes || '') + '</textarea>' +
     '<p class="total">費用合計（駐車場代＋高速代） <span id="rp-tot-cost">' + repYen_(t.fee) + '</span> 円</p>' +
     (day.directHome > 0 ? '<p class="total">★1日の合計　通常分 <span id="rp-day-km">' + day.distance + '</span> km ／ 直帰分 <span id="rp-day-dh">' + day.directHome + '</span> km ／ 費用合計 <span id="rp-day-cost">' + repYen_(day.fee) + '</span> 円</p>' : '<p class="total">★1日の合計　総距離 <span id="rp-day-km">' + day.distance + '</span> km ／ 費用合計 <span id="rp-day-cost">' + repYen_(day.fee) + '</span> 円</p>') +
-    '<div class="att-savebar"><button type="button" class="primary" onclick="saveReport_()">' + (repEditId ? '保存する' : '下書きとして保存') + '</button>' +
+    '<div class="att-savebar"><button type="button" class="primary" onclick="saveReport_()">' + (repEditId ? '保存' : '下書きとして保存') + '</button>' +
     '</div>' +
     '<p class="note" id="repm" style="margin:6px 0 0;"></p></div>' +
     '<div id="rp-picker" style="display:none;"><div class="att-pick-dim" onclick="repPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 4px;">日付を選ぶ</h3><p class="note" style="margin:0 0 8px;">土日祝の予定だけ出ています</p><div id="rp-picker-list"></div></div></div>' +
@@ -6769,8 +6769,8 @@ function renderMasters_(){
         var label = d.tab === '家族' ? (d.row.name) : (d.row.name || d.row.label || ((d.row.kubun || '') + '・' + (d.row.item || '')));
         return '<div class="me-row"><div style="font-weight:bold;">' + esc(d.tab) + '：' + esc(label) + '</div>' +
           '<div style="font-size:12px;color:#666;">削除日：' + esc(String(d.row.deleted_at).slice(0, 10)) + '</div>' +
-          '<div class="dt-row"><button class="sub" type="button" onclick="meRestore_(\'' + ME_TABLE2[d.tab] + '\',\'' + d.row.id + '\')">復元する</button>' +
-          '<button class="danger" type="button" onclick="mePurge_(\'' + ME_TABLE2[d.tab] + '\',\'' + d.row.id + '\')">完全に削除する</button></div></div>';
+          '<div class="dt-row"><button class="sub" type="button" onclick="meRestore_(\'' + ME_TABLE2[d.tab] + '\',\'' + d.row.id + '\')">復元</button>' +
+          '<button class="danger" type="button" onclick="mePurge_(\'' + ME_TABLE2[d.tab] + '\',\'' + d.row.id + '\')">完全に削除</button></div></div>';
       }).join('') : '<p class="note">削除済みのデータはありません。</p>') : '') + '</div>';
   meRenderList_();
   meRestoreForm_();
@@ -6929,8 +6929,8 @@ function meFormHtml_(){
       '<label class="field"><span>スタッフ車対象</span>' + sel('me-cartarget', ['', '対象外'], r ? r.car_target : '') + '</label>' +
       '<label class="field"><span>備考</span><input type="text" id="me-note" value="' + esc(r ? (r.note || '') : '') + '"></label>';
   }
-  h += '<div style="display:flex;gap:8px;margin:10px 0;"><button class="primary" type="button" style="flex:1;" onclick="meSave_()">' + (r ? '更新する' : '追加する') + '</button>' +
-    (r ? '<button class="danger" type="button" style="flex:1;" onclick="meDelete_()">削除する</button>' : '') + '</div>' +
+  h += '<div style="display:flex;gap:8px;margin:10px 0;"><button class="primary" type="button" style="flex:1;" onclick="meSave_()">' + (r ? '更新' : '追加') + '</button>' +
+    (r ? '<button class="danger" type="button" style="flex:1;" onclick="meDelete_()">削除</button>' : '') + '</div>' +
     '<p class="note" style="margin:6px 0 0;">削除は「削除済み」に入り、あとから復元できます（完全な削除は「削除済みの管理」から）。</p>' +
     '<p class="note" id="meMsg" style="margin:6px 0 0;"></p></div>';
   return h;
@@ -7186,7 +7186,7 @@ function renderStaffAvail_(){
     '<button class="sav-mini" type="button" style="flex:1;" onclick="savAll_(\'参加\')">全部参加にする</button>' +
     '<button class="sav-mini" type="button" style="flex:1;" onclick="savAll_(\'\')">未入力に戻す</button></div>') +
     form +
-    (preview ? '' : '<div class="att-savebar"><button class="primary" type="button" onclick="saveStaffAvail_()">' + (hasSaved ? '更新する' : '保存する') + '</button>' +
+    (preview ? '' : '<div class="att-savebar"><button class="primary" type="button" onclick="saveStaffAvail_()">' + (hasSaved ? '更新' : '保存') + '</button>' +
     '<p class="note" id="savm" style="margin:6px 0 0;"></p></div>');
 }
 function saSet_(ds, st){
@@ -7309,7 +7309,7 @@ function renderCoachPlace_(){
     (unassigned.length
       ? (canEdit ? '<p class="note" style="margin:0 0 4px;">「参加」と回答したコーチです。グループのボタンを押すと、そのグループに配置します。</p>' : '') +
         (canEdit
-          ? unassigned.map(function(st){ return '<div class="pool-row"><span class="nm">' + esc(staffLabel_(st.name)) + '</span><span class="btns">' + gs.filter(function(g){ return !grpCancelled_(g); }).map(function(g){ var k2 = g.num || ''; return '<button class="sub" type="button" onclick="cpAssign_(\'' + k2 + '\',\'' + esc(st.name) + '\')">' + (g.num ? esc(g.num) + 'に追加' : '追加する') + '</button>'; }).join('') + '</span></div>'; }).join('')
+          ? unassigned.map(function(st){ return '<div class="pool-row"><span class="nm">' + esc(staffLabel_(st.name)) + '</span><span class="btns">' + gs.filter(function(g){ return !grpCancelled_(g); }).map(function(g){ var k2 = g.num || ''; return '<button class="sub" type="button" onclick="cpAssign_(\'' + k2 + '\',\'' + esc(st.name) + '\')">' + (g.num ? esc(g.num) + 'に追加' : '追加') + '</button>'; }).join('') + '</span></div>'; }).join('')
           : '<div class="sav-pills">' + unassigned.map(function(st){ return '<span class="mpill wait">' + esc(staffLabel_(st.name)) + '</span>'; }).join('') + '</div>')
       : '<p class="note" style="margin:0;">参加のコーチは全員配置済みです。</p>') +
     ((notPart.length || unans.length) ? '<p class="note" style="margin:8px 0 0;">' + (notPart.length ? '不参加：' + notPart.map(function(n){ return esc(staffLabel_(n)); }).join('、') : '') + (notPart.length && unans.length ? '／' : '') + (unans.length ? '未回答：' + unans.map(function(n){ return esc(staffLabel_(n)); }).join('、') : '') + '</p>' : '') + '</div>' +
@@ -7317,7 +7317,7 @@ function renderCoachPlace_(){
     (canEdit
       ? '<label class="field"><span>グループをまたぐ移動など</span><textarea id="cp-memo" oninput="cpMemo=this.value; cpDirty=true" rows="3" placeholder="例：佐藤コーチは午後から②へ移動">' + esc(cpMemo) + '</textarea></label>'
       : (cpMemo ? '<div style="font-size:14px;line-height:1.6;">' + esc(cpMemo).replace(/\n/g, '<br>') + '</div>' : '<p class="note" style="margin:0;">特記事項はありません。</p>')) + '</div>' +
-    (canEdit ? '<div class="att-savebar"><button class="primary" type="button" onclick="cpSave_()">配置を保存する</button></div><p class="note" id="cpm" style="margin:6px 0 0;"></p>' : '<p class="note">配置の変更はヘッドコーチ（' + esc((staffList.filter(function(x){ return x.is_head_coach; })[0] || {}).name || 'ヘッドコーチ') + '）が行います。ここでは確認だけできます。</p>') +
+    (canEdit ? '<div class="att-savebar"><button class="primary" type="button" onclick="cpSave_()">配置を保存</button></div><p class="note" id="cpm" style="margin:6px 0 0;"></p>' : '<p class="note">配置の変更はヘッドコーチ（' + esc((staffList.filter(function(x){ return x.is_head_coach; })[0] || {}).name || 'ヘッドコーチ') + '）が行います。ここでは確認だけできます。</p>') +
     '<div class="ro-ok" id="cp-picker" style="display:none;"><div class="att-pick-dim" onclick="cpPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 8px;">予定を選ぶ</h3><div id="cp-picker-list"></div></div></div>';
 }
 function cpAssign_(k, nm){
@@ -7456,7 +7456,7 @@ function renderEqReq_(){
     html += '<div class="card">' +
       '<p class="note" style="margin:0 0 4px;">名前：' + esc(eqrPosterName_()) + '（ログイン中のアカウントで投稿します）</p>' +
       '<textarea id="eqrText" rows="3" placeholder="例：ボールが足りません" style="width:100%;"></textarea>' +
-      '<button class="primary" type="button" style="width:100%;margin-top:6px;" onclick="eqrPost_()">リクエストする</button></div>';
+      '<button class="primary" type="button" style="width:100%;margin-top:6px;" onclick="eqrPost_()">リクエスト</button></div>';
   }
   html += '<div id="eqr-picker" style="display:none;"><div class="att-pick-dim" onclick="eqrPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 8px;">予定を選ぶ</h3><div id="eqr-picker-list"></div></div></div>';
   box.innerHTML = html;
@@ -7620,7 +7620,7 @@ async function fbSubmit_(){
   var btn = document.getElementById('fb-send');
   btn.disabled = true; btn.textContent = '送信中…';
   var r = await sb.from('feedback').insert({ kind: fbKindVal_, body: text, name: name, view: fbViewName_() }).select();
-  btn.disabled = false; btn.textContent = '送信する';
+  btn.disabled = false; btn.textContent = '送信';
   if (r.error) { showMsg('送信できませんでした: ' + r.error.message, true); return; }
   try { localStorage.setItem('repro_fb_name', name); } catch (e) {} fbNameDraft_ = name;
   if (r.data && r.data[0]) feedback.unshift(r.data[0]);
@@ -7805,7 +7805,7 @@ function renderEquip_(){
         var isOpen = !!eqInboxOpen[rp.id];
         var head = '<div class="mod-row" style="cursor:pointer;" onclick="eqInboxOpen[\'' + rp.id + '\']=!eqInboxOpen[\'' + rp.id + '\']; renderEquip_();"><div class="mod-r1"><b>' + dateLabel_(rp.date) + ' のリクエスト</b>' +
           '<span style="margin-left:auto;"><span class="eqreq-open">未対応 ' + eqOpenReqsFor_(rp.id).length + '件</span></span></div>' +
-          '<div class="note">' + (isOpen ? '閉じる' : '開いて返信する') + '</div></div>';
+          '<div class="note">' + (isOpen ? '閉じる' : '開いて返信') + '</div></div>';
         if (!isOpen) return head;
         return head + '<div style="padding:4px 2px 8px;">' + eqReqCardsHtml_(rp.id, staffModeOn_() ? 'ro' : 'kakari', 'eqinb-') + eqOrphanHtml_(rp.id) + '</div>';
       }).join('') + '</div>';
@@ -7818,7 +7818,7 @@ function renderEquip_(){
     (gs.length > 1 ? grows : '<div class="card" style="margin-top:10px;">' + status + '</div>') +
     inbox +
     (eqMain ? '<div class="card" id="eqMainCard">' + eqMain + '</div>' : '') +
-    (hasRoleEdit_('道具') && !staffModeOn_() ? '<button class="sub" type="button" style="width:100%;margin-top:10px;" onclick="eqDelOpen_()">道具リストを削除する</button>' : '') +
+    (hasRoleEdit_('道具') && !staffModeOn_() ? '<button class="sub" type="button" style="width:100%;margin-top:10px;" onclick="eqDelOpen_()">道具リストを削除</button>' : '') +
     (reqHas560 ? '' : reqCard560) +
     '<div class="ro-ok" id="eq-picker" style="display:none;"><div class="att-pick-dim" onclick="eqPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 8px;">予定を選ぶ</h3><div id="eq-picker-list"></div></div></div>' +
     '<div class="ro-ok" id="eq-del-picker" style="display:none;"><div class="att-pick-dim" onclick="eqDelClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 8px;">削除するリストを選ぶ</h3><div id="eq-del-list"></div></div></div>';
@@ -7936,10 +7936,10 @@ function eqListHtml_(pl, g, list){
     var curDone = !!doneMap[eqStage];
     if (eqDirty2) html += '<div class="eq-dirty">未保存の変更があります。保存するまで、ほかの人には見えません。</div>';
     if (curDone) {
-      if (eqDirty2) html += '<button class="primary" type="button" style="width:100%;margin-top:8px;background:#f07d1a;border-color:#f07d1a;" onclick="eqSaveChecks2_()">チェックを保存する</button>';
+      if (eqDirty2) html += '<button class="primary" type="button" style="width:100%;margin-top:8px;background:#f07d1a;border-color:#f07d1a;" onclick="eqSaveChecks2_()">チェックを保存</button>';
     } else {
       var stage = stages.filter(function(sg){ return sg.key === eqStage; })[0];
-      var clabel = eqStage === 'return' ? '返却完了してチェックを保存する' : ((stage ? stage.label : '') + '完了してチェックを保存する');
+      var clabel = eqStage === 'return' ? '返却完了してチェックを保存' : ((stage ? stage.label : '') + '完了してチェックを保存');
       var ready = eqStageReady2_(items, eqStage);
       if (ready) html += '<div class="eq-ready-note">全部チェック済みです。完了するには下のボタンを押してください。</div>';
       html += '<button class="primary' + (ready ? ' eq-complete-ready' : '') + '" type="button" style="width:100%;margin-top:10px;background:#f07d1a;border-color:#f07d1a;" onclick="eqComplete2_(false)">' + esc(clabel) + '</button>';
@@ -7975,8 +7975,8 @@ function eqMgmtHtml2_(list){
   var eqEditing514 = !!(eqEdit && eqEdit.mode === 'list' && eqEdit.listId === list.id);
   if (eqEditing514) return '';
   if (list.state === '下書き') {
-    btns = '<button class="primary" type="button" style="flex:1;" onclick="eqOpenEditor_(\'edit\')">編集する</button>' +
-      '<button class="sub" type="button" style="flex:1;" onclick="eqPublish2_()">確定する</button>';
+    btns = '<button class="primary" type="button" style="flex:1;" onclick="eqOpenEditor_(\'edit\')">編集</button>' +
+      '<button class="sub" type="button" style="flex:1;" onclick="eqPublish2_()">確定</button>';
   } else if (list.state === '確定') {
     // 【189】確定状態のボタンは「下書きに戻す」だけにする（編集は下書きに戻してから行う）
     btns = '<button class="sub" type="button" style="flex:1;" onclick="eqUnpublish2_()">下書きに戻す</button>';
@@ -8401,8 +8401,8 @@ function eqEditHtml_(pl, g){
       '<button class="sub" type="button" style="flex:1;" onclick="eqTplCancel_()">キャンセル</button></div>';
   } else {
     html += '<div style="display:flex;gap:8px;margin-top:10px;">' +
-      '<button class="primary" type="button" style="flex:1;" onclick="eqSaveEdit2_(false)">保存する</button>' +
-      (e.listId ? '<button class="sub" type="button" style="flex:1;" onclick="eqSaveEdit2_(true)">保存して確定する</button>' : '') +
+      '<button class="primary" type="button" style="flex:1;" onclick="eqSaveEdit2_(false)">保存</button>' +
+      (e.listId ? '<button class="sub" type="button" style="flex:1;" onclick="eqSaveEdit2_(true)">保存して確定</button>' : '') +
       '<button class="sub" type="button" style="flex:1;" onclick="eqEditCancel_()">キャンセル</button>' + '</div>';
   }
   return html;
@@ -8897,7 +8897,7 @@ function renderWeightForm_(box){
       '<div class="fld-label" style="margin-top:12px;">' + wtYmLabel_(ym) + 'の体重</div>' +
       '<div style="display:flex;align-items:center;gap:8px;margin-top:4px;">' +
       '<input id="wt-inp-' + p.id + '" type="number" step="0.1" min="10" max="150" style="flex:1;width:auto;height:48px;box-sizing:border-box;font-size:20px;font-weight:700;text-align:right;padding:10px;border:1.5px solid #cbd5e1;border-radius:10px;" value="' + (cur ? cur.weight : '') + '"><span style="font-weight:700;">kg</span>' +
-      '<button class="primary" type="button" style="flex:1;width:auto;" onclick="wtSave_(\'' + p.id + '\')">' + (cur ? '修正する' : '保存する') + '</button></div>' +
+      '<button class="primary" type="button" style="flex:1;width:auto;" onclick="wtSave_(\'' + p.id + '\')">' + (cur ? '修正' : '保存') + '</button></div>' +
       (prev ? '<div class="note" style="margin-top:6px;">前回（' + Number(prev.ym.slice(5, 7)) + '月）は ' + prev.weight + ' kg でした</div>' : '') +
       '<div class="note" style="margin-top:10px;">入力した体重はスタッフだけが見られます。</div></div>';
     if (rows.length) {
@@ -9688,7 +9688,7 @@ box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'st
 '<p class="note" id="n-gen-status" style="display:' + (noticeStatus? 'block': 'none') + ';margin:4px 0;color:' + (noticeStatusOk? '#2e7d32': '#b03a3a') + ';font-weight:bold;">' + esc(noticeStatus) + '</p>' +
 '<textarea id="n-text" class="notice" rows="14" readonly placeholder="ここに配信文が出ます"></textarea>' +
 '<div style="height:8px"></div>' +
-'<button class="sub" type="button" onclick="copyNotice_()">コピーする</button>' +
+'<button class="sub" type="button" onclick="copyNotice_()">コピー</button>' +
 '<div id="n-sent-box">' + nSentBoxHtml_() + '</div>' +
 ((pl && pl.status === '中止') ? '<div style="height:16px"></div>' +
 '<h3>中止文を作る</h3>' +
@@ -9698,7 +9698,7 @@ box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'st
 '<div id="n-cancel-state" style="margin-top:10px;">' + (pl? cancelStateHtml_(pl): '') + '</div>' +
 '<p class="note">グループが複数のときは、中止するグループにチェックを入れてください（1つだけの予定ではそのまま作られます）。</p>' : '') +
 '</div>' +
-'<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">BCP用スナップショット</h3><p class="note" style="margin:0 0 8px;">ツールが止まったときに備えて、今日と明日の予定を別の場所に保存します。予定の保存と道具リストの確定でも自動で保存されます。</p><button class="sub" type="button" style="width:100%;" onclick="bcpSnapManual_()">今すぐ保存する</button>' + (bcpLastAt_ ? '<p class="note" style="margin:6px 0 0;">最終保存：' + esc(bcpLastAt_) + '</p>' : '') + '</div>' +
+'<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">BCP用スナップショット</h3><p class="note" style="margin:0 0 8px;">ツールが止まったときに備えて、今日と明日の予定を別の場所に保存します。予定の保存と道具リストの確定でも自動で保存されます。</p><button class="sub" type="button" style="width:100%;" onclick="bcpSnapManual_()">今すぐ保存</button>' + (bcpLastAt_ ? '<p class="note" style="margin:6px 0 0;">最終保存：' + esc(bcpLastAt_) + '</p>' : '') + '</div>' +
 '<div class="ro-ok" id="n-picker" style="display:none;"><div class="att-pick-dim" onclick="nPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 4px;">予定を選ぶ</h3><p class="note" style="margin:0 0 8px;">配信文を作る予定を選んでください</p><div id="n-picker-list"></div></div></div>';
 var ta = document.getElementById('n-text');
 if (ta) ta.value = noticeText;
@@ -10226,7 +10226,7 @@ function authDlgSetMode_(mode){
   var nf = document.getElementById('authNameField'); if (nf) nf.style.display = signup ? '' : 'none';
   var lr = document.getElementById('authLoginRow'); if (lr) lr.style.display = signup ? 'none' : 'flex';
   var sr = document.getElementById('authSignUpRow'); if (sr) sr.style.display = signup ? 'flex' : 'none';
-  var lk = document.getElementById('authModeLink'); if (lk) lk.textContent = signup ? 'ログインはこちら' : 'アカウントを作成する';
+  var lk = document.getElementById('authModeLink'); if (lk) lk.textContent = signup ? 'ログインはこちら' : 'アカウントを作成';
   var pw = document.getElementById('authPass'); if (pw) pw.setAttribute('autocomplete', signup ? 'new-password' : 'current-password');
   var t = document.getElementById('authDlgTitle');
   if (signup) {
@@ -10427,7 +10427,7 @@ box.innerHTML = '<button class="back-link" type="button" onclick="pwBack_()">‹
 '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 8px;">パスワード変更</h3>' +
 '<label class="field"><span>新しいパスワード</span><input type="password" id="pw-new1" autocomplete="new-password"></label>' +
 '<label class="field"><span>新しいパスワード（確認）</span><input type="password" id="pw-new2" autocomplete="new-password"></label>' +
-'<button class="primary" type="button" style="width:100%;" onclick="pwChangeDo_()">変更する</button>' +
+'<button class="primary" type="button" style="width:100%;" onclick="pwChangeDo_()">変更</button>' +
 '<p class="note">6文字以上にしてください。</p></div>';
 }
 async function pwChangeDo_(){
@@ -10482,7 +10482,7 @@ if (hasRole_('admin')) html += lifeStepHtml_(2, '係の引き継ぎ', step2, '�
 else html += '<div class="card" style="margin-top:10px;"><b>手順2：係の引き継ぎ</b>' + (step2 ? ' <span style="color:#2e7d32;font-weight:700;">✓ 完了</span>' : '') + '<p class="note" style="margin:4px 0;">係の付け替えは管理者がアカウント申請承認で行います。後任の人に係を付けてもらい、この家族の係を外してもらってください。外し終わると自動で完了になります。</p></div>';
 html += '<div class="card" style="margin-top:10px;"><b>手順3：アカウント停止</b>' + (step3? ' <span style="color:#2e7d32;font-weight:700;">✓ 完了</span>': '') +
 '<p class="note" style="margin:4px 0;">ログインを止めます（データは残ります）。</p>' +
-(step3? '': '<button class="sub" type="button" onclick="lifeStopAccounts_()">アカウントを停止する</button>') + '</div>';
+(step3? '': '<button class="sub" type="button" onclick="lifeStopAccounts_()">アカウントを停止</button>') + '</div>';
 var canDone = step1 && step2 && step3;
 html += '<div class="card" style="margin-top:10px;"><button class="primary" type="button" style="width:100%;' + (canDone? '': 'opacity:.55;') + '"' + (canDone? ' onclick="lifeOutComplete_()"': ' disabled') + '>退団手続きを完了する（マスタ削除）</button>' +
 (canDone? '': '<p class="note" style="margin:4px 0 0;">手順1〜3が終わると押せます。</p>') + '</div>';
@@ -10577,7 +10577,7 @@ html += '<div style="display:flex;gap:8px;">' +
 '<div style="display:flex;gap:8px;">' +
 '<label class="field" style="flex:1;min-width:0;"><span>選手の名前</span><input type="text" id="lj-pname" value="' + esc(j.playerName) + '" oninput="lifeJoin_.playerName=this.value"></label>' +
 '<label class="field" style="flex:1;min-width:0;"><span>学年</span><select id="lj-grade" onchange="lifeJoin_.grade=this.value">' + [[1, '1年生'], [2, '2年生'], [3, '3年生'], [0, '6年生']].map(function(pr){ return '<option value="' + pr[0] + '"' + (String(pr[0]) === String(j.grade) ? ' selected' : '') + '>' + pr[1] + '（' + ((schoolYear_(todayStr_()) - 2026) + 46 - pr[0]) + '期）</option>'; }).join('') + '</select></label></div>' +
-'<button class="primary" type="button" style="width:100%;" onclick="lifeJoinStep1_()">家族と選手を登録する</button>';
+'<button class="primary" type="button" style="width:100%;" onclick="lifeJoinStep1_()">家族と選手を登録</button>';
 } else {
 html += '<p class="note" style="margin:4px 0;">' + esc(j.surname) + '（' + lifeJoinKiki_() + '期）を登録済みです。</p>';
 }
@@ -10588,7 +10588,7 @@ html += '<div style="display:flex;gap:8px;">' +
 '<label class="field" style="flex:2;min-width:0;"><span>車種</span><input type="text" id="lj-car" value="' + esc(j.carLabel) + '" oninput="lifeJoin_.carLabel = this.value"></label>' +
 '<label class="field" style="flex:1;min-width:0;"><span>定員（運転手除く）</span><input type="number" id="lj-capp" min="0" value="' + esc(j.carCapP) + '" oninput="lifeJoin_.carCapP = this.value"></label>' +
 '<label class="field" style="flex:1;min-width:0;"><span>定員（道具車・サポート道具車時）</span><input type="number" id="lj-cappe" min="0" value="' + esc(j.carCapE) + '" oninput="lifeJoin_.carCapE = this.value"></label></div>' +
-'<button class="primary" type="button" style="width:100%;" onclick="lifeJoinStep2_()">車を登録する</button>' +
+'<button class="primary" type="button" style="width:100%;" onclick="lifeJoinStep2_()">車を登録</button>' +
 '<button class="sub" type="button" style="width:100%;margin-top:8px;" onclick="lifeJoin_.carSkip=true; renderLife_();">車なし</button>';
 }
 html += '</div>';
@@ -10599,7 +10599,7 @@ html += '<p class="note" style="margin:4px 0;">ログインIDは「期-苗字ロ
 (coll? '<p class="note" style="margin:4px 0;color:#b03a3a;">同じ姓で同じ期の家族がいます。子供の名前の頭文字（ローマ字1文字）を入れてください。</p><label class="field"><span>頭文字</span><input type="text" id="lj-initial" maxlength="1" value="' + esc(j.initial || '') + '" onchange="lifeJoin_.initial=this.value.toLowerCase()"></label>': '') +
 '<label style="display:block;margin:4px 0;"><input type="checkbox" id="lj-wantf"' + (j.wantF ? ' checked' : '') + ' onchange="lifeJoin_.wantF = this.checked" style="width:20px;height:20px;"> 父のアカウントを作る</label>' +
 '<label style="display:block;margin:4px 0;"><input type="checkbox" id="lj-wantm"' + (j.wantM ? ' checked' : '') + ' onchange="lifeJoin_.wantM = this.checked" style="width:20px;height:20px;"> 母のアカウントを作る</label>' +
-'<button class="primary" type="button" style="width:100%;" onclick="lifeJoinStep3_()">アカウントを作成する</button>';
+'<button class="primary" type="button" style="width:100%;" onclick="lifeJoinStep3_()">アカウントを作成</button>';
 }
 html += lifeJoinAcctHtml_() + '</div>';
 html += '<div class="card" style="margin-top:10px;"><b>手順4：サポート申告の案内</b>' + (j.supChoice? ' <span style="color:#2e7d32;font-weight:700;">✓ 完了</span>': '');
@@ -10611,7 +10611,7 @@ html += '<p class="note" style="margin:4px 0;">' + (per? '現在の期間：' + 
 }
 html += '</div>';
 var canDone =!!j.famId && j.accounts.length > 0 &&!!j.supChoice;
-html += '<div style="margin-top:12px;"><button class="primary" type="button" style="width:100%;' + (canDone? '': 'opacity:.55;') + '"' + (canDone? ' onclick="lifeJoin_.done=true; renderLife_();"': ' disabled') + '>入団手続きを完了する</button>' + (canDone? '': '<p class="note">手順1・3・4が終わると押せます（手順2は任意）。</p>') + '</div>';
+html += '<div style="margin-top:12px;"><button class="primary" type="button" style="width:100%;' + (canDone? '': 'opacity:.55;') + '"' + (canDone? ' onclick="lifeJoin_.done=true; renderLife_();"': ' disabled') + '>入団手続きを完了</button>' + (canDone? '': '<p class="note">手順1・3・4が終わると押せます（手順2は任意）。</p>') + '</div>';
 return html;
 }
 async function lifeJoinStep1_(){
@@ -10722,7 +10722,7 @@ function renderRoleReq_(){
   var rrTail_;
   if (rrCan_) {
     rrTail_ = checks +
-      '<div class="btn-row"><button type="button" class="primary" onclick="roleReqSubmit_()">申請する</button></div>' +
+      '<div class="btn-row"><button type="button" class="primary" onclick="roleReqSubmit_()">申請</button></div>' +
       '<p class="msg" id="rrMsg"></p>';
   } else {
     var rrGuide_ = (myRoles.indexOf('admin') >= 0) ? '管理者は全ての係の操作ができるため、申請は不要です。'
@@ -10739,7 +10739,7 @@ function renderRoleReq_(){
     delHtml = '<div class="card"><h2>係を外す申請</h2>' +
       '<p class="note">係を交代・辞退したいときは、外したい係にチェックして申請してください。管理者が承認すると、その係が外れます。</p>' +
       (delRows || '<p class="note">外せる係はありません。</p>') +
-      (delCan ? '<div class="btn-row"><button type="button" class="primary" onclick="roleReqRemoveSubmit_()">外す申請をする</button></div><p class="msg" id="rrDelMsg"></p>' : '') +
+      (delCan ? '<div class="btn-row"><button type="button" class="primary" onclick="roleReqRemoveSubmit_()">外す申請</button></div><p class="msg" id="rrDelMsg"></p>' : '') +
       '</div>';
   }
   box.innerHTML = '<button class="back-link" type="button" onclick="rrBack_()">‹ 係メニュー</button>' +
@@ -10836,8 +10836,8 @@ return '<div class="card" style="margin-bottom:10px;">' +
 '<label class="field" style="margin-top:12px;"><span>却下コメント（任意・チェックを外した係と「却下する」に付きます）</span>' +
 '<input type="text" id="aac-' + uid + '" placeholder="例：今年度は担当が決まっているため"></label>' +
 '<div style="display:flex;gap:8px;">' +
-'<button type="button" class="primary" style="flex:1;" onclick="acctApproveAll_(\'' + uid + '\')">承認する</button>' +
-'<button type="button" class="sub" style="flex:1;" onclick="acctRejectAll_(\'' + uid + '\')">却下する</button></div></div>';
+'<button type="button" class="primary" style="flex:1;" onclick="acctApproveAll_(\'' + uid + '\')">承認</button>' +
+'<button type="button" class="sub" style="flex:1;" onclick="acctRejectAll_(\'' + uid + '\')">却下</button></div></div>';
 }).join('');
 var pendHtml = '<h3 style="margin:12px 0 2px;">承認待ちの申請（' + pendUids.length + '人）</h3>' +
 '<p class="note" style="margin:2px 0 10px;">承認すると、追加の係は使えるようになり、「外す」の係は外れます。</p>' +
@@ -11596,7 +11596,7 @@ function openCampEdit_(id){
     + '<label>集合（場所・時刻）</label><input id="ce-meet" value="' + (c ? v(c.meet_text) : '') + '" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #c8d4e2;border-radius:8px;margin:4px 0 10px;">'
     + '<label>解散（場所・時刻）</label><input id="ce-dissolve" value="' + (c ? v(c.dissolve_text) : '') + '" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #c8d4e2;border-radius:8px;margin:4px 0 10px;">'
     + '<label>費用（家族あたり・円）</label><input id="ce-fee" type="number" value="' + (c && c.fee_yen ? c.fee_yen : '') + '" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #c8d4e2;border-radius:8px;margin:4px 0 12px;">'
-    + '<button class="primary" onclick="campEditSave_(' + (c ? '\'' + c.id + '\'' : 'null') + ')">' + (c ? '保存する' : 'この内容で作る') + '</button>'
+    + '<button class="primary" onclick="campEditSave_(' + (c ? '\'' + c.id + '\'' : 'null') + ')">' + (c ? '保存' : 'この内容で作る') + '</button>'
     + (c ? '' : '<div style="font-size:12.5px;color:#5a718c;margin-top:8px;">作ると、種類に合わせた段取り項目が入ります。</div>')
     + '</div>';
   box.innerHTML = h; campEditSnap_ = campEditVals_();
