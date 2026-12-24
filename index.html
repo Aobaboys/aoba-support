@@ -646,7 +646,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .kakari-ro-banner { background: #fdf0bd; border: 1px solid #f0d9a8; color: #7a5a12; border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 700; margin-bottom: 10px; }
   .n-doc-row { display:flex; gap:6px; }
   .card > :first-child, .card > :first-child > :first-child { margin-top: 0; }
-  .dt-tri { text-align: center; color: #fff; font-size: 15px; line-height: 1.1; margin-top: 1px; }
+  .dt-tri { text-align: center; color: #fff; font-size: 20px; line-height: 1.1; margin-top: 1px; }
   .dtpick { cursor: pointer; }
   .rp-itin-dep { display: flex; align-items: center; height: 100%; font-weight: 700; padding: 0 4px; }
   .eq-tpls { flex-wrap: wrap; }
@@ -1843,7 +1843,7 @@ function attPlanCardHtml_(pl, pickFn682){
     return planHeadGrp_(g, g.status === '中止', ' ');
   }).join('');
   return '<div class="att-pcard">' + dateBlockPick_(pl.date, pickFn682) +
-    '<div class="att-pcard-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(pl) + '</div>' + gl + '</div>';
+    '<div class="att-pcard-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(pl) + '</div>' + gl + '</div></div>';
 }
 function todayStr_(){
   var d = new Date();
