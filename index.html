@@ -2049,7 +2049,8 @@ function renderAtt_(){
       }).join('');
       return '<div><span class="att-pname">選手：' + esc(p.name) + (pGrade_(p, pl.date) ? '<span style="font-size:11.5px;color:#5a6e82;font-weight:600;margin-left:4px;">' + pGrade_(p, pl.date) + '年</span>' : '') + '</span><div class="chips">' + ch + '</div></div>';
     }).join('');
-    inner += banner + rows;
+    var supNote687 = (!night && supAssign.some(function(r){ return r.date === pl.date && r.family_id === fid; })) ? '<p class="note" style="margin:0 0 8px;padding:8px 10px;background:#eef7f1;border:1px solid #b5dfc6;border-radius:10px;font-weight:bold;color:#1c2733;">この日はサポート日です</p>' : '';
+    inner += banner + supNote687 + rows;
     if (night) {
       inner += '<p class="note">平日ナイターは全員出席が基本です。遅刻・早退・欠席の選手だけ変更して保存してください。</p>' +
         '<div style="margin:8px 0;"><label style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:bold;background:#eef7f1;border:1px solid #b5dfc6;border-radius:12px;padding:10px 12px;"><input type="checkbox" id="nc-' + pl.id + '" style="width:22px;height:22px;"' + (rp.equip ? ' checked' : '') + (past ? ' disabled' : '') + ' onchange="pickNightCar_(\'' + pl.id + '\', this.checked)">🚗 道具車できます</label>' +
@@ -2209,7 +2210,7 @@ var asSel = null, asDirty = false, asMap = {}, asTeamOpen = false, asStaffWork =
 var asEditedDefs = null;
 var asRiderWork = {};
 var AS_SECTIONS2_ = ['チーム道具車', 'サポートの車', '配車'];
-var TEAM_ROLES2_ = [['チーム道具車', 'チーム道具車'], ['チーム道具車・サポート道具車', 'チーム道具車兼サポート道具車']];
+var TEAM_ROLES2_ = [['チーム道具車', 'チーム道具車'], ['チーム道具車・サポート道具車', 'チーム道具車兼サポート道具車'], ['役割なし', '使わない']];
 function famName2_(fid){ var f = families.filter(function(x){ return x.id === fid;})[0]; return f? f.name: '';}
 function asGroups_(pl){
 return (groups[pl.id] || []).map(function(g){
@@ -2238,21 +2239,37 @@ var s = {};
 supAssign.forEach(function(r){ if (r.date === pl.date) s[r.family_id] = 1;});
 return s;
 }
-function asDefs_(pl){
+function asDefsRaw_(pl){
 var saved = {};
 (planCarRows[pl.id] || []).forEach(function(r){ saved[r.car_id] = r;});
 var sup = asSupportFams_(pl);
 var defs = [];
 availCars_(pl.id).forEach(function(c){
 var sv = saved[c.id];
-defs.push({ carId: c.id, car: c, role: sv? (sv.role || ''): (c.is_team_car? 'チーム道具車': '選手配車'), group: sv? (sv.group_num || ''): '', driver: sv? (sv.driver || ''): '', support:!!(c.family_id && sup[c.family_id]), passengers: sv? (sv.passengers || ''): '', riderCount: sv? (sv.rider_count || 0): 0, saved: !!sv });
+defs.push({ carId: c.id, car: c, role: sv? (sv.role || ''): (c.is_team_car? '役割なし': '選手配車'), group: sv? (sv.group_num || ''): '', driver: sv? (sv.driver || ''): '', support:!!(c.family_id && sup[c.family_id]), passengers: sv? (sv.passengers || ''): '', riderCount: sv? (sv.rider_count || 0): 0, saved: !!sv });
 delete saved[c.id];
 });
 Object.keys(saved).forEach(function(cid){
 var c = cars.filter(function(x){ return x.id === cid;})[0]; if (!c) return;
 defs.push({ carId: cid, car: c, role: saved[cid].role || '', group: saved[cid].group_num || '', driver: saved[cid].driver || '', support:!!(c.family_id && sup[c.family_id]), passengers: saved[cid].passengers || '', riderCount: saved[cid].rider_count || 0, saved: true });
 });
-return asExcludeTeamDriverFam_(defs);
+asSupDefaults686_(defs);
+return defs;
+}
+function asDefs_(pl){ return asExcludeTeamDriverFam_(asDefsRaw_(pl)); }
+function asSupDefaults686_(defs){
+var teamDef = defs.filter(function(d){ return d.car.is_team_car; })[0];
+var teamUsed = !!(teamDef && String(teamDef.role || '').split('・')[0] === 'チーム道具車');
+var supDefs = defs.filter(function(d){ return d.support && !d.car.is_team_car && !d.saved; });
+if (!supDefs.length) return;
+if (!teamUsed) {
+if (supDefs[0]) supDefs[0].role = '野球道具車';
+if (supDefs[1]) supDefs[1].role = 'サポート道具車';
+} else {
+var drvFam = teamDriverFam_(defs);
+var cand = supDefs.filter(function(d){ return !drvFam || d.car.family_id !== drvFam.id; });
+if (cand[0]) cand[0].role = 'サポート道具車';
+}
 }
 function asExcludeTeamDriverFam_(defs){
 var teamDriver = '';
@@ -2283,7 +2300,7 @@ return out;
 function asCaptureDefs_(){
 var pl = planById_(assignId); if (!pl) return;
 var dom = asReadDomDefs_(); if (!dom.length) return;
-var base = asEditedDefs || asDefs_(pl);
+var base = asEditedDefs || asDefsRaw_(pl);
 var byId = {};
 dom.forEach(function(d){ byId[d.carId] = d;});
 var merged = base.map(function(d){ return byId[d.carId] || d;});
@@ -2301,7 +2318,7 @@ function asRolesDirty_(){
 var pl = planById_(assignId); if (!pl) return false;
 if (document.querySelector('#as-roles .role-row')) asCaptureDefs_();
 var eff = asEditedDefs || asDefs_(pl);
-return asDefsSer_(eff) !== asDefsSer_(asDefs_(pl)) || asRiderDirty_();
+return asDefsSer_(asExcludeTeamDriverFam_(eff)) !== asDefsSer_(asDefs_(pl)) || asRiderDirty_();
 }
 function asSnapshotPending_(pl){
 var snap = null;
@@ -2321,19 +2338,21 @@ if (snap.riders) asRiderWork = snap.riders;
 if (snap.staff) asStaffWork = snap.staff;
 renderRoles2_(); renderCards2_(); renderStaffBody2_();
 }
+function asTeamRoleChanged_(sel){
+asCaptureDefs_();
+if (sel.value === '役割なし') { asTeamOpen = false; renderRoles2_(); }
+}
 function asTeamDriverChanged_(sel){
 var row = sel.closest ? sel.closest('.role-row') : null;
 var oth = row ? row.querySelector('.role-driver-other') : null;
 if (sel.value === '__other__') { if (oth) oth.style.display = ''; asCaptureDefs_(); return; }
 if (oth) oth.style.display = 'none';
 asCaptureDefs_();
-if (asEditedDefs) asEditedDefs = asExcludeTeamDriverFam_(asEditedDefs);
 asTeamOpen = true;
 renderRoles2_();
 }
 function asTeamOtherChanged_(){
 asCaptureDefs_();
-if (asEditedDefs) asEditedDefs = asExcludeTeamDriverFam_(asEditedDefs);
 asTeamOpen = true;
 renderRoles2_();
 }
@@ -2487,9 +2506,9 @@ return CAR_ROLES.concat(withNone? ['役割なし']: []).map(function(r){ return 
 function roleRow2_(def, pl, gs, multi){
 var c = def.car;
 if (c.is_team_car) {
-if (!def.driver &&!asTeamOpen) {
+if ((!def.role || def.role === '役割なし') && !def.driver && !asTeamOpen) {
 return '<div class="role-row" data-car="' + c.id + '">' +
-'<select class="role-sel" style="display:none"><option value="' + esc(def.role || 'チーム道具車') + '" selected>' + esc(def.role || 'チーム道具車') + '</option></select>' +
+'<select class="role-sel" style="display:none"><option value="' + esc(def.role || '役割なし') + '" selected>' + esc(def.role || '役割なし') + '</option></select>' +
 '<select class="role-driver" style="display:none"><option value="" selected></option></select>' +
 '<input type="hidden" class="role-group" value="' + esc(def.group || '') + '">' +
 '<div class="team-closed-line" onclick="asTeamOpen_()">チーム道具車：使わない（使う場合はタップ）</div></div>';
@@ -2505,7 +2524,7 @@ var dopts = '<option value="">（使わない・未定）</option>' + cands.map(
 var gopts = '<option value="">グループなし</option>' + gs.filter(function(g){ return !!g.num;}).map(function(g){ return '<option value="' + esc(g.num) + '"' + (g.num === (def.group || '')? ' selected': '') + '>' + esc(g.num) + '</option>';}).join('');
 return '<div class="role-row" data-car="' + c.id + '">' +
 '<div class="role-pair">' +
-'<div><div class="cap">役割</div><select class="role-sel" onchange="asCaptureDefs_()">' + roleOpts + '</select></div>' +
+'<div><div class="cap">役割</div><select class="role-sel" onchange="asTeamRoleChanged_(this)">' + roleOpts + '</select></div>' +
 '<div><div class="cap">運転</div><select class="role-driver" onchange="asTeamDriverChanged_(this)">' + dopts + '</select></div>' +
 '</div>' +
 '<input type="text" class="role-driver-other" onchange="asTeamOtherChanged_()" placeholder="運転手の名前（例：田中父）" value="' + esc(dsel === '__other__'? def.driver: '') + '"' + (dsel === '__other__'? '': ' style="display:none"') + '>' +
@@ -2528,7 +2547,7 @@ return html;
 }
 function renderRoles2_(){
 var pl = planById_(assignId); var el = document.getElementById('as-roles'); if (!pl ||!el) return;
-var defs = asEditedDefs || asDefs_(pl);
+var defs = asExcludeTeamDriverFam_(asEditedDefs || asDefsRaw_(pl));
 renderSupWarn2_();
 if (!defs.length) { el.innerHTML = '<p class="note">使う車がまだありません。出欠で「配車可否＝可」の回答が入ると、ここに出ます。</p>'; return;}
 var gs = asGroups_(pl);
@@ -2774,7 +2793,7 @@ if (rows.length) { var r = await sb.from('assignments').insert(rows); if (r.erro
 assigns[pl.id] = rows;
 var flip665 = [];
 var rolesDirty665 = asRolesDirty_();
-var eff665 = asEditedDefs || asDefs_(pl);
+var eff665 = asExcludeTeamDriverFam_(asEditedDefs || asDefs_(pl));
 var used665 = {}; Object.keys(asMap).forEach(function(pid){ if (asMap[pid]) used665[asMap[pid]] = 1; });
 eff665.forEach(function(d){ if (!d.car.is_team_car && String(d.role || '') === '選手配車' && !used665[d.carId]) flip665.push(d); });
 var prows665 = null;
