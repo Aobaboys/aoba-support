@@ -921,6 +921,9 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .dash-tile.sel { outline: 2px solid #1f5fa8; outline-offset: 1px; }
   .back-link { display:inline-block; background:none; border:none; color:#1f5fa8; font-size:13px; font-weight:700; padding:6px 2px; cursor:pointer; text-decoration:none; font-family:inherit; }
   #view-staffarea .stafftop-g { font-size:16px; color:#12294d; }
+  .staff-row { display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-top:3px; }
+  .staff-cap { font-size:10.5px; font-weight:700; color:#66707c; flex:none; }
+  .staff-none { font-size:12px; color:#9aa7b5; }
   .att-row { display:flex; align-items:center; gap:8px; padding:10px 2px; border-bottom:1px solid #eef1f5; font-size:14px; cursor:pointer; }
   .att-row:last-child { border-bottom:none; }
   .att-row .nm { flex:1; min-width:0; font-weight:700; }
@@ -1161,7 +1164,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 </div>
 <div id="staffBackBar" style="display:none;"><button type="button" onclick="goStaffTop_()">スタッフ専用トップに戻る</button></div>
 <div id="staffBootWait651"><div>読み込み中…</div></div>
-<div id="staffTabBar" style="display:none;"><div class="tb-in"><button type="button" class="stab" id="stab-top" onclick="goStaffTop_()"><span class="st-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6.5 9.5V20h11V9.5"/></svg></span><span class="tb-lb">トップ</span></button><button type="button" class="stab" id="stab-team" onclick="staffPub_()"><span class="st-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M9 15.5l2 2 4-4.5"/></svg></span><span class="tb-lb">チーム予定</span></button><button type="button" class="stab" id="stab-list" onclick="openStaffList()"><span class="st-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.4"/><path d="M3.5 19.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><path d="M15.5 5.4a3.4 3.4 0 0 1 0 5.9M17.8 15.3c1.5.7 2.4 2 2.7 4.2"/></svg></span><span class="tb-lb">スタッフ予定</span></button><button type="button" class="stab" id="stab-att" onclick="openAttDash_()"><span class="st-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9.5 4.5v-1h5v1"/><path d="M9 13.5l2 2 4-4.5"/></svg></span><span class="tb-lb">選手出欠</span></button></div></div>
+<div id="staffTabBar" style="display:none;"><div class="tb-in"><button type="button" class="stab" id="stab-top" onclick="goStaffTop_()"><span class="st-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M9 15.5l2 2 4-4.5"/></svg></span><span class="tb-lb">予定</span></button><button type="button" class="stab" id="stab-att" onclick="openAttDash_()"><span class="st-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9.5 4.5v-1h5v1"/><path d="M9 13.5l2 2 4-4.5"/></svg></span><span class="tb-lb">選手出欠</span></button><button type="button" class="stab" id="stab-avail" onclick="openStaffAvail()"><span class="st-bar"></span><span class="tb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span><span class="tb-lb">自分の予定入力</span></button></div></div>
 <div id="supPrintOverlay"></div>
 
 <div id="placeModal" style="display:none;position:fixed;inset:0;background:rgba(20,30,45,.55);z-index:200;overflow:auto;padding:60px 16px 16px;">
@@ -1263,6 +1266,7 @@ var peId = '', peGroups = [];
 var reports = [], repImports = [], repView = '', repDate = '', repGroups = [];
 var staffList = [], mstEdit = null;
 var staffAvail = {}, saStaffId = '', saEdit = {}, saPreviewId = '';
+var staffAvailTab_ = false, staffPastOpen = false;
 var feedback = [], eqItems = [], eqChecks = {}, eqReqs = [], eqPlanId = '', ridersM = [], pendingReqN = 0;
 var eqThreads = {}, eqMsgs = [], eqInboxOpen = {}, eqrPlanId = '', curViewKey_ = 'pub';
 var noticePlanId = '', savMonth = '', slMonth = '', fbOpen = false;
@@ -1697,7 +1701,7 @@ var attBtn = (pl.status === '中止' || past || staffModeOn_() || !myFamId_())
 var attBtn2 = hasRole_('配信')
 ? '<div style="display:flex;flex-direction:column;gap:8px;align-items:stretch;">' + attBtn + '<button class="sub" type="button" style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;" onclick="openPlanEdit(\'' + pl.id + '\')">予定更新 ›</button>' + '</div>'
 : attBtn;
-var html = '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="pubBack_();return false;">‹ 予定一覧</a></div>' +
+var html = (staffModeOn_() ? '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="openStaffArea();return false;">‹ 予定</a></div>' : '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="pubBack_();return false;">‹ 予定一覧</a></div>') +
 '<div class="card" style="margin-top:10px;"><div style="display:flex;gap:12px;align-items:flex-start;">' + dateBlock_(pl.date) +
 '<div style="flex:1;min-width:0;"><div style="margin-bottom:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' + pubStatusBadge_(pl) + (chips ? '<span style="display:inline-flex;gap:6px;flex-wrap:wrap;">' + chips + '</span>' : '') + '</div>' +
 (upd? '<div class="pub-upd">最終更新：' + esc(upd) + '</div>': '') + '</div>' + attBtn2 + '</div>' +
@@ -7088,35 +7092,72 @@ function shiftMonth_(ym, delta){
   var d = new Date(y, m - 1, 1);
   return d.getFullYear() + '-' + ('0'+(d.getMonth()+1)).slice(-2);
 }
+function staffPubCardHtml_(pl){
+  var dist = supDist_(pl);
+  var psgT = planStaff[pl.id] || {};
+  var gs = groups[pl.id] || [];
+  var ghtml = gs.map(function(g){
+    var mem = String(g.members_note || '').split('\n').filter(function(x){ return x.trim() !== ''; }).join('、');
+    var sups = dist.byNum[g.num] || [];
+    var supHtml = sups.length ? '<div class="pub-grp-sup"><span class="pub-sup-cap">サポート</span>' + sups.map(function(lb){ return '<span class="pub-sup-chip">' + esc(lb) + '</span>'; }).join('') + '</div>' : '';
+    var can604 = grpCancelled_(g);
+    var canCls604 = can604 ? ' can' : '';
+    var canPill604 = can604 ? ' <span class="mpill st-can">中止</span>' : '';
+    var names713 = (psgT[g.num || ''] || {}).staff_names || [];
+    var staffHtml = can604 ? '' : '<div class="staff-row"><span class="staff-cap">スタッフ</span>' + (names713.length ? names713.map(function(n){ return '<span class="pub-sup-chip">' + esc(staffLabel_(n)) + '</span>'; }).join('') : '<span class="staff-none">まだ配置なし</span>') + '</div>';
+    if (!mem) return '<div class="pub-grp' + canCls604 + '"><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b>' + catHtml_(g.cats) + canPill604 + '</div>' + supHtml + staffHtml;
+    return '<div class="pub-grp' + canCls604 + '"><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b>' + canPill604 + '</div>' +
+      '<div class="pub-grp-place' + canCls604 + '">' + esc(mem) + catHtml_(g.cats) + '</div>' + supHtml + staffHtml;
+  }).join('');
+  if (dist.rest.length) ghtml += '<div class="pub-grp-sup"><span class="pub-sup-cap">サポート（グループ未定）</span>' + dist.rest.map(function(lb){ return '<span class="pub-sup-chip">' + esc(lb) + '</span>'; }).join('') + '</div>';
+  var st = pubStatusBadge_(pl);
+  var chips = '';
+  if (confs[pl.id]) chips += '<span class="pub-chip car">🚗 配車</span>';
+  if (eqAllConf_(pl)) chips += '<span class="pub-chip eq">🧰 道具リスト</span>';
+  var upd = pubHasUpdate_(pl) ? pubFmtUpdated_(pl) : '';
+  var changeLines = String(pl.change_text || '').split('　').filter(function(x){ return x.trim() !== ''; });
+  return '<div class="pub-card" onclick="openDetail(\'' + pl.id + '\')">' + dateBlock_(pl.date) +
+    '<div class="pub-main">' + ((st || chips) ? '<div class="pub-meta">' + st + (chips ? '<span style="display:inline-flex;gap:6px;">' + chips + '</span>' : '') + '</div>' : '') + ghtml +
+    (upd ? '<div class="pub-upd">最終更新：' + esc(upd) + (changeLines.length ? '<br>' + changeLines.map(function(x){ return esc(x); }).join('<br>') : '') + '</div>' : '') + '</div>' +
+    '<div class="pub-chev">›</div></div>';
+}
+function toggleStaffPast_(){ staffPastOpen = !staffPastOpen; renderStaffArea_(); }
+async function staffLoadHistory_(){ await loadHistory_(); staffPastOpen = true; renderStaffArea_(); }
 function renderStaffArea_(){
   staffSubTitle_ = '';
+  staffAvailTab_ = false;
   var box = document.getElementById('staffAreaBox'); if (!box) return;
   var today = todayStr_();
-  var upcoming = plans.filter(function(pl){ return pl.date >= today; }).sort(function(a, b){ return a.date < b.date ? -1 : 1; }).slice(0, 6);
-  var top = upcoming.map(function(pl){
-    var psgT = planStaff[pl.id] || {};
-    var gblocks = (groups[pl.id] || []).map(function(g){
-      var names = (psgT[g.num || ''] || {}).staff_names || [];
-      var pills = names.length ? names.map(function(n){ return '<span class="mpill done">' + esc(staffLabel_(n)) + '</span>'; }).join(' ') : '<span style="color:#9aa7b5;">まだ配置なし</span>';
-      return '<div class="att-pcard-g stafftop-g">' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' +
-        '<div style="margin:1px 0 7px 16px;">' + pills + '</div>';
-    }).join('');
-    return '<div class="card" style="margin-bottom:10px;"><div style="display:flex;gap:12px;">' + dateBlock_(pl.date) +
-      '<div style="flex:1;min-width:0;">' + pubStatusBadge_(pl) + gblocks + '</div></div></div>';
-  }).join('');
+  var td = new Date(today + 'T00:00:00');
+  var nearEnd = ymd_(new Date(td.getFullYear(), td.getMonth(), td.getDate() + 6));
+  var pastStart = ymd_(new Date(td.getFullYear(), td.getMonth() - 2, td.getDate()));
+  var near = [], later = [], past = [];
+  plans.forEach(function(pl){
+    var ds = pl.date;
+    if (ds >= today && ds <= nearEnd) near.push(pl);
+    else if (ds > nearEnd) later.push(pl);
+    else if (historyLoaded || ds >= pastStart) past.push(pl);
+  });
+  var asc = function(a, b){ return a.date < b.date ? -1 : 1; };
+  near.sort(asc); later.sort(asc);
+  past.sort(function(a, b){ return a.date < b.date ? 1 : -1; });
+  var html = '';
+  if (near.length) html += '<div class="pub-sec-hd">直近の予定</div>' + near.map(staffPubCardHtml_).join('');
+  if (later.length) html += '<div class="pub-sec-hd">今後の予定</div>' + later.map(staffPubCardHtml_).join('');
+  if (past.length) {
+    html += '<div class="pub-past-hd" onclick="toggleStaffPast_()">終わった予定' + (historyLoaded ? '' : '（過去2ヶ月分）') + (staffPastOpen ? ' ▾' : ' ›') + '</div>';
+    if (staffPastOpen) html += past.map(staffPubCardHtml_).join('') + (historyLoaded ? '' : '<div style="margin-top:10px;"><button type="button" class="sub hist-btn ro-ok" onclick="staffLoadHistory_()">過去の予定も読み込む（2ヶ月より前）</button></div>');
+  }
+  if (!html) html = '<p class="note">予定はまだありません。</p>';
   var eqOpen = eqOpenCount_();
-  box.innerHTML = '<div class="st-sec first">直近の予定</div>' + (top || '<p class="note">直近の予定はありません。</p>') +
+  box.innerHTML = html +
     '<div class="st-div"></div><div class="st-sec">スタッフメニュー</div>' +
     '<div class="menu-grid">' +
-    menuCard_('mc-purple', '🗓️', 'p', 'スタッフ予定入力', '自分の予定を入力', 'openStaffAvail()') +
     menuCard_('mc-green', '🧭', 'g', 'コーチ配置', '活動への配置を決める', 'openCoachPlace()', '<span class="ro-chip">ヘッドコーチ</span>') +
-    menuCard_('mc-orange', '🧰', 'o', '道具リスト', 'リストの確認', 'openEquip()') +
+    menuCard_('mc-blue', '⚖️', 'b', '体重報告', '選手の体重を確認', 'openWeightList_()', '<span class="ro-chip">閲覧</span>') +
+    menuCard_('mc-orange', '🧰', 'o', '道具リスト', 'リストの確認', 'openEquip()', '<span class="ro-chip">閲覧</span>') +
+    menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '', 'openGround()', '<span class="ro-chip">閲覧</span>') +
     menuCard_('mc-purple', '📩', 'p', '道具リクエスト', '道具係へ頼みたいことを書く' + (eqOpen ? '（未対応 ' + eqOpen + '件）' : ''), 'openEqReq()') +
-    '</div>' +
-    '<div class="st-div"></div><div class="st-sec">その他情報</div>' +
-    '<div class="menu-grid">' +
-    menuCard_('mc-blue', '⚖️', 'b', '体重一覧', '選手の体重を確認', 'openWeightList_()') +
-    menuCard_('mc-green', '🏟️', 'g', 'グランド予約', '', 'openGround()') +
     '</div>' +
     '<div class="note" style="text-align:center;margin-top:12px;">Aoba Hub ' + APP_VER_ + '</div>' +
     '<div style="text-align:center;margin-top:12px;"><button class="sub" type="button" onclick="location.reload()">アプリを再読み込み</button></div>' +
@@ -7141,6 +7182,7 @@ function saMemo_(ds){
 }
 function renderStaffAvail_(){
   staffSubTitle_ = 'スタッフ予定入力';
+  staffAvailTab_ = true;
   var box = document.getElementById('staffAreaBox'); if (!box) return;
   // 【163】入力対象はログインユーザ本人だけ（名前選択は撤去）。スタッフ名簿と紐づかないアカウントは入力できない
   var myStaff = myStaffMatch_();
@@ -9897,7 +9939,7 @@ function staffHashClear_(){ try { if ((location.hash || '') === '#staff') histor
 // 【167】スタッフモードの明示解除。セッション終了に頼ると、プロセスが生きている間の開き直しでスタッフ画面に戻ってしまう
 function staffModeOff_(){ try { sessionStorage.removeItem('repro_staff_mode'); } catch (e) {} staffHashClear_(); staffChromeSync_(); }
 function staffPub_(){ showView_('pub'); window.scrollTo(0, 0); }
-function staffChromeSync_(){ var on = staffModeOn_(); document.body.classList.toggle('staff-mode', on); var bar = document.getElementById('staffBackBar'); if (bar) bar.style.display = 'none'; document.body.classList.toggle('staff-away', on); var sb = document.getElementById('staffTabBar'); if (sb) { sb.style.display = on ? 'block' : 'none'; if (on) { var act = curViewKey_ === 'stafflist' ? 'list' : (curViewKey_ === 'pub' ? 'team' : (curViewKey_ === 'attdash' ? 'att' : (curViewKey_ === 'staffarea' ? 'top' : ''))); ['top','team','list','att'].forEach(function(k){ var b = document.getElementById('stab-' + k); if (b) b.classList.toggle('active', k === act); }); } } famBarSync_(); }
+function staffChromeSync_(){ var on = staffModeOn_(); document.body.classList.toggle('staff-mode', on); var bar = document.getElementById('staffBackBar'); if (bar) bar.style.display = 'none'; document.body.classList.toggle('staff-away', on); var sb = document.getElementById('staffTabBar'); if (sb) { sb.style.display = on ? 'block' : 'none'; if (on) { var act = curViewKey_ === 'attdash' ? 'att' : (curViewKey_ === 'staffarea' ? (staffAvailTab_ ? 'avail' : 'top') : ''); ['top','att','avail'].forEach(function(k){ var b = document.getElementById('stab-' + k); if (b) b.classList.toggle('active', k === act); }); } } famBarSync_(); }
 function goStaffTop_(){ if (!leaveGuardOk_('staffarea')) return; renderStaffArea_(); showView_('staffarea'); window.scrollTo(0, 0); }
 function logoTap_(){ if (staffModeOn_()) { goStaffTop_(); return; } tabGo('pub'); }
 function showView_(v){
