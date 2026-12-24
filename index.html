@@ -5045,8 +5045,7 @@ function peCalHtml_(){
     '<button class="sav-mini" type="button" onclick="peCalNav_(1)">次の月 ›</button></div>' +
     '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:2px;">' +
     ['日','月','火','水','木','金','土'].map(function(w, wi){ return '<div style="text-align:center;font-size:11px;font-weight:700;color:' + (wi === 0 ? '#c0392b' : (wi === 6 ? '#1f5fa8' : '#66707c')) + ';">' + w + '</div>'; }).join('') + '</div>' +
-    '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;">' + cells + '</div>' +
-    '<p class="note" style="margin:4px 0 0;">予定のある日を押すと、その予定を直せます。</p>';
+    '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;">' + cells + '</div>';
 }
 function peCalPick_(ds){
   var pl = null;
@@ -5099,7 +5098,7 @@ function peCarChip_(gi, fid){
 }
 function peGroupHtml_(g, gi){
   var placeInputs = g.places.map(function(pv, pi){
-    return '<label class="field" style="margin-bottom:6px;"><span class="pe-dd-wrap"><input type="text" class="pe-place" placeholder="例：美しが丘公園G" value="' + esc(pv) + '">' + peDdBtn_() + peDdPanel_() + '</span></label>';
+    return '<div style="display:flex;gap:6px;align-items:flex-start;"><label class="field" style="flex:1;margin-bottom:6px;"><span class="pe-dd-wrap"><input type="text" class="pe-place" placeholder="選択してください" value="' + esc(pv) + '">' + peDdBtn_() + peDdPanel_() + '</span></label>' + (g.places.length > 1 ? '<button class="sub" type="button" style="height:40px;padding:0 12px;" onclick="peDelPlace_(' + gi + ',' + pi + ')">✕</button>' : '') + '</div>';
   }).join('');
   var chips = CATS.map(function(c){
     var on = g.cats.indexOf(c) >= 0;
@@ -5107,8 +5106,8 @@ function peGroupHtml_(g, gi){
   }).join('');
   return '<div class="group-block">' +
     '<label class="field"><span>グループ番号</span><select class="pe-num"><option value="?"' + (g.num==='?'?' selected':'') + '>選択してください</option><option value=""' + (g.num===''?' selected':'') + '>グループなし</option>' +
-    ['1','2','3','4','5'].map(function(n){ return '<option value="' + n + '"' + (g.num===n?' selected':'') + '>' + '①②③④⑤'[Number(n)-1] + '</option>'; }).join('') + '</select></label>' +
-    '<span class="note">活動場所</span><div>' + placeInputs + '</div>' +
+    ['1','2','3','4'].concat(g.num === '5' ? ['5'] : []).map(function(n){ return '<option value="' + n + '"' + (g.num===n?' selected':'') + '>' + '①②③④⑤'[Number(n)-1] + '</option>'; }).join('') + '</select></label>' +
+    '<span class="note">活動場所（選択肢にない場合は手入力可）</span><div>' + placeInputs + '</div>' +
     '<button class="sub" type="button" onclick="peAddPlace_(' + gi + ')">＋ 活動場所を追加</button>' +
     '<div style="height:8px"></div>' +
     '<label class="field"><span>活動概要（このグループ）</span></label>' +
@@ -5125,12 +5124,18 @@ function peGroupHtml_(g, gi){
       '<label class="field"><span>解散時刻（任意）</span><input type="time" class="pe-endtime" value="' + peTimeVal_(g.endtime) + '"></label>' +
       '<label class="field"><span>解散場所（任意）</span><span class="pe-dd-wrap"><input type="text" class="pe-end" placeholder="例：三角ベース駐車場" value="' + esc(g.end) + '">' + peDdBtn_() + peDdPanel_() + '</span></label>' +
     '</div>' +
-    '<label class="field"><span>スケジュール本文</span><textarea class="pe-schedule" placeholder="到着・練習・試合などの流れを書きます">' + esc(g.schedule) + '</textarea></label>' +
-    '<label class="field"><span>自由記入（ナイター文の※書きなど）</span><textarea class="pe-free" placeholder="その回だけの注意書きを書きます">' + esc(g.free) + '</textarea></label>' +
+    '<label class="field"><span>スケジュール本文</span><textarea class="pe-schedule" placeholder="到着・練習・試合など">' + esc(g.schedule) + '</textarea></label>' +
+    '<label class="field"><span>自由記入</span><textarea class="pe-free" placeholder="その日の注意事項など">' + esc(g.free) + '</textarea></label>' +
     peCarChipsHtml_(gi) +
     '<label class="field pe-f-carmemo"><span>道具車メモ（ナイター文用・自由記載）</span><textarea class="pe-car" placeholder="例：往復2年生: ○○父車">' + esc(g.carmemo) + '</textarea></label>' +
-    '<button class="sub danger" type="button" onclick="peDelGroup_(' + gi + ')">このグループを消す</button>' +
+    '<button class="sub danger" type="button" onclick="peDelGroup_(' + gi + ')">このグループを削除</button>' +
     '</div>';
+}
+function peSavedInfoHtml_(pl){
+  var gs = groups[pl.id] || []; var at = '', by = '';
+  gs.forEach(function(g){ if (g.updated_at && g.updated_at > at) { at = g.updated_at; by = g.updated_by || ''; } });
+  if (!at) return '';
+  return '<div style="font-size:12px;color:#66707c;margin:2px 0 0;">最終保存：' + fmtAt_(at) + (by ? '　' + esc(userName_(by)) : '') + '</div>';
 }
 function renderPlanEdit_(){
   var box = document.getElementById('planEditBox'); if (!box) return;
@@ -5145,7 +5150,7 @@ function renderPlanEdit_(){
     peCalHtml_() +
     // 【504】並びはカレンダー→新規/コピーボタン→日付（過去コピーのあと日付を入れ直す流れに合わせる）
     '<div style="display:flex;gap:8px;margin:2px 0 10px;">' +
-      '<button class="sub" type="button" style="flex:1;" onclick="openPlanEdit(\'\')">入力を消して新規にする</button>' +
+      '<button class="sub" type="button" style="flex:1;" onclick="openPlanEdit(\'\')">データクリア</button>' +
       '<button class="sub" type="button" style="flex:1;" onclick="peCopyToggle_()">過去の予定をコピー</button>' +
     '</div>' +
     '<div id="pe-copy-list" style="display:none;margin-bottom:10px;">' +
@@ -5153,21 +5158,21 @@ function renderPlanEdit_(){
     '</div>' +
     // 【198】ナイターのチェックは日付と同じ行に（191で足した独立した1行を廃止）
     '<div style="display:flex;gap:12px;align-items:flex-end;">' +
-    '<label class="field" style="flex:0 0 45%;min-width:0;"><span>日付</span><input type="date" id="pe-date" onchange="peDateChange_()"></label>' +
+    '<label class="field" style="flex:0 0 45%;min-width:0;"><span style="font-size:15px;font-weight:700;">活動日付</span><input type="date" id="pe-date" onchange="peDateChange_()"></label>' +
     '<span id=\"pe-night-label\" style=\"flex:1;min-width:0;font-size:13px;font-weight:700;color:#46617c;padding-bottom:14px;\"></span></div>' +
     // 【191】タイトル入力は配信文作成画面へ移動。予定入力ではナイターフラグだけを持つ（チェックは【198】で日付と同じ行へ）
+    (pl ? peSavedInfoHtml_(pl) : '') +
     '<div id="pe-tpl-row" style="display:none;"><span class="note">テンプレート（選ぶと、いちばん上のグループに入ります）</span>' +
       '<div id="pe-tpl-list" style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px;">' +
       (planTpls.length ? planTpls.map(function(t){ return '<button class="sub" type="button" onclick="peApplyTpl_(\'' + t.id + '\')">' + esc(t.name || '（無名）') + '</button>'; }).join('') : '<span class="note">テンプレートはまだありません。「マスタ確認・編集」の「テンプレート」から作れます。</span>') + '</div></div>' +
-    '<div id="pe-deadline-row"><label class="field"><span>配車協力入力期限</span></label>' +
+    '<div id="pe-deadline-row"><label class="field"><span style="font-size:15px;font-weight:700;color:#111;">配車協力入力期限</span></label>' +
     '<div class="row2">' +
       '<label class="field"><span>日付</span><input type="date" id="pe-dl-date"></label>' +
       '<label class="field"><span>時間</span><input type="time" id="pe-dl-time"></label>' +
     '</div></div>' +
-    '<h3>グループ（同じ日に行き先が分かれる場合は複数）</h3>' +
+    '<h3>グループ</h3>' +
     peGroups.map(peGroupHtml_).join('') +
     '<button class="sub" type="button" onclick="peAddGroup_()">＋ グループを追加</button>' +
-    '<p class="note">活動場所は「＋ 活動場所を追加」で増やせます。場所名はマスタの候補からも選べます。</p>' +
     '<p class="note">「下書き保存」は途中までで保存できます。「保存して確定」は、場所・活動概要・集合時間・集合場所・メンバー（と、サポートのグループ選択）が入っている時だけ押せます。</p>' +
     // 【199】サポートのグループ割当ては配信文作成から予定入力へ移動。保存済みの予定・グループに対してだけ出す
     // （新規作成中は pl が無いので出ない。複数グループ＋その日のサポートが居る時だけ supOverrideHtml_ が中身を返す）
@@ -5317,7 +5322,7 @@ function renderNightExc_(){
   box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'staff\')">‹ 係メニュー</button>' +
     '<div class="card" style="margin-top:10px;"><h2 style="margin-top:0;">例外日設定</h2>' +
     '<p class="note">平日でも「通常」の活動として扱う日です（上部大会の日など）。ここに登録した日は、予定入力で自動的に通常扱いになります。登録しなければカレンダー通り（平日＝ナイター、土日祝＝通常）です。</p>' +
-    '<label class="field"><span>日付</span><input type="date" id="exc-date"></label>' +
+    '<label class="field"><span>日付</span><input type="date" id="exc-date" style="width:50%;"></label>' +
     '<label class="field"><span>メモ</span><input type="text" id="exc-note" placeholder="例：上部大会"></label>' +
     '<button class="primary" type="button" style="width:100%;" onclick="excAdd_()">追加する</button></div>' +
     '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">登録済みの例外日</h3>' +
@@ -5386,6 +5391,7 @@ function peDdPick_(row){ var w = row.closest('.pe-dd-wrap'); var inp = w ? w.que
 document.addEventListener('click', function(e){ if (e.target && typeof e.target.closest === 'function' && !e.target.closest('.pe-dd-wrap')) peDdCloseAll_(); });
 function peToggleCat_(gi, c){ peSync_(); var g = peGroups[gi]; var i = g.cats.indexOf(c); if (i >= 0) g.cats.splice(i, 1); else g.cats.push(c); renderPlanEdit_(); }
 function peAddPlace_(gi){ peSync_(); peGroups[gi].places.push(''); renderPlanEdit_(); }
+function peDelPlace_(gi, pi){ peSync_(); if (peGroups[gi].places.length > 1) peGroups[gi].places.splice(pi, 1); renderPlanEdit_(); }
 function peAddGroup_(){ peSync_(); peGroups.push(blankGroup_(peGroups.length)); renderPlanEdit_(); }
 function peDelGroup_(gi){ peSync_(); peGroups.splice(gi, 1); peDeletedGroups++; if (!peGroups.length) peGroups = [blankGroup_(0)]; renderPlanEdit_(); }
 // 【359/360】保存結果のポップアップ（成功は自動で消える表示、停止・エラーはOKを押すまで消えない表示）
@@ -9632,19 +9638,18 @@ box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'st
 '<button id="n-btn-change" class="sub" type="button" onclick="makeNoticeChange_()">変更のお知らせ</button>' +
 (titleNight? '': '<button id="n-btn-car" class="sub" type="button" onclick="makeNotice2_()">配車のお知らせ</button>') +
 '</div>' +
-'<p class="note">タップすると、そのお知らせ文が下に出ます。見出しは種類ごとに決まります（予定は通常／ナイターで自動、変更は『予定変更のお知らせ』固定）。配車は、漏れチェックで問題があると先に警告が出ます（警告は配信文には入りません）。</p>' +
 '<p class="note" id="n-gen-status" style="display:' + (noticeStatus? 'block': 'none') + ';margin:4px 0;color:' + (noticeStatusOk? '#2e7d32': '#b03a3a') + ';font-weight:bold;">' + esc(noticeStatus) + '</p>' +
 '<textarea id="n-text" class="notice" rows="14" readonly placeholder="ここに配信文が出ます"></textarea>' +
 '<div style="height:8px"></div>' +
 '<button class="sub" type="button" onclick="copyNotice_()">コピーする</button>' +
 '<div id="n-sent-box">' + nSentBoxHtml_() + '</div>' +
-'<div style="height:16px"></div>' +
+((pl && pl.status === '中止') ? '<div style="height:16px"></div>' +
 '<h3>中止文を作る</h3>' +
 '<label class="field"><span>中止の理由</span><input type="text" id="n-cancel-reason" value="' + esc(noticeReason) + '" onchange="noticeReason=this.value"></label>' +
 (gs.length > 1? '<div><span class="note">中止するグループ</span>' + gs.map(function(g, gi){ return '<label style="display:block;margin:4px 0"><input type="checkbox" class="n-cancel-g" value="' + esc(nGroupKey_(g, gi)) + '"' + (noticeCancelOff_(nGroupKey_(g, gi))? '': ' checked') + ' onchange="noticeCancelToggle_(this)" style="width:20px;height:20px;"> ' + esc(nHeading_(g)) + '</label>';}).join('') + '</div>': '') +
 '<button class="sub" type="button" style="width:100%;" onclick="makeCancel_()">中止文を作る</button>' +
 '<div id="n-cancel-state" style="margin-top:10px;">' + (pl? cancelStateHtml_(pl): '') + '</div>' +
-'<p class="note">グループが複数のときは、中止するグループにチェックを入れてください（1つだけの予定ではそのまま作られます）。</p>' +
+'<p class="note">グループが複数のときは、中止するグループにチェックを入れてください（1つだけの予定ではそのまま作られます）。</p>' : '') +
 '</div>' +
 '<div class="card" style="margin-top:10px;"><h3 style="margin:0 0 6px;">BCP用スナップショット</h3><p class="note" style="margin:0 0 8px;">ツールが止まったときに備えて、今日と明日の予定を別の場所に保存します。予定の保存と道具リストの確定でも自動で保存されます。</p><button class="sub" type="button" style="width:100%;" onclick="bcpSnapManual_()">今すぐ保存する</button>' + (bcpLastAt_ ? '<p class="note" style="margin:6px 0 0;">最終保存：' + esc(bcpLastAt_) + '</p>' : '') + '</div>' +
 '<div class="ro-ok" id="n-picker" style="display:none;"><div class="att-pick-dim" onclick="nPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 4px;">予定を選ぶ</h3><p class="note" style="margin:0 0 8px;">配信文を作る予定を選んでください</p><div id="n-picker-list"></div></div></div>';
