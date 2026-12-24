@@ -2978,9 +2978,10 @@ function openStaffSel_(){
 }
 function openStaffSelNow_(){
   var pl = ssPlanId ? planById_(ssPlanId) : null;
+  if (pl && isNightPlan_(pl)) pl = null;
   if (!pl) {
     var t = todayStr_();
-    var act = plans.filter(function(x){ return x.status !== '中止'; });
+    var act = plans.filter(function(x){ return x.status !== '中止' && !isNightPlan_(x); });
     var src = act.length ? act : plans;
     pl = src.filter(function(x){ return x.date >= t; })[0] || src[src.length - 1];
   }
@@ -3076,7 +3077,7 @@ showMsg('保存しました');
 }
 function ssPickerOpen_(){
   var el = document.getElementById('ss-picker-list'); if (!el) return;
-  ssPickList_ = plans.slice().sort(planPickSort_);
+  ssPickList_ = plans.filter(function(x){ return !isNightPlan_(x); }).slice().sort(planPickSort_);
   el.innerHTML = ssPickList_.map(function(pl, i){
     var gl = (groups[pl.id] || []).map(function(g){
       return planHeadGrp_(g, false, ' ｜ 集合: ');
@@ -3529,7 +3530,7 @@ function renderGround_(){
         '<div class="ro-ok" style="margin-top:8px;">' + cells + '</div>' +
         '<h3 style="margin:12px 0 6px;">' + esc(gSelDate) + ' の予約</h3>' + (dayRows || '<p class="note">予約はありません</p>')) +
     '</div>' +
-    histBtn_('過去の予約も読み込む（2ヶ月より前）');
+    histBtn_('それ以前の予約');
 }
 function gMove_(d){
   var parts = gMonth.split('-'); var dt = new Date(Number(parts[0]), Number(parts[1]) - 1 + d, 1);
@@ -7660,8 +7661,12 @@ function eqActorChange_(){
   else { free.style.display = 'none'; eqActor = sel.value; }
 }
 function openEquip(){ eqFromDetail_ = ''; refreshPlans_().then(function(){ openEquipNow_(); }); }
-function openEquipNow_(){ if (eqDetailsP_) eqDetailsP_.then(function(){ if (curViewKey_ === 'equip' && !eqDirty2 && !eqEditDirty_) renderEquip_(); }); eqTplSolo_ = false; if (!eqPlanId || !planById_(eqPlanId)) { var actE = plans.filter(function(p){ return p.status !== '中止'; }); var srcE = actE.length ? actE : plans; var up = srcE.filter(function(p){ return p.date >= todayStr_(); }); eqPlanId = up.length ? up[0].id : (srcE.length ? srcE[srcE.length - 1].id : ''); } var pl = planById_(eqPlanId); if (pl) { var gs = groups[pl.id] || []; eqGkey = gs.length ? (gs[0].num || '') : ''; } eqListId = ''; eqEdit = null; renderEquip_(); showView_('equip'); window.scrollTo(0,0); }
+function openEquipNow_(){ if (eqDetailsP_) eqDetailsP_.then(function(){ if (curViewKey_ === 'equip' && !eqDirty2 && !eqEditDirty_) renderEquip_(); }); eqTplSolo_ = false; if (!eqPlanId || !planById_(eqPlanId)) { var actE = plans.filter(function(p){ return p.status !== '中止'; }); var srcE = actE.length ? actE : plans; var up = srcE.filter(function(p){ return p.date >= todayStr_(); }); eqPlanId = up.length ? up[0].id : (srcE.length ? srcE[srcE.length - 1].id : ''); } var pl = planById_(eqPlanId); if (pl) { var gs = groups[pl.id] || []; eqGkey = gs.length ? (gs[0].num || '') : ''; } eqListId = ''; eqEdit = null; renderEquip_(); eqAutoOpen_(); showView_('equip'); window.scrollTo(0,0); }
 function openEquipFor_(pid, gkey){ if (typeof gkey !== 'undefined') eqFromDetail_ = pid; eqPlanId = pid; refreshPlans_().then(function(){ openEquipNow_(); if (gkey) { eqGkey = gkey; renderEquip_(); } var l = eqListFor_(pid, eqGkey); if (l && l.state !== '下書き') eqOpenList_(l.id); }); }
+function eqAutoOpen_(){
+  var l = eqListFor_(eqPlanId, eqGkey);
+  if (l && (hasRoleEdit_('道具') || staffModeOn_() || l.state !== '下書き')) eqOpenList_(l.id);
+}
 function eqSelectPlan2_(pid){
   if (eqDirty2 && !window.confirm('未保存のチェックがあります。予定を切り替えると破棄されます。よろしいですか？')) { renderEquip_(); return; }
   if (eqEditDirty_ && !window.confirm('未保存の編集があります。予定を切り替えると破棄されます。よろしいですか？')) { renderEquip_(); return; }
@@ -7670,13 +7675,13 @@ function eqSelectPlan2_(pid){
   var pl = planById_(pid);
   var gs = pl ? (groups[pl.id] || []) : [];
   eqGkey = gs.length ? (gs[0].num || '') : '';
-  renderEquip_();
+  renderEquip_(); eqAutoOpen_();
 }
 function eqSelectGroup2_(gkey){
   if (eqDirty2 && !window.confirm('未保存のチェックがあります。グループを切り替えると破棄されます。よろしいですか？')) { renderEquip_(); return; }
   if (eqEditDirty_ && !window.confirm('未保存の編集があります。グループを切り替えると破棄されます。よろしいですか？')) { renderEquip_(); return; }
   eqDirty2 = false; eqEditDirty_ = false;
-  eqGkey = gkey; eqListId = ''; eqEdit = null; eqLocal = null; renderEquip_();
+  eqGkey = gkey; eqListId = ''; eqEdit = null; eqLocal = null; renderEquip_(); eqAutoOpen_();
 }
 function eqGroupOpen_(k, listId){
   // 【233】グループ行の「表示する」：そのグループを選んでリストを直接開く
@@ -7728,11 +7733,11 @@ function renderEquip_(){
   // 【196】確定はもともとグループ別なので、タブに各グループの状態チップを出して一目で分かるようにする
   var list = g ? eqListFor_(pl.id, eqGkey) : null;
   var status = '';
-  if (g) status = list ? (gs.length > 1 ? eqMgmtHtml2_(list) : '<div style="margin-top:6px;">道具リスト：' + eqBadge2_(list.state) + '</div>' + eqMgmtHtml2_(list)) : '<div style="margin-top:6px;" class="note">道具リスト：まだ作られていません</div>';
-  if (g && grpCancelled_(g)) status = '<div style="margin-top:6px;" class="note">このグループは中止のため、道具リストは見るだけです（作る・編集・チェックはできません）。</div>' + (list ? '<div style="margin-top:6px;">道具リスト：' + eqBadge2_(list.state) + '</div>' : '');
+  if (g) status = list ? (gs.length > 1 ? eqMgmtHtml2_(list) : eqMgmtHtml2_(list)) : '<div class="note">道具リスト：まだ作られていません</div>';
+  if (g && grpCancelled_(g)) status = '<div class="note">このグループは中止のため、道具リストは見るだけです（作る・編集・チェックはできません）。</div>';
   // 【233】複数グループ時はタブをやめ、グループごとの行（状態チップ＋そのグループ専用ボタン）にする
   var eqROv_ = !hasRoleEdit_('道具') && !staffModeOn_();
-  if (eqROv_ && list && list.state === '下書き') status = '<div style="margin-top:6px;" class="note">道具リスト：まだ確定していません</div>';
+  if (eqROv_ && list && list.state === '下書き') status = '<div class="note">道具リスト：まだ確定していません</div>';
   var grows = '';
   if (gs.length > 1) {
     var growRows = gs.map(function(gg){
@@ -7786,8 +7791,9 @@ function eqPlanCardHtml_(pl){
     return '<div class="att-pcard-g">' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + catHtml_(g.cats) + '</div>' + (mem ? '<div class="att-pcard-s">' + esc(mem) + '</div>' : '');
   }).join('');
   var badge = pubStatusBadge_(pl);
+  var eql699 = eqListFor_(pl.id, eqGkey); var eqb699 = eql699 ? eqBadge2_(eql699.state) : '';
   return '<div class="att-pcard">' + dateBlockPick_(pl.date, 'eqPickerOpen_') +
-    '<div class="att-pcard-main">' + (badge ? '<div style="margin-bottom:2px;">' + badge + '</div>' : '') + gl + '</div>' +
+    '<div class="att-pcard-main">' + ((badge || eqb699) ? '<div style="margin-bottom:2px;">' + badge + (badge && eqb699 ? ' ' : '') + eqb699 + '</div>' : '') + gl + '</div>' +
     '</div>';
 }
 function eqReqJump_(el){
@@ -8159,7 +8165,7 @@ async function eqUnpublish2_(){
   if (!window.confirm(eqDirty2 ? '下書きに戻しますか？（保存していないチェックは消えてしまいます。保存済みのチェックは残りますが、確定するまでチェックできません）' : '下書きに戻しますか？（チェックは残りますが、確定するまでチェックできません）')) return;
   var r = await sb.from('eq_lists').update({ state: '下書き', confirmed_at: null, updated_at: new Date().toISOString() }).eq('id', eqListId);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
-  await load(); eqOpenList_(eqListId);
+  await load(); eqOpenList_(eqListId); eqOpenEditor_('edit'); renderEquip_();
 }
 async function eqDeleteList2_(){
   if (!await requireRoleEditP_('道具')) return;
@@ -8350,7 +8356,7 @@ function eqEditHtml_(pl, g){
   html += '<div id="eqEditItems">' + eqEditItemsHtml_(g) + '</div>';
   if (e.mode === 'tpl') {
     html += '<div style="display:flex;gap:8px;margin-top:10px;">' +
-      '<button class="primary" type="button" style="flex:1;" onclick="eqSaveTpl2_()">テンプレを保存する</button>' +
+      '<button class="primary" type="button" style="flex:1;" onclick="eqSaveTpl2_()">テンプレート保存</button>' +
       '<button class="sub" type="button" style="flex:1;" onclick="eqTplCancel_()">キャンセル</button></div>';
   } else {
     html += '<div style="display:flex;gap:8px;margin-top:10px;">' +
