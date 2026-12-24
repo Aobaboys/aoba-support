@@ -3262,6 +3262,17 @@ function dashFork646_(label, state, onclick, sub){
   return '<div class="dfstep646"' + (onclick ? ' style="cursor:pointer;" onclick="' + onclick + '"' : '') + '>' + dashNode646_(state) +
     '<div><div class="dsname646 ' + state + '">' + label + '</div>' + (sub ? '<div class="dsub646">' + sub + '</div>' : '') + '</div></div>';
 }
+function dashGroupBlocks_(pl){
+  var gs = (groups[pl.id] || []).filter(function(g){ return !grpCancelled_(g); });
+  if (!gs.length) return '<div>場所未定</div>';
+  var multi = gs.length > 1;
+  return gs.map(function(g){
+    var ps = g.places || [];
+    var place = (multi && g.num ? g.num + ' ' : '') + (ps.length ? ps.join('→') : '場所未定');
+    var m = String(g.members_note || '').split('\n').map(function(x){ return x.trim(); }).filter(function(x){ return x !== ''; }).join('、');
+    return '<div>' + esc(place) + '</div>' + (m ? '<div class="dmem646">' + esc(m) + '</div>' : '');
+  }).join('');
+}
 function dashPlanHtml_(pl, eqRows, stRows){
   var st = dashStepsFor_(pl, eqRows, stRows);
   var canSent = hasRoleEdit_('配信');
@@ -3273,7 +3284,6 @@ function dashPlanHtml_(pl, eqRows, stRows){
     sent: canSent ? "dashGo_('sent','" + pl.id + "')" : ''
   };
   var gs = (groups[pl.id] || []).filter(function(g){ return !grpCancelled_(g); });
-  var mem = dashMembers646_(pl);
   var tEq = ''; eqRows.forEach(function(r){ if ((r.state === '確定' || r.state === '返却完了') && r.confirmed_at && r.confirmed_at > tEq) tEq = r.confirmed_at; });
   var tStaff = ''; stRows.forEach(function(r){ if (r.updated_at && r.updated_at > tStaff) tStaff = r.updated_at; });
   var timeSub = function(ts){ var t = dashTime649_(ts); return t ? '<div class="dsub646">' + t + '</div>' : ''; };
@@ -3281,7 +3291,7 @@ function dashPlanHtml_(pl, eqRows, stRows){
   var doneN = st.full ? [st.planDone, st.eqDone, st.confDone, st.staffDone, st.sentDone].filter(Boolean).length : [st.planDone, st.eqDone].filter(Boolean).length;
   var total = st.full ? 5 : 2;
   var pct = Math.round(doneN * 100 / total);
-  var head = '<div class="dhead646">' + dateBlock_(pl.date) + '<div style="flex:1;min-width:0;"><div class="dplace646">' + grpPlaceLines_(pl) + '</div>' + (mem ? '<div class="dmem646">' + esc(mem) + '</div>' : '') + '</div>' + (allDone ? '<div class="ddone646">完了</div>' : '') + '</div>';
+  var head = '<div class="dhead646">' + dateBlock_(pl.date) + '<div style="flex:1;min-width:0;"><div class="dplace646">' + dashGroupBlocks_(pl) + '</div>' + '</div>' + (allDone ? '<div class="ddone646">完了</div>' : '') + '</div>';
   var bar = '<div class="dpbar646"><i style="width:' + pct + '%;"></i></div>';
   var sPlan = st.planDone ? 'done' : 'now';
   var sEq = st.eqDone ? 'done' : (st.planDone ? 'now' : 'yet');
