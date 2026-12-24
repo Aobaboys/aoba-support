@@ -2340,7 +2340,8 @@ renderRoles2_(); renderCards2_(); renderStaffBody2_();
 }
 function asTeamRoleChanged_(sel){
 asCaptureDefs_();
-if (sel.value === '役割なし') { asTeamOpen = false; renderRoles2_(); }
+asTeamOpen = sel.value !== '役割なし';
+renderRoles2_();
 }
 function asTeamDriverChanged_(sel){
 var row = sel.closest ? sel.closest('.role-row') : null;
