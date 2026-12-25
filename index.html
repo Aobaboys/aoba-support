@@ -1118,6 +1118,10 @@ body.parent.pub-on main section#view-pub { display: block !important; }
     <div id="nightSupBox"></div>
   </section>
 
+  <section id="view-equipcar" class="view">
+    <div id="equipCarBox"></div>
+  </section>
+
   <section id="view-ground" class="view">
     <div id="groundBox"></div>
   </section>
@@ -1260,6 +1264,7 @@ var specialDays = []; var supaView = 'assign';
 var camps = [], campSched = {}, campDecls = {}, campFees = {}, campTasks = {}, campCars = [], campRiders = {}, campEquip = {};
 var weightReports = [];
 var nightDecls = {}, nightAssigns = {}, nightMembers = [], nsMonth = '', nsView = 'list', nsOpenPid = '', nsDraft = null, nsMembersLoaded_ = false;
+var equipSlots = {}, eqMonth = '';
 var campId_ = null, campCarDay_ = '';
 var campEditSnap_ = null;
 var bootLoaded = false;
@@ -1674,7 +1679,7 @@ var sups = supDist_(pl).byNum[g.num] || [];
 var supHtml = '<div class="pub-sup-in">' + (sups.length? '<span class="pub-sup-cap">サポート</span>' + sups.map(function(lb){ return '<span class="pub-sup-chip">' + esc(lb) + '</span>';}).join(''): '') + '</div>';
 var leftCell;
 if (nightNoCar) {
-var memo = String(g.equip_memo || '').trim();
+var memo = eqCarLabel_(pl.date) || String(g.equip_memo || '').trim();
 leftCell = memo? '<div class="pub-act-l"><div class="pub-nightcar">道具車：' + esc(memo) + '</div></div>': '<div class="pub-act-l"><div class="pub-nightcar none">道具車は未定です</div></div>';
 } else if (confs[pl.id]) {
 leftCell = '<div class="pub-act-l"><button class="primary" type="button" style="width:100%;" onclick="goCars_(\'' + pl.id + '\')">配車のお知らせ ›</button></div>';
@@ -2083,8 +2088,7 @@ function renderAtt_(){
     inner += banner + supNote687 + rows;
     if (night) {
       inner += '<p class="note">平日ナイターは全員出席が基本です。遅刻・早退・欠席の選手だけ変更して保存してください。</p>' +
-        '<div style="margin:8px 0;"><label style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:bold;background:#eef7f1;border:1px solid #b5dfc6;border-radius:12px;padding:10px 12px;"><input type="checkbox" id="nc-' + pl.id + '" style="width:22px;height:22px;"' + (rp.equip ? ' checked' : '') + (past ? ' disabled' : '') + ' onchange="pickNightCar_(\'' + pl.id + '\', this.checked)">🚗 道具車できます</label>' +
-        '<p class="note">道具車できる方のご協力をお願い致します</p></div>';
+        '';
     } else {
       var bothOut = (rp.father === '不参加' && rp.mother === '不参加');
       inner += '<span class="fld-label">父</span>' + chips_(pl.id, 'father', PSTS, rp.father, past ? PSTS : (bothOut ? ['可'] : null)) +
@@ -2174,7 +2178,6 @@ function renderAttTable_(pl){
     html += '<div class="mod-row"><div class="mod-r1"><b>' + esc(famLabel_(e.f)) + '</b><span style="margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">' + pills + '</span></div>';
     var r2 = '';
     if (night) {
-      if (e.r && e.r.equip_ok) r2 += '<span class="mpill done">道具車できます</span>';
     } else if (e.r) {
       if (e.r.father_status) r2 += '<span class="mpill ' + (e.r.father_status === '参加' ? 'pm' : 'pmoff') + '">父 ' + esc(e.r.father_status) + '</span> ';
       if (e.r.mother_status) r2 += '<span class="mpill ' + (e.r.mother_status === '参加' ? 'pm' : 'pmoff') + '">母 ' + esc(e.r.mother_status) + '</span> ';
@@ -2538,7 +2541,7 @@ var night = isNightPlan_(pl);
 box.innerHTML = '<button class="back-link" type="button" onclick="asBack_()">‹ 係メニュー</button>' +
 '<div style="margin-top:10px;">' + asPlanCardHtml_(pl) + '</div>' +
 (night? '': asBandHtml_(pl)) +
-(night? '<div style="background:#eef4fb;border:1px solid #b9cfea;border-radius:8px;padding:10px 12px;margin-top:10px;font-size:14px;">この予定は平日ナイターのため、配車割当はありません（道具車のみ）。道具車の立候補は出欠で集まります。</div>': '') +
+(night? '<div style="background:#eef4fb;border:1px solid #b9cfea;border-radius:8px;padding:10px 12px;margin-top:10px;font-size:14px;">この予定は平日ナイターのため、配車割当はありません（道具車のみ）。道具車はマイページの日程表で決まります。</div>': '') +
 (night? '<button class="sub" type="button" style="margin-top:10px;" onclick="asNotice_()">この予定の配信文を作る ›</button>': '') +
 (night? '': '<div class="card"><div id="as-supwarn"></div><div id="as-roles"></div>' +
 '<button class="primary" type="button" id="as-roles-btn" style="margin-top:10px;" onclick="saveRoles2_()">車と役割を保存</button>' +
@@ -3938,7 +3941,6 @@ function renderSupport_(){
     declCls = fid ? (ans ? 'done' : 'warn') : 'wait';
   }
   var dutyTxt = nextSup ? supFmtDate2_(nextSup.date) : '―';
-  if (nextSup) { var npl = null; for (var ni = 0; ni < plans.length; ni++) { if (plans[ni].date === nextSup.date && plans[ni].status !== '中止') { npl = plans[ni]; break; } } if (npl) { var ngs = groups[npl.id] || []; for (var nj = 0; nj < ngs.length; nj++) { if ((ngs[nj].places || []).length) { dutyTxt += ' ' + ngs[nj].places[0]; break; } } } }
   if (cur && !cur.assigned_at) { var curDl508 = supDeadlineFor_(cur.id); if (curDl508) declLabel += '（' + supDeadlineLbl_(curDl508) + 'まで）'; }
   var showDeclTile = !bootLoaded || !!(cur && !cur.assigned_at && fid && declState === '未入力' && todayDs_() >= supDeclOpenDs_(cur));
   var declTarget628 = null;
@@ -3956,6 +3958,10 @@ function renderSupport_(){
   var nsNext623 = null;
   if (authUser && hasRole_('ナイターサポート')) { Object.keys(nightAssigns).sort().forEach(function(ds){ if (!nsNext623 && ds >= today && (nightAssigns[ds] || []).indexOf(authUser.id) >= 0) nsNext623 = ds; }); }
   var nsTile623 = (authUser && hasRole_('ナイターサポート')) ? '<div class="dash-tile" onclick="openNightSup_()"><div class="st ' + (nsNext623 ? 'mid' : 'wait') + '">' + (nsNext623 ? nsDateLabel_(nsNext623) : '担当なし') + '</div><div class="sl">次のナイターサポート</div></div>' : '';
+  var eqOpen735 = (authUser && (myFamId_() || isAdmin)) ? eqNextOpen_() : null;
+  var eqCard735 = eqOpen735 === null ? '' : '<div class="sd-h" style="margin-top:16px;">平日道具車</div>' +
+    '<div class="dash-card" style="margin-bottom:16px;" onclick="openEquipCar_()"><div style="display:flex;align-items:center;gap:8px;"><div style="flex:1;"><div style="font-weight:700;font-size:15px;">日程表</div>' +
+    '<div style="font-size:13px;margin-top:2px;">' + (eqOpen735 ? '直近の空き：<span style="color:#f07d1a;font-weight:700;">' + eqOpen735 + '</span>' : '直近の空き：なし') + '</div></div><div style="font-size:18px;color:#5b7ba5;">›</div></div></div>';
   var wtMonth641 = Number(ym615.slice(5)) + '月';
   var wtState641 = !bootLoaded ? '読み込み中…' : (mine615.length ? (wtMonth641 + '：' + (wtDone615 ? '報告済み' : '未報告')) : '―');
   var wtBlock622 = '<div class="sd-h" style="margin-top:16px;">報告関連</div>' +
@@ -3972,6 +3978,7 @@ function renderSupport_(){
     nsTile623 +
     (showDeclTile ? '<div class="dash-tile" onclick="supGo_(\'apply\')"><div class="st ' + declCls + '">' + declState + '</div><div class="sl">' + declLabel + '</div></div>' : '') +
     '</div></div>' +
+    eqCard735 +
     '<div class="menu-grid">' +
     menuCard_('mc-green', '📋', 'g', '活動報告', '活動完了後、3日以内に報告', 'supGo_(\'report\')') +
     menuCard_('mc-purple', '🤝', 'p', 'サポート予定', '', 'supGo_(\'roster\')') +
@@ -4461,7 +4468,8 @@ function nsInputHtml_(){
       + btn(true, '○') + btn(false, '×') + '</div>';
   });
   if (isMember) h += '<button type="button" class="primary" style="margin-top:6px;" onclick="nsSaveDecls_()">保存</button>';
-  h += '<div class="note" style="margin:16px 0 6px;">全員の申告状況</div><div style="overflow-x:auto;"><table style="border-collapse:collapse;font-size:13px;white-space:nowrap;">'
+  var canE734 = nsCanEdit_();
+  h += '<div class="note" style="margin:16px 0 6px;">全員の申告状況' + (canE734 ? '（担当はセルをタップすると ○→×→未回答 の順に変えられます）' : '') + '</div><div style="overflow-x:auto;"><table style="border-collapse:collapse;font-size:13px;white-space:nowrap;">'
     + '<tr><th style="padding:4px 6px;text-align:left;"> </th>' + ps.map(function(d){ return '<th style="padding:4px;">' + Number(d.date.slice(8, 10)) + '</th>'; }).join('') + '</tr>'
     + nsGroups_().map(function(g){
         var gh = '<tr><td colspan="' + (ps.length + 1) + '" style="padding:6px 6px 2px;font-weight:700;background:#f7fafc;border-top:1px solid #eef2f6;">' + nsKikiLabel_(g.kiki) + '</td></tr>';
@@ -4469,6 +4477,7 @@ function nsInputHtml_(){
         return '<tr><td style="padding:3px 6px;border-top:1px solid #eef2f6;">' + m.name + '</td>' + ps.map(function(d){
           var v = (nightDecls[d.date] || {})[m.user_id];
           var s = v === true ? '<span style="color:#177245;font-weight:700;">○</span>' : (v === false ? '<span style="color:#c0392b;">×</span>' : '<span style="color:#c3cedb;">−</span>');
+          if (canE734) return '<td style="padding:3px 4px;text-align:center;border-top:1px solid #eef2f6;cursor:pointer;" onclick="nsEditDecl_(\'' + m.user_id + '\',\'' + d.date + '\')">' + s + '</td>';
           return '<td style="padding:3px 4px;text-align:center;border-top:1px solid #eef2f6;">' + s + '</td>';
         }).join('') + '</tr>';
         }).join('');
@@ -4498,6 +4507,99 @@ async function nsSaveDecls_(){
   nsDraft = null;
   peOkPopup_('保存しました');
   renderNightSup_();
+}
+async function nsEditDecl_(uid, ds){
+  if (!nsCanEdit_()) return;
+  var cur = (nightDecls[ds] || {})[uid];
+  var next = cur === true ? false : (cur === false ? null : true);
+  if (next === null) {
+    var r = await sb.from('night_support_decls').delete().eq('day', ds).eq('user_id', uid);
+    if (r.error) { showMsg('保存できませんでした: ' + r.error.message, true); return; }
+    if (nightDecls[ds]) delete nightDecls[ds][uid];
+  } else {
+    var r2 = await sb.from('night_support_decls').upsert({ day: ds, user_id: uid, can: next }, { onConflict: 'day,user_id' });
+    if (r2.error) { showMsg('保存できませんでした: ' + r2.error.message, true); return; }
+    (nightDecls[ds] = nightDecls[ds] || {})[uid] = next;
+  }
+  renderNightSup_();
+}
+function eqCarLabel_(ds){
+  var s = equipSlots[ds] || {};
+  var o = s['往路'] ? (profiles[s['往路']] || '') : '';
+  var r = s['復路'] ? (profiles[s['復路']] || '') : '';
+  if (o && r) return o === r ? o : '往路 ' + o + '／復路 ' + r;
+  if (o) return '往路 ' + o;
+  if (r) return '復路 ' + r;
+  return '';
+}
+function eqNextOpen_(){
+  var today = todayStr_();
+  for (var k = 0; k < 2; k++) {
+    var bp = today.slice(0, 7).split('-'); var y = Number(bp[0]), m = Number(bp[1]) + k; if (m > 12) { m = 1; y++; }
+    var ym = y + '-' + ('0' + m).slice(-2);
+    var days = nsDaysInMonth_(ym);
+    for (var i = 0; i < days.length; i++) {
+      var ds = days[i].date; if (ds < today) continue;
+      var s = equipSlots[ds] || {}; var open = [];
+      if (!s['往路']) open.push('往路');
+      if (!s['復路']) open.push('復路');
+      if (open.length) return Number(ds.slice(5, 7)) + '月' + Number(ds.slice(8, 10)) + '日（' + nsDow_(ds) + '）' + open.join('・');
+    }
+  }
+  return '';
+}
+function openEquipCar_(){
+  if (!eqMonth) eqMonth = todayStr_().slice(0, 7);
+  renderEquipCar_(); showView_('equipcar'); window.scrollTo(0, 0);
+}
+function eqMoveMonth_(d){
+  var y = Number(eqMonth.slice(0, 4)), m = Number(eqMonth.slice(5, 7)) + d;
+  if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
+  eqMonth = y + '-' + ('0' + m).slice(-2);
+  renderEquipCar_();
+}
+function eqSlotHtml_(ds, leg){
+  var uid = (equipSlots[ds] || {})[leg];
+  if (uid) {
+    var mine = !!authUser && uid === authUser.id;
+    var canTap = mine || isAdmin;
+    return '<div style="flex:1;border:1.5px solid #1f3a5f;border-radius:8px;padding:8px 6px;text-align:center;font-weight:700;font-size:14px;background:#eef4fb;"' + (canTap ? ' onclick="eqSlotTap_(\'' + ds + '\',\'' + leg + '\')"' : '') + '>' + esc(profiles[uid] || '') + (mine ? '<div style="font-size:11px;color:#c0392b;font-weight:400;margin-top:2px;">取り消す</div>' : '') + '</div>';
+  }
+  return '<div style="flex:1;border:1.5px dashed #b9c4d4;border-radius:8px;padding:8px 6px;text-align:center;font-size:13px;color:#5b7ba5;cursor:pointer;" onclick="eqSlotTap_(\'' + ds + '\',\'' + leg + '\')">＋ 自分の名前を入れる</div>';
+}
+function renderEquipCar_(){
+  var box = document.getElementById('equipCarBox'); if (!box) return;
+  if (!eqMonth) eqMonth = todayStr_().slice(0, 7);
+  var days = nsDaysInMonth_(eqMonth);
+  var h = '<button class="back-link" type="button" onclick="tabGo(\'support\')">‹ マイページ</button>' +
+    '<h3 style="margin:8px 0 4px;font-size:17px;">平日道具車</h3>' + monthNav_(eqMonth, 'eqMoveMonth_');
+  if (!days.length) h += '<p class="note">この月のナイターの日はありません。</p>';
+  days.forEach(function(d){
+    h += '<div style="display:flex;gap:6px;align-items:stretch;margin-top:8px;">' +
+      '<div style="min-width:74px;font-weight:700;font-size:14px;padding-top:8px;">' + nsDateLabel_(d.date) + '</div>' +
+      eqSlotHtml_(d.date, '往路') + eqSlotHtml_(d.date, '復路') + '</div>';
+  });
+  box.innerHTML = h;
+}
+async function eqSlotTap_(ds, leg){
+  if (!authUser) { showMsg('ログインしてください', true); return; }
+  var cur = (equipSlots[ds] || {})[leg];
+  if (!cur) {
+    var r = await sb.from('equip_car_slots').upsert({ day: ds, leg: leg, user_id: authUser.id }, { onConflict: 'day,leg' });
+    if (r.error) { showMsg('保存できませんでした: ' + r.error.message, true); return; }
+    (equipSlots[ds] = equipSlots[ds] || {})[leg] = authUser.id;
+  } else if (cur === authUser.id || isAdmin) {
+    if (cur !== authUser.id && !window.confirm('他の人の名前を取り消しますか？')) return;
+    var r2 = await sb.from('equip_car_slots').delete().eq('day', ds).eq('leg', leg);
+    if (r2.error) { showMsg('保存できませんでした: ' + r2.error.message, true); return; }
+    if (equipSlots[ds]) delete equipSlots[ds][leg];
+  } else return;
+  renderEquipCar_();
+}
+function peIsNight_(){
+  var dEl = document.getElementById('pe-date');
+  var ds = dEl && dEl.value ? dEl.value : (peId ? ((planById_(peId) || {}).date || '') : '');
+  return ds ? isNightDate_(ds) : false;
 }
 function nsCountHtml_(){
   var months = [];
@@ -5222,8 +5324,7 @@ function peGroupHtml_(g, gi){
     '</div>' +
     '<label class="field"><span>スケジュール本文</span><textarea class="pe-schedule" placeholder="到着・練習・試合など">' + esc(g.schedule) + '</textarea></label>' +
     '<label class="field"><span>自由記入</span><textarea class="pe-free" placeholder="その日の注意事項など">' + esc(g.free) + '</textarea></label>' +
-    peCarChipsHtml_(gi) +
-    '<label class="field pe-f-carmemo"><span>道具車メモ（ナイター文用・自由記載）</span><textarea class="pe-car" placeholder="例：往復2年生: ○○父車">' + esc(g.carmemo) + '</textarea></label>' +
+    (peIsNight_() ? '<div class="pe-f-carmemo"><span class="note">道具車はマイページの日程表で決まります</span></div>' : '<label class="field pe-f-carmemo"><span>道具車メモ（ナイター文用・自由記載）</span><textarea class="pe-car" placeholder="例：往復2年生: ○○父車">' + esc(g.carmemo) + '</textarea></label>') +
     '<button class="sub danger" type="button" onclick="peDelGroup_(' + gi + ')">このグループを削除</button>' +
     '</div>';
 }
@@ -5534,7 +5635,7 @@ function peSync_(){
     g.end = b.querySelector('.pe-end').value;
     g.schedule = b.querySelector('.pe-schedule').value;
     g.free = b.querySelector('.pe-free').value;
-    g.carmemo = b.querySelector('.pe-car').value;
+    var pcEl735 = b.querySelector('.pe-car'); g.carmemo = pcEl735 ? pcEl735.value : (g.carmemo || '');
   });
 }
 function peDdBtn_(){ return '<button type="button" class="pe-dd-btn" onclick="peDdToggle_(this)">&#9662;</button>'; }
@@ -8074,6 +8175,7 @@ function eqListHtml_(pl, g, list){
     var lbl = c.is_team_car ? (def.role || 'チーム道具車') : carDispName_(c);
     return esc(lbl) + (def.driver ? '（' + esc(def.driver) + '）' : '');
   }).join('、') : (String(g.equip_memo || '').trim() ? esc(String(g.equip_memo).trim()) : '');
+  if (isNightPlan_(pl)) { var sl735 = eqCarLabel_(pl.date); if (sl735) eqLine = esc(sl735); }
   html += '<div style="font-size:14px;margin-top:6px;">' + (eqLine ? '道具車：' + eqLine : '道具車は未定です') + '</div>';
   if (list.state === '下書き') {
     html += '<div class="eq-warn" style="margin-top:10px;">このリストは下書きです。道具係が「確定する」と、全員が見られるようになり、チェックを始められます。</div>';
@@ -8909,7 +9011,7 @@ function dashNightOpen_(pid){
     excs.push('<div>' + esc(info.p.name) + '（' + esc(st) + '）' + (cmt ? '：' + esc(cmt) : '') + '</div>');
   });
   box.innerHTML = '<div class="dash-remind">' +
-    (night ? '<div>道具車できます：<b>' + (vols.length ? vols.map(esc).join('、') : 'まだいません') + '</b></div>' : '') +
+    (night ? '<div>道具車：<b>' + (eqCarLabel_(pl.date) || '未定') + '</b></div>' : '') +
     '<div' + (night ? ' style="margin-top:6px;"' : '') + '>遅刻・欠席・早退：' + (excs.length ? '' : 'なし') + '</div>' + excs.join('') +
     '<div class="note" style="margin-top:6px;">この画面だけの表示です。もう一度押すと閉じます。</div></div>';
 }
@@ -9548,7 +9650,9 @@ String(g.free_text).split('\n').forEach(function(l){ lines.push(l);});
 }
 lines.push(SEP);
 });
-var carGroups = gs.filter(function(g){ return String(g.equip_memo || '').trim()!== '';});
+var slotLbl735 = eqCarLabel_(pl.date);
+if (slotLbl735) { lines.push('◆道具車'); lines.push(''); lines.push(slotLbl735); lines.push(SEP); }
+var carGroups = slotLbl735 ? [] : gs.filter(function(g){ return String(g.equip_memo || '').trim()!== '';});
 carGroups.forEach(function(g){
 var places = g.places || [];
 lines.push('◆' + (places.length? places[0]: ''));
@@ -9790,9 +9894,8 @@ async function saveSupGroupsFor_(pl){
 }
 function nightcarHtml_(pl){
   if (!isNightPlan_(pl)) return '';
-  var names = [];
-  Object.keys(resp[pl.id] || {}).forEach(function(fid){ if (resp[pl.id][fid].equip_ok) { var f = famById_(fid); if (f) names.push(f.name + '家'); } });
-  return '<p class="note">道具車の立候補：' + (names.length ? names.map(esc).join('、') : 'まだありません') + '</p>';
+  var lbl = eqCarLabel_(pl.date);
+  return '<p class="note">道具車：' + (lbl ? esc(lbl) : '未定') + '</p>';
 }
 function cancelStateHtml_(pl){
   if (!pl) return '';
@@ -11862,10 +11965,11 @@ async function load(){
     q_(sb.from('camp_equip').select('*')),
     q_(sb.from('weight_reports').select('*')),
     q_(sb.from('night_support_decls').select('*')),
-    q_(sb.from('night_support_assigns').select('*'))
+    q_(sb.from('night_support_assigns').select('*')),
+    q_(sb.from('equip_car_slots').select('*'))
   ]));
   var rs = []; rs[0] = rsA[0]; rs[1] = rsA[1]; rs[2] = rsA[2]; rs[17] = rsA[3];
-  [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36].forEach(function(oi, k){ rs[oi] = rsB[k]; });
+  [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37].forEach(function(oi, k){ rs[oi] = rsB[k]; });
   plans = rs[0].data || [];
   meAll = { families: rs[1].data || [], players: rs[2].data || [], cars: rs[3].data || [], places: rs[4].data || [], staff: rs[9].data || [], equipment_items: rs[12].data || [], absence_contacts: rs[13].data || [], riders: rs[15].data || [], notice_texts: rs[18].data || [], plan_templates: rs[19].data || [] };
   var live_ = function(rows){ return (rows || []).filter(function(r){ return !r.deleted_at; }); };
@@ -11907,6 +12011,7 @@ async function load(){
   weightReports = rs[34].data || [];
   nightDecls = {}; (rs[35].data || []).forEach(function(r){ var dk = String(r.day).slice(0, 10); (nightDecls[dk] = nightDecls[dk] || {})[r.user_id] = r.can; });
   nightAssigns = {}; (rs[36].data || []).forEach(function(r){ (nightAssigns[String(r.day).slice(0, 10)] = nightAssigns[String(r.day).slice(0, 10)] || []).push(r.user_id); });
+  equipSlots = {}; (rs[37].data || []).forEach(function(r){ var dk = String(r.day).slice(0, 10); (equipSlots[dk] = equipSlots[dk] || {})[r.leg] = r.user_id; });
   var recentPeriodIds = supPeriods.filter(function(p){ return p.end_date >= loadFloor; }).map(function(p){ return p.id; });
   var jobs418 = [fetchPlanData_(plans.map(function(p){ return p.id; }), { skipEqDetails: true })];
   if (recentPeriodIds.length) jobs418.push(Promise.allSettled([
