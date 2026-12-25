@@ -732,7 +732,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 .dpbar646{ height:6px; border-radius:3px; background:#edf1f6; margin:12px 0 4px; overflow:hidden; }
 .dpbar646 i{ display:block; height:100%; border-radius:3px; background:linear-gradient(90deg,#2e9e5b,#57b877); }
 .dstep646{ display:flex; gap:12px; position:relative; padding:7px 0; }
-.dstep646:before{ content:""; position:absolute; left:12px; top:36px; bottom:-4px; width:2px; background:#e3e9f1; }
+.dstep646:before{ display:none; }
 .dstep646.last:before{ display:none; }
 .dnode646{ width:26px; height:26px; border-radius:50%; flex:none; text-align:center; line-height:26px; font-size:14px; z-index:1; background:#fff; }
 .dnode646.done{ background:#2e9e5b; color:#fff; }
@@ -3208,12 +3208,14 @@ function dashStepsFor_(pl, eqRows, stRows){
   var confDone = !!confs[pl.id];
   var staffDone = gs.length > 0 && gs.every(function(g){ return stRows.some(function(r){ return String(r.group_num) === String(g.num); }); });
   var sentDone = !!pl.car_notice_sent_at;
+  var planSentDone = !!pl.plan_notice_sent_at;
   var full = !isNightPlan_(pl);
-  return { full: full, planDone: planDone, eqDone: eqDone, confDone: confDone, staffDone: staffDone, sentDone: sentDone };
+  return { full: full, planDone: planDone, eqDone: eqDone, confDone: confDone, staffDone: staffDone, sentDone: sentDone, planSentDone: planSentDone };
 }
 function dashNowText_(st){
   if (!st.planDone) return '予定確定';
   if (st.full) {
+    if (!st.planSentDone) return '予定配信';
     var t = [];
     if (!st.eqDone) t.push('道具リスト確定');
     if (!st.confDone) t.push('配車確定');
@@ -3280,6 +3282,24 @@ function dashGroupBlocks_(pl){
     return '<div>' + esc(place) + '</div>' + (m ? '<div class="dmem646">' + esc(m) + '</div>' : '');
   }).join('');
 }
+function dashTxStep_(label, state, onclick, sub, flex){
+  return '<div style="flex:' + (flex || '1') + ';display:flex;gap:8px;align-items:flex-start;min-width:0;"' + (onclick ? ' onclick="' + onclick + '"' : '') + '>' + dashNode646_(state) +
+    '<div style="min-width:0;"><div class="dsname646 ' + state + '">' + label + '</div>' + (sub || '') + '</div></div>';
+}
+function dashArrowR_(){
+  return '<div style="flex:1;display:flex;align-items:center;padding:0 2px;"><div style="flex:1;height:2px;background:#8fa1b5;border-radius:2px;"></div>' +
+    '<svg width="11" height="14" viewBox="0 0 11 14" style="display:block;margin-left:-1px;"><path d="M2 2 L9 7 L2 12" stroke="#8fa1b5" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div>';
+}
+function dashArrowD_(){
+  return '<div style="width:26px;padding:1px 0;"><svg width="26" height="16" viewBox="0 0 26 16" style="display:block;margin:0 auto;"><path d="M13 2 V12 M7.5 7 L13 13 L18.5 7" stroke="#8fa1b5" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div>';
+}
+function dashBranch742_(){
+  var head = '<path d="M7.5 13.5 L13 19.5 L18.5 13.5" stroke="#8fa1b5" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
+  return '<div style="display:flex;gap:8px;position:relative;">' +
+    '<div style="position:absolute;left:13px;right:calc(50% - 17px);top:8px;height:2px;background:#8fa1b5;border-radius:2px;"></div>' +
+    '<div style="flex:1;"><svg width="26" height="24" viewBox="0 0 26 24" style="display:block;"><path d="M13 0 V19" stroke="#8fa1b5" stroke-width="2.2" stroke-linecap="round"/>' + head + '</svg></div>' +
+    '<div style="flex:1;"><svg width="26" height="24" viewBox="0 0 26 24" style="display:block;"><path d="M13 8 V19" stroke="#8fa1b5" stroke-width="2.2" stroke-linecap="round"/>' + head + '</svg></div></div>';
+}
 function dashPlanHtml_(pl, eqRows, stRows){
   var st = dashStepsFor_(pl, eqRows, stRows);
   var canSent = hasRoleEdit_('配信');
@@ -3288,15 +3308,16 @@ function dashPlanHtml_(pl, eqRows, stRows){
     equip: "dashGo_('equip','" + pl.id + "')",
     assign: "dashGo_('assign','" + pl.id + "')",
     staff: "dashGo_('staff','" + pl.id + "')",
-    sent: canSent ? "dashGo_('sent','" + pl.id + "')" : ''
+    sent: canSent ? "dashGo_('sent','" + pl.id + "')" : '',
+    plansent: canSent ? "dashGo_('plansent','" + pl.id + "')" : ''
   };
   var gs = (groups[pl.id] || []).filter(function(g){ return !grpCancelled_(g); });
   var tEq = ''; eqRows.forEach(function(r){ if ((r.state === '確定' || r.state === '返却完了') && r.confirmed_at && r.confirmed_at > tEq) tEq = r.confirmed_at; });
   var tStaff = ''; stRows.forEach(function(r){ if (r.updated_at && r.updated_at > tStaff) tStaff = r.updated_at; });
   var timeSub = function(ts){ var t = dashTime649_(ts); return t ? '<div class="dsub646">' + t + '</div>' : ''; };
-  var allDone = st.full ? (st.planDone && st.eqDone && st.confDone && st.staffDone && st.sentDone) : (st.planDone && st.eqDone);
-  var doneN = st.full ? [st.planDone, st.eqDone, st.confDone, st.staffDone, st.sentDone].filter(Boolean).length : [st.planDone, st.eqDone].filter(Boolean).length;
-  var total = st.full ? 5 : 2;
+  var allDone = st.full ? (st.planDone && st.planSentDone && st.eqDone && st.confDone && st.staffDone && st.sentDone) : (st.planDone && st.eqDone);
+  var doneN = st.full ? [st.planDone, st.planSentDone, st.eqDone, st.confDone, st.staffDone, st.sentDone].filter(Boolean).length : [st.planDone, st.eqDone].filter(Boolean).length;
+  var total = st.full ? 6 : 2;
   var pct = Math.round(doneN * 100 / total);
   var head = '<div class="dhead646">' + dateBlock_(pl.date) + '<div style="flex:1;min-width:0;"><div class="dplace646">' + dashGroupBlocks_(pl) + '</div>' + '</div>' + (allDone ? '<div class="ddone646">完了</div>' : '') + '</div>';
   var bar = '<div class="dpbar646"><i style="width:' + pct + '%;"></i></div>';
@@ -3305,21 +3326,32 @@ function dashPlanHtml_(pl, eqRows, stRows){
   if (!st.full) {
     return '<div class="dcard646">' + head + bar +
       dashStep646_('予定確定', sPlan, oc.plan, st.planDone ? timeSub(pl.confirmed_at) : '', false) +
+      dashArrowD_() +
       dashStep646_('道具リスト確定', sEq, oc.equip, st.eqDone ? timeSub(tEq) : '', true) +
       '</div>';
   }
   var sConf = st.confDone ? 'done' : (st.planDone ? 'now' : 'yet');
   var sStaff = st.staffDone ? 'done' : ((st.eqDone && st.confDone) ? 'now' : 'yet');
   var sSent = st.sentDone ? 'done' : (st.staffDone ? 'now' : 'yet');
-  var eqSub = st.eqDone ? (dashTime649_(tEq) || (gs.length > 1 ? '両グループ済み' : '')) : (sEq === 'now' ? 'いまここ' : '');
-  var confSub = st.confDone ? dashTime649_(confs[pl.id]) : (sConf === 'now' ? 'いまここ' : '');
-  var fork = '<div class="dfork646">' + dashFork646_('道具リスト確定', sEq, oc.equip, eqSub) + dashFork646_('配車確定', sConf, oc.assign, confSub) + '</div>';
+  var eqSub = st.eqDone ? (dashTime649_(tEq) || (gs.length > 1 ? '両グループ済み' : '')) : '';
+  var confSub = st.confDone ? dashTime649_(confs[pl.id]) : '';
+  var sPS = st.planSentDone ? 'done' : (st.planDone ? 'now' : 'yet');
+  var psExtra = st.planSentDone ? '<div class="dsub646" style="margin-top:2px;">' + (dashTime649_(pl.plan_notice_sent_at) ? dashTime649_(pl.plan_notice_sent_at) + '・' : '') + esc(pl.plan_notice_sent_by || '') + ' が記録しました</div>' : '';
+  var row1 = '<div style="display:flex;gap:8px;padding:7px 0;">' +
+    '<div style="flex:1;display:flex;gap:8px;align-items:stretch;min-width:0;">' +
+    dashTxStep_('予定確定', sPlan, oc.plan, st.planDone ? timeSub(pl.confirmed_at) : '', 'none') + dashArrowR_() + '</div>' +
+    dashTxStep_('予定配信', sPS, oc.plansent, psExtra) + '</div>';
+  var fork = row1 + dashBranch742_() +
+    '<div style="display:flex;gap:8px;padding:7px 0;">' +
+    dashTxStep_('道具リスト確定', sEq, oc.equip, eqSub ? '<div class="dsub646">' + eqSub + '</div>' : '') +
+    dashTxStep_('配車確定', sConf, oc.assign, confSub ? '<div class="dsub646">' + confSub + '</div>' : '') + '</div>';
   var sentExtra = '';
   if (st.sentDone) sentExtra = '<div class="dsub646" style="margin-top:2px;">' + (dashTime649_(pl.car_notice_sent_at) ? dashTime649_(pl.car_notice_sent_at) + '・' : '') + esc(pl.car_notice_sent_by || '') + ' が記録しました</div>';
   
   return '<div class="dcard646">' + head + bar +
-    dashStep646_('予定確定', sPlan, oc.plan, st.planDone ? timeSub(pl.confirmed_at) : '', false) + fork +
+    fork + dashArrowD_() +
     dashStep646_('スタッフ情報', sStaff, oc.staff, st.staffDone ? timeSub(tStaff) : '', false) +
+    dashArrowD_() +
     dashStep646_('配車配信', sSent, oc.sent, sentExtra, true) +
     '</div>';
 }
@@ -3345,6 +3377,7 @@ function dashGo_(kind, pid){
   else if (kind === 'assign') { openAssign(pid); }
   else if (kind === 'staff') { ssPlanId = pid; openStaffSel_(); }
   else if (kind === 'sent') { openNoticeFor_(pid, true); }
+  else if (kind === 'plansent') { openNoticePlan_(pid); }
 }
 /* ===== 614 係一覧（自動作成） ===== */
 var kakariRoles_ = [];
@@ -5294,6 +5327,13 @@ function peCarChip_(gi, fid){
   else if (cur.indexOf(v.text) < 0) ta.value = cur + '、' + v.text;
   if (peGroups[gi]) peGroups[gi].carmemo = ta.value;
 }
+function peEqCarHtml_(){
+  var dEl = document.getElementById('pe-date');
+  var ds = dEl && dEl.value ? dEl.value : (peId ? ((planById_(peId) || {}).date || '') : '');
+  if (!ds) return '';
+  var lbl = eqCarLabel_(ds);
+  return lbl ? '<div style="margin-top:4px;font-size:14px;">🚗 ' + esc(lbl) + '</div>' : '<div class="note" style="margin-top:4px;">まだ決まっていません</div>';
+}
 function peGroupHtml_(g, gi){
   var placeInputs = g.places.map(function(pv, pi){
     return '<div style="display:flex;gap:6px;align-items:flex-start;"><label class="field" style="flex:1;margin-bottom:6px;"><span class="pe-dd-wrap"><input type="text" class="pe-place" placeholder="選択してください" value="' + esc(pv) + '">' + peDdBtn_() + peDdPanel_() + '</span></label>' + (g.places.length > 1 ? '<button class="sub" type="button" style="height:40px;padding:0 12px;" onclick="peDelPlace_(' + gi + ',' + pi + ')">✕</button>' : '') + '</div>';
@@ -5325,7 +5365,7 @@ function peGroupHtml_(g, gi){
     '</div>' +
     '<label class="field"><span>スケジュール本文</span><textarea class="pe-schedule" placeholder="到着・練習・試合など">' + esc(g.schedule) + '</textarea></label>' +
     '<label class="field"><span>自由記入</span><textarea class="pe-free" placeholder="その日の注意事項など">' + esc(g.free) + '</textarea></label>' +
-    (peIsNight_() ? '<div class="pe-f-carmemo"><span class="note">道具車はマイページの日程表で決まります</span></div>' : '<label class="field pe-f-carmemo"><span>道具車メモ（ナイター文用・自由記載）</span><textarea class="pe-car" placeholder="例：往復2年生: ○○父車">' + esc(g.carmemo) + '</textarea></label>') +
+    (peIsNight_() ? '<div class="pe-f-carmemo"><span class="note">道具車はマイページの日程表で決まります</span>' + peEqCarHtml_() + '</div>' : '<label class="field pe-f-carmemo"><span>道具車メモ（ナイター文用・自由記載）</span><textarea class="pe-car" placeholder="例：往復2年生: ○○父車">' + esc(g.carmemo) + '</textarea></label>') +
     '<button class="sub danger" type="button" onclick="peDelGroup_(' + gi + ')">このグループを削除</button>' +
     '</div>';
 }
@@ -5693,6 +5733,12 @@ function peConfirmCheck_(){
     if (!String(g.members || '').trim()) miss.push(lbl + 'メンバー');
   });
   var pl = peId ? planById_(peId) : null;
+  if (peIsNight_()) {
+    var dEl738 = document.getElementById('pe-date');
+    var ds738 = dEl738 && dEl738.value ? dEl738.value : (pl ? pl.date : '');
+    var sl738 = ds738 ? (equipSlots[ds738] || {}) : {};
+    if (!sl738['往路'] || !sl738['復路']) miss.push('平日道具車（往路・復路の両方）');
+  }
   if (pl && document.querySelector('#pe-support-groups input.n-sup-radio')) {
     var rows = supAssign.filter(function(a){ return a.date === pl.date; });
     if (rows.some(function(a){ return !peSupgChosen_(a.family_id); })) miss.push('サポートのグループ選択');
@@ -5752,6 +5798,7 @@ async function savePlanBody_(){
     if (anyG527) row.status = peGroups.every(function(g){ return g.status === '中止'; }) ? '中止' : (row.status === '中止' ? '暫定' : row.status);
     if (row.status === '確定' && (!oldPlan || oldPlan.status !== '確定') && !row.confirmed_at) row.confirmed_at = new Date().toISOString();
     if (row.status !== '確定') row.confirmed_at = null;
+    if (row.status !== '確定') { row.plan_notice_sent_at = null; row.plan_notice_sent_by = null; }
   var pid = peId;
   if (pid) {
     var r = await sb.from('plans').update(row).eq('id', pid);
@@ -9019,6 +9066,7 @@ function dashNightOpen_(pid){
 var dcPlanId = '';
 function openAttFor_(pid){ curAtt = pid; tabGo('att'); }
 function openNoticeFor_(pid, autoCar){ if (curViewKey_ === 'planedit' && peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; if (!enterKakariRole_('notice', function(){ openNoticeFor_(pid, autoCar); })) return; noticePlanId = pid; renderNotice_(); showView_('notice'); window.scrollTo(0,0); if (autoCar) { var plA = planById_(pid); if (plA && !isNight2_(plA)) makeNotice2_(); } }
+function openNoticePlan_(pid){ if (curViewKey_ === 'planedit' && peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; if (!enterKakariRole_('notice', function(){ openNoticePlan_(pid); })) return; noticePlanId = pid; renderNotice_(); showView_('notice'); window.scrollTo(0,0); makeNotice1_(); }
 function openNoticeChange_(pid){ if (curViewKey_ === 'planedit' && peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; if (!enterKakariRole_('notice', function(){ openNoticeChange_(pid); })) return; noticePlanId = pid; renderNotice_(); showView_('notice'); window.scrollTo(0,0); makeNoticeChange_(); }
 function menuCard_(cls, icon, icCls, title, sub, onclick, badge, cardCls){
   // 【185】チップはタイトル横の inline ではなく、カード右上の .menu-card-chips に置いて全カードで位置を統一する
@@ -9904,7 +9952,43 @@ function cancelStateHtml_(pl){
   return '<p class="note">予定そのものを中止にする（取り消しも）ときは、予定入力画面の「予定の中止」から操作してください。ここでは中止文だけを作ります。</p>';
 }
 // 【191】配信文作成画面のタイトル選択肢（候補＋現在のタイトルが候補に無ければ追加して保持する）
+function nPlanSentBoxHtml_(){
+  var pl = planById_(noticePlanId); if (!pl) return '';
+  var canEdit = hasRoleEdit_('配信');
+  if (pl.plan_notice_sent_at) {
+    var t = dashTime649_(pl.plan_notice_sent_at);
+    return '<div style="margin-top:10px;background:#e5f2e5;border-radius:10px;padding:10px 12px;">' +
+      '<div style="font-weight:bold;">✅ 予定のお知らせは配信済みです' + (t ? '（' + t + '）' : '') + '</div>' +
+      '<div style="font-size:12px;color:#44536a;margin-top:2px;">記録：' + esc(pl.plan_notice_sent_by || '') + '</div>' +
+      (canEdit ? '<button class="sub" type="button" style="margin-top:8px;" onclick="nPlanSentClear_()">配信済みを取り消す</button>' : '') + '</div>';
+  }
+  if (!canEdit) return '<p class="note" style="margin-top:10px;">配信したら、配信係がここで「配信完了」を押して記録します。</p>';
+  return '<div style="margin-top:10px;"><button class="primary" type="button" style="width:100%;" onclick="nPlanSentMark_()">配信完了</button>' +
+    '<p class="note" style="margin:4px 0 0;">LINEで配信できたら押してください。係ダッシュボードの「予定配信」が完了になります。</p></div>';
+}
+async function nPlanSentMark_(){
+  if (!hasRoleEdit_('配信')) { showMsg('予定配信の記録は配信係だけができます', true); return; }
+  var pl = planById_(noticePlanId); if (!pl) return;
+  if (!window.confirm('予定のお知らせをLINEで配信しましたか？\n配信した場合はOKを押してください（記録されます）。')) return;
+  var now = new Date().toISOString();
+  var r = await sb.from('plans').update({ plan_notice_sent_at: now, plan_notice_sent_by: myDisplayName_() }).eq('id', pl.id);
+  if (r.error) { showMsg('更新できませんでした: ' + r.error.message, true); return; }
+  pl.plan_notice_sent_at = now; pl.plan_notice_sent_by = myDisplayName_();
+  var sbx = document.getElementById('n-sent-box'); if (sbx) sbx.innerHTML = nSentBoxHtml_();
+  nSetStatus_('配信を記録しました。', true);
+}
+async function nPlanSentClear_(){
+  if (!hasRoleEdit_('配信')) { showMsg('予定配信の記録は配信係だけができます', true); return; }
+  var pl = planById_(noticePlanId); if (!pl) return;
+  if (!window.confirm('配信完了を取り消しますか？')) return;
+  var r = await sb.from('plans').update({ plan_notice_sent_at: null, plan_notice_sent_by: null }).eq('id', pl.id);
+  if (r.error) { showMsg('更新できませんでした: ' + r.error.message, true); return; }
+  pl.plan_notice_sent_at = null; pl.plan_notice_sent_by = null;
+  var sbx = document.getElementById('n-sent-box'); if (sbx) sbx.innerHTML = nSentBoxHtml_();
+  nSetStatus_('配信の記録を取り消しました。', true);
+}
 function nSentBoxHtml_(){
+  if (noticeKind_ === 'plan') return noticeText ? nPlanSentBoxHtml_() : '';
   if (noticeKind_ !== 'car' || !noticeText) return '';
   var pl = planById_(noticePlanId); if (!pl) return '';
   var canEdit = hasRoleEdit_('配信');
