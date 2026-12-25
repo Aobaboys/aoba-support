@@ -2394,9 +2394,10 @@ if (snap.riders) asRiderWork = snap.riders;
 if (snap.staff) asStaffWork = snap.staff;
 renderRoles2_(); renderCards2_(); renderStaffBody2_();
 }
+function asTeamGroupChanged_(){ asCaptureDefs_(); renderRoles2_(); renderCards2_(); }
 function asTeamRoleChanged_(sel){
 asCaptureDefs_();
-if (sel.value === '役割なし') { asTeamOpen = false; if (asEditedDefs) asEditedDefs.forEach(function(d){ if (d.car.is_team_car) d.driver = ''; }); } else asTeamOpen = true;
+if (sel.value === '役割なし') { asTeamOpen = false; if (asEditedDefs) asEditedDefs.forEach(function(d){ if (d.car.is_team_car) { d.driver = ''; d.group = ''; } }); } else asTeamOpen = true;
 renderRoles2_();
 }
 function asTeamDriverChanged_(sel){
@@ -2581,10 +2582,13 @@ var dsel =!def.driver? '': (cands.indexOf(def.driver) >= 0? def.driver: '__other
 var dopts = '<option value="">（未定）</option>' + cands.map(function(nm){ return '<option value="' + esc(nm) + '"' + (nm === dsel? ' selected': '') + '>' + esc(nm) + '</option>';}).join('') + '<option value="__other__"' + (dsel === '__other__'? ' selected': '') + '>その他</option>';
 var gopts = '<option value="">グループなし</option>' + gs.filter(function(g){ return !!g.num;}).map(function(g){ return '<option value="' + esc(g.num) + '"' + (g.num === (def.group || '')? ' selected': '') + '>' + esc(g.num) + '</option>';}).join('');
 return '<div class=\"role-row\" data-car=\"' + c.id + '\">' +
-(merged? '<div class=\"sec-hd team-merged\">' + esc('チーム道具車') + '<select class=\"role-sel\" onchange=\"asTeamRoleChanged_(this)\">' + roleOpts + '</select></div>' : '<div class=\"role-flex\"><div class=\"rname2\">' + esc('チーム道具車') + '</div>' + '<select class=\"role-sel\" onchange=\"asTeamRoleChanged_(this)\">' + roleOpts + '</select></div>') +
+'<div class=\"sec-hd\">' + esc('チーム道具車') + '</div>' +
+'<div style=\"display:flex;gap:8px;\">' +
+(multi? '<div class=\"role2-wrap\" style=\"flex:1;min-width:0;\"><div class=\"cap\">グループ</div><select class=\"role-group grp-sel\" onchange=\"asTeamGroupChanged_()\">' + gopts + '</select></div>': '<input type=\"hidden\" class=\"role-group\" value=\"\">') +
+'<div class=\"role2-wrap\" style=\"flex:1;min-width:0;\"><div class=\"cap\">役割</div><select class=\"role-sel\" onchange=\"asTeamRoleChanged_(this)\">' + roleOpts + '</select></div>' +
+'</div>' +
 (cur === '役割なし'? '<input type=\"hidden\" class=\"role-driver\" value=\"\">' : '<div class=\"role2-wrap drv\"><div class=\"cap\">運転</div><select class=\"role-driver\" onchange=\"asTeamDriverChanged_(this)\">' + dopts + '</select>' +
 '<input type=\"text\" class=\"role-driver-other\" onchange=\"asTeamOtherChanged_()\" placeholder=\"運転手の名前（例：田中父）\" value=\"' + esc(dsel === '__other__'? def.driver: '') + '\"' + (dsel === '__other__'? '': ' style=\"display:none\"') + '></div>') +
-(multi? '<div class=\"cap\" style=\"margin-top:8px\">グループ名</div><select class=\"role-group grp-sel\" onchange=\"asCaptureDefs_()\">' + gopts + '</select>': '<input type=\"hidden\" class=\"role-group\" value=\"\">') +
 '</div>';
 }
 var parts = String(def.role || '選手配車').split('・');
