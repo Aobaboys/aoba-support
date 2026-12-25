@@ -5227,6 +5227,12 @@ function peSavedInfoHtml_(pl){
   if (!at) return '';
   return '<span style="font-size:12px;color:#66707c;">最終更新：' + fmtAt_(at) + (by ? '（' + esc(userName_(by)) + '）' : '') + '</span>';
 }
+function peNumLabel_(n){
+  n = String(n == null ? '' : n);
+  if ('①②③④⑤'.indexOf(n) >= 0) return n;
+  var d = parseInt(n, 10);
+  return (d >= 1 && d <= 5) ? '①②③④⑤'[d - 1] : '';
+}
 function peInterp_(){
   var warn = document.getElementById('pe-interp-warn');
   var anyEl = document.getElementById('pe-interp-0');
@@ -5235,7 +5241,7 @@ function peInterp_(){
   var dateEl = document.getElementById('pe-date');
   var ds = dateEl && dateEl.value ? dateEl.value : todayDs_();
   var key = '__pe';
-  groups[key] = peGroups.map(function(g){ return { num: g.num ? ('①②③④⑤'[Number(g.num) - 1] || '') : '', members_note: g.members || '', status: g.status || '' }; });
+  groups[key] = peGroups.map(function(g, gi){ return { num: peNumLabel_(g.num) || ('#g' + gi), members_note: g.members || '', status: g.status || '' }; });
   var fake = { id: key, date: ds };
   var byNum = {}, un = [], gradeTotals = {};
   Object.keys(players).forEach(function(fid){
@@ -5251,7 +5257,7 @@ function peInterp_(){
   peGroups.forEach(function(g, gi){
     var el = document.getElementById('pe-interp-' + gi); if (!el) return;
     if (!String(g.members || '').trim()) { el.textContent = ''; return; }
-    var num = g.num ? ('①②③④⑤'[Number(g.num) - 1] || '') : '';
+    var num = peNumLabel_(g.num) || ('#g' + gi);
     var ps = byNum[num] || [];
     if (!ps.length) { el.textContent = '対象の読み取り：なし'; return; }
     var byGrade = {};
