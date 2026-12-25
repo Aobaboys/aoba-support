@@ -5142,7 +5142,9 @@ function peCalPick_(ds){
   if (pl) { openPlanEdit(pl.id); return; }
   if (peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return;
   peSync_();
+  var wasLoaded = !!peId;
   peId = '';
+  if (wasLoaded) { peGroups = [blankGroup_(0)]; peTitleSeed = ''; peStatus = '暫定'; }
   renderPlanEdit_();
   var dEl = document.getElementById('pe-date'); if (dEl) dEl.value = ds;
   peDateChange_();
@@ -5441,6 +5443,14 @@ function peDateChange_(){
   var pl = null;
   plans.forEach(function(x){ if (x.date === v) pl = x; });
   if (pl && pl.id !== peId) { openPlanEdit(pl.id); return; }
+  if (!pl && peId) {
+    var curPl = planById_(peId);
+    if (peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) { var dEl0 = document.getElementById('pe-date'); if (dEl0 && curPl) dEl0.value = curPl.date; return; }
+    peId = ''; peStatus = '暫定'; peTitleSeed = ''; peGroups = [blankGroup_(0)]; if (v) peCalYm = v.slice(0, 7);
+    renderPlanEdit_();
+    var dEl1 = document.getElementById('pe-date'); if (dEl1) dEl1.value = v;
+    peSnap_();
+  }
   peNight = v ? isNightDate_(v) : false;
   var pnl_ = document.getElementById('pe-night-label'); if (pnl_) pnl_.textContent = peNightLabel_(v);
   peApplyNightFields_();
