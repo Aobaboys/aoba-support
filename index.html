@@ -3287,18 +3287,18 @@ function dashTxStep_(label, state, onclick, sub, flex){
     '<div style="min-width:0;"><div class="dsname646 ' + state + '">' + label + '</div>' + (sub || '') + '</div></div>';
 }
 function dashArrowR_(){
-  return '<div style="flex:1;display:flex;align-items:center;padding:0 2px;"><div style="flex:1;height:2px;background:#8fa1b5;border-radius:2px;"></div>' +
-    '<svg width="11" height="14" viewBox="0 0 11 14" style="display:block;margin-left:-1px;"><path d="M2 2 L9 7 L2 12" stroke="#8fa1b5" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div>';
+  return '<div style="flex:1;display:flex;align-items:center;padding:0 2px;"><div style="flex:1;height:2.4px;background:#8fa1b5;border-radius:2px;"></div>' +
+    '<svg width="12" height="14" viewBox="0 0 12 14" style="display:block;margin-left:-2px;"><polygon points="2,2.5 11,7 2,11.5" fill="#8fa1b5"/></svg></div>';
 }
 function dashArrowD_(){
-  return '<div style="width:26px;padding:1px 0;"><svg width="26" height="16" viewBox="0 0 26 16" style="display:block;margin:0 auto;"><path d="M13 2 V12 M7.5 7 L13 13 L18.5 7" stroke="#8fa1b5" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div>';
+  return '<div style="width:26px;padding:1px 0;"><svg width="26" height="16" viewBox="0 0 26 16" style="display:block;margin:0 auto;"><path d="M13 1 V10" stroke="#8fa1b5" stroke-width="2.4" stroke-linecap="round"/><polygon points="7.5,8.5 18.5,8.5 13,15.5" fill="#8fa1b5"/></svg></div>';
 }
 function dashBranch742_(){
-  var head = '<path d="M7.5 13.5 L13 19.5 L18.5 13.5" stroke="#8fa1b5" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
-  return '<div style="display:flex;gap:8px;position:relative;">' +
-    '<div style="position:absolute;left:13px;right:calc(50% - 17px);top:8px;height:2px;background:#8fa1b5;border-radius:2px;"></div>' +
-    '<div style="flex:1;"><svg width="26" height="24" viewBox="0 0 26 24" style="display:block;"><path d="M13 0 V19" stroke="#8fa1b5" stroke-width="2.2" stroke-linecap="round"/>' + head + '</svg></div>' +
-    '<div style="flex:1;"><svg width="26" height="24" viewBox="0 0 26 24" style="display:block;"><path d="M13 8 V19" stroke="#8fa1b5" stroke-width="2.2" stroke-linecap="round"/>' + head + '</svg></div></div>';
+  var head = '<polygon points="7.5,14.5 18.5,14.5 13,22" fill="#8fa1b5"/>';
+  return '<div style="position:relative;height:26px;">' +
+    '<div style="position:absolute;left:13px;top:9px;width:calc(50% + 4px);height:2.4px;background:#8fa1b5;border-radius:2px;"></div>' +
+    '<svg width="26" height="24" viewBox="0 0 26 24" style="display:block;position:absolute;left:0;top:0;"><path d="M13 0 V16" stroke="#8fa1b5" stroke-width="2.4" stroke-linecap="round"/>' + head + '</svg>' +
+    '<svg width="26" height="24" viewBox="0 0 26 24" style="display:block;position:absolute;left:calc(50% + 4px);top:0;"><path d="M13 9 V16" stroke="#8fa1b5" stroke-width="2.4" stroke-linecap="round"/>' + head + '</svg></div>';
 }
 function dashPlanHtml_(pl, eqRows, stRows){
   var st = dashStepsFor_(pl, eqRows, stRows);
