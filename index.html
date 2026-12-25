@@ -3958,7 +3958,7 @@ function renderSupport_(){
   var nsNext623 = null;
   if (authUser && hasRole_('ナイターサポート')) { Object.keys(nightAssigns).sort().forEach(function(ds){ if (!nsNext623 && ds >= today && (nightAssigns[ds] || []).indexOf(authUser.id) >= 0) nsNext623 = ds; }); }
   var nsTile623 = (authUser && hasRole_('ナイターサポート')) ? '<div class="dash-tile" onclick="openNightSup_()"><div class="st ' + (nsNext623 ? 'mid' : 'wait') + '">' + (nsNext623 ? nsDateLabel_(nsNext623) : '担当なし') + '</div><div class="sl">次のナイターサポート</div></div>' : '';
-  var eqOpen735 = (authUser && (myFamId_() || isAdmin)) ? eqNextOpen_() : null;
+  var eqOpen735 = (authUser && (myFamId_() || hasRole_('admin'))) ? eqNextOpen_() : null;
   var eqCard735 = eqOpen735 === null ? '' : menuCard_('mc-blue', '🚗', 'b', '平日道具車', eqOpen735 ? '直近の空き：' + eqOpen735 : '直近の空き：なし', 'openEquipCar_()');
   var wtMonth641 = Number(ym615.slice(5)) + '月';
   var wtState641 = !bootLoaded ? '読み込み中…' : (mine615.length ? (wtMonth641 + '：' + (wtDone615 ? '報告済み' : '未報告')) : '―');
@@ -4560,7 +4560,7 @@ function eqSlotHtml_(ds, leg){
   var uid = (equipSlots[ds] || {})[leg];
   if (uid) {
     var mine = !!authUser && uid === authUser.id;
-    var canTap = mine || isAdmin;
+    var canTap = mine || hasRole_('admin');
     return '<div style="flex:1;border:1.5px solid #1f3a5f;border-radius:8px;padding:8px 6px;text-align:center;font-weight:700;font-size:14px;background:#eef4fb;"' + (canTap ? ' onclick="eqSlotTap_(\'' + ds + '\',\'' + leg + '\')"' : '') + '>' + esc(profiles[uid] || '') + (mine ? '<div style="font-size:11px;color:#c0392b;font-weight:400;margin-top:2px;">取り消す</div>' : '') + '</div>';
   }
   return '<div style="flex:1;border:1.5px dashed #b9c4d4;border-radius:8px;padding:8px 6px;text-align:center;font-size:13px;color:#5b7ba5;cursor:pointer;" onclick="eqSlotTap_(\'' + ds + '\',\'' + leg + '\')">＋ 自分の名前を入れる</div>';
@@ -4586,7 +4586,7 @@ async function eqSlotTap_(ds, leg){
     var r = await sb.from('equip_car_slots').upsert({ day: ds, leg: leg, user_id: authUser.id }, { onConflict: 'day,leg' });
     if (r.error) { showMsg('保存できませんでした: ' + r.error.message, true); return; }
     (equipSlots[ds] = equipSlots[ds] || {})[leg] = authUser.id;
-  } else if (cur === authUser.id || isAdmin) {
+  } else if (cur === authUser.id || hasRole_('admin')) {
     if (cur !== authUser.id && !window.confirm('他の人の名前を取り消しますか？')) return;
     var r2 = await sb.from('equip_car_slots').delete().eq('day', ds).eq('leg', leg);
     if (r2.error) { showMsg('保存できませんでした: ' + r2.error.message, true); return; }
