@@ -2744,7 +2744,7 @@ var cur = assigns[pl.id] || [];
 for (var i = 0; i < cur.length; i++) if (noRole[cur[i].car_id]) { await sb.from('assignments').delete().eq('plan_id', pl.id).eq('player_id', cur[i].player_id); delete asMap[cur[i].player_id];}
 await asReconfirm_(pl);
 var asKeep517 = asSnapshotPending_(pl);
-await load(); openAssign(pl.id);
+await reloadPlan801_(pl.id); openAssign(pl.id);
 asRestorePending_(asKeep517);
 var m = document.getElementById('am1'); if (m) m.textContent = '保存しました';
 showMsg('保存しました');
@@ -2969,7 +2969,7 @@ await asReconfirm_(pl);
 var asKeep517 = asSnapshotPending_(pl);
 if (asKeep517) delete asKeep517.map;
 asDirty = false;
-await load(); openAssign(pl.id);
+await reloadPlan801_(pl.id); openAssign(pl.id);
 asRestorePending_(asKeep517);
 var m = document.getElementById('am2'); if (m) { m.textContent = wasConf2 ? '割り振りを保存しました（配車の確定は外れました。内容が決まったら、もう一度確定してください）' : '割り振りを保存しました'; if (flip665.length) m.textContent += '。選手が乗らなかった車 ' + flip665.length + '台（' + flip665.map(function(d){ return carDispName_(d.car); }).join('、') + '）を役割なしにしました'; }
 showMsg('割り振りを保存しました');
@@ -3101,7 +3101,7 @@ return { plan_id: pl.id, group_num: g.num, staff_names: w.members, car_type: w.c
 var werr2 = await psWritePlanStaff_(pl.id, rows);
 if (werr2) { document.getElementById('am4').textContent = '保存できませんでした: ' + werr2.message; return; }
 var asKeep517 = asSnapshotPending_(pl);
-await load(); openAssign(pl.id);
+await reloadPlan801_(pl.id); openAssign(pl.id);
 asRestorePending_(asKeep517);
 var m = document.getElementById('am4'); if (m) m.textContent = '保存しました';
 }
@@ -3215,7 +3215,7 @@ async function ssSave_(){
   });
   var werrS = await psWritePlanStaff_(pl.id, rows);
   if (werrS) { var em = document.getElementById('ssm'); if (em) em.textContent = '保存できませんでした: ' + werrS.message; return; }
-  await load(); ssLoadWork_(); renderStaffSel_();
+  await reloadPlan801_(pl.id); ssLoadWork_(); renderStaffSel_();
 showMsg('保存しました');
 }
 function ssPickerOpen_(){
@@ -5113,7 +5113,7 @@ async function restoreSup_(){
   var rows = (snap.rows || []).map(function(x){ return { date: x.date, family_id: x.family_id, group_num: x.group_num || null, group_override: x.group_override || null }; });
   if (rows.length) { var ir = await sb.from('support_assignments').insert(rows); if (ir.error) { if (msg) msg.textContent = '戻せませんでした: ' + ir.error.message; return; } }
   saSel = {};
-  await load(); renderSupAssign_();
+  await reloadSupport801_(); renderSupAssign_();
   showMsg('直前の保存に戻しました');
 }
 function openSupPrint_(){
@@ -5333,13 +5333,13 @@ async function addBreak_(){
   var delDates = {}; inRange.forEach(function(a){ delDates[a.date] = 1; });
   var dk = Object.keys(delDates);
   for (var i = 0; i < dk.length; i++) await sb.from('support_assignments').delete().eq('date', dk[i]).gte('date', st).lte('date', en);
-  await load(); renderSupAssign_();
+  await reloadSupport801_(); renderSupAssign_();
   peOkPopup_('活動休みを登録しました。' + (inRange.length ? 'その期間に入っていた割当て ' + inRange.length + '件を消しました。' : ''));
 }
 async function delBreak_(id){
   if (!supAssignCanEdit_()) { showMsg('閲覧のみです。割当ての変更はサポート係・配信係・管理者が行います。', true); return; }
   await sb.from('support_breaks').delete().eq('id', id);
-  await load(); renderSupAssign_();
+  await reloadSupport801_(); renderSupAssign_();
 }
 async function addExtra_(){
   if (!supAssignCanEdit_()) { showMsg('閲覧のみです。割当ての変更はサポート係・配信係・管理者が行います。', true); return; }
@@ -5347,13 +5347,13 @@ async function addExtra_(){
   if (!ds) return;
   var r = await sb.from('support_extra_dates').insert({ date: ds, memo: document.getElementById('se-memo').value });
   if (r.error) { alert('追加できませんでした: ' + r.error.message); return; }
-  await load(); renderSupAssign_();
+  await reloadSupport801_(); renderSupAssign_();
   peOkPopup_('追加日を登録しました。');
 }
 async function delExtra_(id){
   if (!supAssignCanEdit_()) { showMsg('閲覧のみです。割当ての変更はサポート係・配信係・管理者が行います。', true); return; }
   await sb.from('support_extra_dates').delete().eq('id', id);
-  await load(); renderSupAssign_();
+  await reloadSupport801_(); renderSupAssign_();
 }
 var peCalYm = '', peStatus = '暫定', peAfterSave = false;
 // 【191】タイトルは配信文作成画面で編集する。予定入力では下書き値（peTitleSeed）として保持だけし、保存時に plans.title へ書き戻す
@@ -6035,7 +6035,7 @@ async function savePlanBody_(){
     var okG = await saveSupGroupsFor_(planById_(pid));
     if (!okG) { msg.textContent = 'サポートのグループの保存でエラー: ' + (supGroupsErrMsg_ || '不明なエラー'); peAlert_('サポートのグループの保存でエラー: ' + (supGroupsErrMsg_ || '不明なエラー')); return; }
   }
-  await load(); renderPlanEdit_();
+  await reloadPlans801_(); await reloadPlan801_(pid); await reloadSupport801_(); renderPlanEdit_();
   peDeletedGroups = 0; peSnap_();
   peOkPopup_('保存しました');
   bcpSnap_();
@@ -6067,7 +6067,7 @@ async function peDelete_(){
   if (r.error) { alert('削除できませんでした: ' + r.error.message); return; }
   peId = '';
   peSnapshot = null; peSnapshotPlan = null;
-  await load(); openPlanEdit('');
+  await reloadPlans801_(); openPlanEdit('');
 }
 async function setPlanStatus_(st){
   if (st === '中止' && !await requireLifeP_()) return;
@@ -6079,7 +6079,7 @@ async function setPlanStatus_(st){
   var r = await sb.from('plans').update(updRow).eq('id', peId);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
   if (st !== '中止') peStatus = st;
-  await load(); openPlanEdit(peId);
+  await reloadPlans801_(); openPlanEdit(peId);
 }
 function reportForDate_(ds){ for (var i=0;i<reports.length;i++) if (reports[i].date === ds && !reports[i].cancelled) return reports[i]; return null; }
 function unsubmittedCount_(fid){
@@ -7299,7 +7299,7 @@ async function meSortMove_(sel){
   for (var i = 0; i < arr.length; i++) { if (arr[i].sort !== i + 1) { arr[i].sort = i + 1; var rr = await sb.from(tbl).update({ sort: i + 1 }).eq('id', arr[i].id); if (rr.error) { bad = rr.error; break; } } }
   var del401 = (meAll[tbl] || []).filter(function(x){ return !!x.deleted_at; });
   meAll[tbl] = arr.concat(del401);
-  if (bad) { alert('並び順を保存できませんでした: ' + bad.message); await load(); renderMasters_(); return; }
+  if (bad) { alert('並び順を保存できませんでした: ' + bad.message); await reloadMaster801_(tbl); renderMasters_(); return; }
   if (meTab === '場所' && typeof places !== 'undefined') { var mp = {}; arr.forEach(function(x){ mp[x.id] = x.sort; }); places.forEach(function(p){ if (mp[p.id] != null) p.sort = mp[p.id]; }); places.sort(cmp401); }
   meRenderList_(true);
 }
@@ -7444,7 +7444,7 @@ async function meSave_(){
   var msg = document.getElementById('meMsg');
   if (res.error) { if (msg) msg.textContent = '保存できませんでした: ' + res.error.message; return; }
   meEditId = null; meNewOpen = false; meFormStash_ = null;
-  await load(); renderMasters_();
+  await reloadMaster801_(tbl); renderMasters_();
   peOkPopup_(wasEdit ? '更新しました' : '追加しました');
 }
 async function meDelete_(){
@@ -7453,20 +7453,20 @@ async function meDelete_(){
   var res = await sb.from(ME_TABLE2[meTab]).update({ deleted_at: new Date().toISOString() }).eq('id', meEditId);
   if (res.error) { alert('削除できませんでした: ' + res.error.message); return; }
   meEditId = null; meNewOpen = false; meFormStash_ = null;
-  await load(); renderMasters_();
+  await reloadMaster801_(ME_TABLE2[meTab]); renderMasters_();
   peOkPopup_('削除しました');
 }
 async function meRestore_(tbl, id){
   var res = await sb.from(tbl).update({ deleted_at: null }).eq('id', id);
   if (res.error) { alert('復元できませんでした: ' + res.error.message); return; }
-  await load(); renderMasters_();
+  await reloadMaster801_(tbl); renderMasters_();
   peOkPopup_('復元しました');
 }
 async function mePurge_(tbl, id){
   if (!window.confirm('完全に削除しますか？ 元に戻せません。')) return;
   var res = await sb.from(tbl).delete().eq('id', id);
   if (res.error) { alert('削除できませんでした: ' + res.error.message); return; }
-  await load(); renderMasters_();
+  await reloadMaster801_(tbl); renderMasters_();
   peOkPopup_('完全に削除しました');
 }
 async function meExport_(){
@@ -7866,7 +7866,7 @@ async function cpSave_(){
   });
   var werrC = await psWritePlanStaff_(pl.id, rows);
   if (werrC) { var m = document.getElementById('cpm'); if (m) m.textContent = '保存できませんでした: ' + werrC.message; return; }
-  await load(); cpLoadWork_(); renderCoachPlace_();
+  await reloadPlan801_(pl.id); cpLoadWork_(); renderCoachPlace_();
   var m2 = document.getElementById('cpm'); if (m2) m2.textContent = '保存しました';
   showMsg('保存しました');
 }
@@ -8570,7 +8570,7 @@ async function eqPostComment2_(){
   var r = await sb.from('eq_comments').insert({ list_id: list.id, stage: eqStage, by_name: actor, text: text });
   if (r.error) { alert('保存できませんでした: ' + r.error.message); return; }
   if (inp) inp.value = ''; // 【395】投稿済みの文を再描画後の欄に戻さない
-  await load();
+  await reloadPlan801_(list.plan_id);
   renderEquip_();
 }
 function eqToggle2_(itemId){
@@ -8642,7 +8642,7 @@ async function eqSaveChecksCore_(){
 async function eqSaveChecks2_(){
   var ok = await eqSaveChecksCore_();
   if (ok === false) return;
-  await load();
+  await reloadPlan801_(eqPlanId);
   eqOpenList_(eqListId);
   peOkPopup_('チェックを保存しました。');
 }
@@ -8684,7 +8684,7 @@ async function eqComplete2_(force){
   var actor = eqActor_();
   if (!actor) { alert('チェックする人を選んでください。'); return; }
   eqActor = actor;
-  if (eqDirty2) { var ok = await eqSaveChecksCore_(); if (ok === false) return; await load(); eqOpenList_(eqListId); }
+  if (eqDirty2) { var ok = await eqSaveChecksCore_(); if (ok === false) return; await reloadPlan801_(list.plan_id); eqOpenList_(eqListId); }
   var v = eqValidate2_(list, eqStage);
   if (v.orderError) { alert('前の段階が完了していません。順番に完了してください。'); return; }
   if (v.blockers.length) {
@@ -8702,14 +8702,14 @@ async function eqComplete2_(force){
   if (eqStage === 'return') {
     await sb.from('eq_lists').update({ state: '返却完了', done_by: actor, done_at: new Date().toISOString(), updated_by: (authUser ? authUser.id : null), updated_at: new Date().toISOString() }).eq('id', list.id);
   }
-  await load();
+  await reloadPlan801_(list.plan_id);
   eqOpenList_(eqListId);
 }
 async function eqPublish2_(){
   if (!await requireRoleEditP_('道具')) return;
   var r = await sb.from('eq_lists').update({ state: '確定', confirmed_at: new Date().toISOString(), updated_by: (authUser ? authUser.id : null), updated_at: new Date().toISOString() }).eq('id', eqListId);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
-  await load(); eqOpenList_(eqListId);
+  await reloadPlan801_(eqPlanId); eqOpenList_(eqListId);
   bcpSnap_();
   peOkPopup_('道具リストを確定しました。');
 }
@@ -8721,7 +8721,7 @@ async function eqUnpublish2_(){
   if (!window.confirm(eqDirty2 ? '下書きに戻しますか？（保存していないチェックは消えてしまいます。保存済みのチェックは残りますが、確定するまでチェックできません）' : '下書きに戻しますか？（チェックは残りますが、確定するまでチェックできません）')) return;
   var r = await sb.from('eq_lists').update({ state: '下書き', confirmed_at: null, updated_by: (authUser ? authUser.id : null), updated_at: new Date().toISOString() }).eq('id', eqListId);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
-  await load(); eqOpenList_(eqListId); eqOpenEditor_('edit'); renderEquip_();
+  await reloadPlan801_(eqPlanId); eqOpenList_(eqListId); eqOpenEditor_('edit'); renderEquip_();
 }
 async function eqDeleteList2_(){
   if (!await requireRoleEditP_('道具')) return;
@@ -8731,7 +8731,7 @@ async function eqDeleteList2_(){
   eqLists = eqLists.filter(function(l){ return l.id !== eqListId; });
   delete eqListItems[eqListId]; delete eqLChecks[eqListId]; delete eqDoneMap[eqListId]; delete eqCmts[eqListId];
   eqListId = ''; eqLocal = null; eqEdit = null; eqEditDirty_ = false;
-  await load(); renderEquip_();
+  await reloadPlan801_(eqPlanId); renderEquip_();
   peOkPopup_('道具リストを削除しました。');
 }
 async function eqDeleteEdit2_(){
@@ -8765,7 +8765,7 @@ async function eqDelPick_(id){
   eqLists = eqLists.filter(function(l){ return l.id !== id; });
   delete eqListItems[id]; delete eqLChecks[id]; delete eqDoneMap[id]; delete eqCmts[id];
   if (eqListId === id) { eqListId = ''; eqLocal = null; eqEdit = null; eqEditDirty_ = false; }
-  await load(); renderEquip_();
+  await reloadPlan801_(eqPlanId); renderEquip_();
   peOkPopup_('道具リストを削除しました。');
 }
 async function eqReopen2_(){
@@ -8775,7 +8775,7 @@ async function eqReopen2_(){
   await sb.from('eq_stage_done').delete().eq('list_id', eqListId).eq('stage', 'return');
   var r = await sb.from('eq_lists').update({ state: '確定', done_by: '', done_at: null, updated_by: (authUser ? authUser.id : null), updated_at: new Date().toISOString() }).eq('id', eqListId);
   if (r.error) { alert('エラー: ' + r.error.message); return; }
-  await load(); eqOpenList_(eqListId);
+  await reloadPlan801_(eqPlanId); eqOpenList_(eqListId);
   peOkPopup_('返却完了を取り消しました。');
 }
 function eqOpenEditor_(kind){
@@ -9024,7 +9024,7 @@ async function eqSaveEdit2_(publish){
   if (r2.error) { alert('保存できませんでした: ' + r2.error.message); return; }
   if (publish) await sb.from('eq_lists').update({ state: '確定', confirmed_at: new Date().toISOString(), updated_by: (authUser ? authUser.id : null), updated_at: new Date().toISOString() }).eq('id', listId);
   eqEdit = null; eqEditDirty_ = false;
-  await load();
+  await reloadPlan801_((eqLists.filter(function(l){ return l.id === listId; })[0] || {}).plan_id || eqPlanId);
   eqOpenList_(listId);
   peOkPopup_(publish ? '道具リストを確定しました。' : '下書き保存しました。');
 }
@@ -9045,7 +9045,7 @@ async function eqSaveTpl2_(){
   }
   var solo = eqTplSolo_;
   eqEdit = null; eqEditDirty_ = false;
-  await load();
+  await reloadEqTpl801_();
   if (solo) { eqTplSolo_ = false; showView_('staff'); window.scrollTo(0, 0); } // 【194】単独で開いた場合は係メニューへ戻る
   else renderEquip_();
   peOkPopup_('テンプレを保存しました。');
@@ -10396,7 +10396,7 @@ async function saveAtt(pid){
   }, { onConflict: 'plan_id,family_id' });
   if (r2.error) { msg.textContent = '保存できませんでした: ' + r2.error.message; return; }
   delete selResp[pid]; delete selSt[pid]; delete attDirtyPlans[pid]; delete attTextDraft[pid];
-  await load();
+  await reloadPlan801_(pid);
   var fam54 = families.filter(function(f){ return f.id === fid; })[0];
   var msg54 = (fam54 ? famLabel_(fam54) : '') + 'の出欠を保存しました';
   var m2 = document.getElementById('m-' + pid); if (m2) m2.textContent = msg54;
@@ -12228,6 +12228,59 @@ async function eqEnsureDetails800_(lids){
     if (curViewKey_ === 'plans' || curViewKey_ === 'detail') render();
     if (curViewKey_ === 'equip' && !eqDirty2 && !eqEditDirty_) renderEquip_();
   } catch (e) { want.forEach(function(lid){ delete eqDetailLoaded800[lid]; }); }
+}
+async function reloadPlan801_(pid){
+  if (!pid) return;
+  var d = await fetchPlanData_([pid]);
+  applyData_(d);
+  if (d.eqDetailLids) d.eqDetailLids.forEach(function(lid){ eqDetailLoaded800[lid] = true; });
+}
+async function reloadPlans801_(){
+  var r = await q_(sb.from('plans').select('*').gte('date', loadFloor_()).order('date'));
+  if (r && r.data) plans = r.data;
+}
+async function reloadSupport801_(){
+  var rsS = unwrap_(await Promise.allSettled([
+    q_(sb.from('support_periods').select('*')),
+    q_(sb.from('support_breaks').select('*')),
+    q_(sb.from('support_extra_dates').select('*')),
+    q_(sb.from('support_notices').select('*')),
+    q_(sb.from('support_assignments').select('*').gte('date', loadFloor_()).order('date'))
+  ]));
+  supPeriods = rsS[0].data || [];
+  if (!supPeriodId && supPeriods.length) supPeriodId = supPeriods[supPeriods.length - 1].id;
+  supBreaks = rsS[1].data || [];
+  supExtras = rsS[2].data || [];
+  supNotices = rsS[3].data || [];
+  applyData_({ supAssign: rsS[4].data || [] });
+  var recent801 = supPeriods.filter(function(p){ return p.end_date >= loadFloor_(); }).map(function(p){ return p.id; });
+  if (recent801.length) {
+    var rsN = unwrap_(await Promise.allSettled([
+      q_(sb.from('support_ng').select('*').in('period_id', recent801)),
+      q_(sb.from('support_answered').select('*').in('period_id', recent801))
+    ]));
+    applyData_({ supNg: rsN[0].data || [], supAns: rsN[1].data || [] });
+  }
+}
+async function reloadMaster801_(tbl){
+  var r = await q_(sb.from(tbl).select('*'));
+  var rows = (r && r.data) || [];
+  meAll[tbl] = rows;
+  var live = rows.filter(function(x){ return !x.deleted_at; });
+  if (tbl === 'families') { families = live; families.sort(famCmp_); }
+  else if (tbl === 'players') { players = {}; live.forEach(function(p){ (players[p.family_id] = players[p.family_id] || []).push(p); }); }
+  else if (tbl === 'cars') cars = live;
+  else if (tbl === 'places') places = live;
+  else if (tbl === 'staff') { staffList = live; staffList.sort(function(a, b){ var ka = a.role === '監督' ? 0 : 1, kb = b.role === '監督' ? 0 : 1; if (ka !== kb) return ka - kb; return (a.sort == null ? 9999 : a.sort) - (b.sort == null ? 9999 : b.sort); }); }
+  else if (tbl === 'equipment_items') eqItems = live;
+  else if (tbl === 'absence_contacts') absenceContacts = live;
+  else if (tbl === 'riders') ridersM = live;
+  else if (tbl === 'notice_texts') noticeTexts = live;
+  else if (tbl === 'plan_templates') planTpls = live;
+}
+async function reloadEqTpl801_(){
+  var r = await q_(sb.from('eq_templates').select('*'));
+  eqTpls = {}; ((r && r.data) || []).forEach(function(row){ (eqTpls[row.name] = eqTpls[row.name] || {})[row.item_id] = row.qty; });
 }
 function loadEqDetailsBg_(){
   var near800 = plans.filter(function(p){ return p.date >= todayDs_(); }).slice(0, 6).map(function(p){ return p.id; });
