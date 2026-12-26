@@ -716,7 +716,8 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   #as-roles .role-flex .rname2 { flex:1; min-width:0; }
   #as-roles .role-flex .role-sel { flex:0 0 calc(50% - 4px); margin-left:0; }
   .att-pcard-main .phg + .phg { margin-top:8px; }
-  #as-roles h3:not(:first-child), #as-cards h3:not(:first-child) { margin-top:16px; }
+  #as-roles h3:not(:first-child), #as-cards h3:not(:first-child) { margin-top:8px; }
+  #as-roles > *:has(+ h3), #as-cards > *:has(+ h3) { margin-bottom:0; }
   #view-pub > .card:first-child { padding-top:8px; }
   #as-roles .team-closed-line { font-size:15px; font-weight:700; color:#12294d; }
   #as-cards .chead { font-size:14px; }
@@ -2590,12 +2591,14 @@ var dsel =!def.driver? '': (cands.indexOf(def.driver) >= 0? def.driver: '__other
 var dopts = '<option value="">（未定）</option>' + cands.map(function(nm){ return '<option value="' + esc(nm) + '"' + (nm === dsel? ' selected': '') + '>' + esc(nm) + '</option>';}).join('') + '<option value="__other__"' + (dsel === '__other__'? ' selected': '') + '>その他</option>';
 var gopts = '<option value="">グループなし</option>' + gs.filter(function(g){ return !!g.num;}).map(function(g){ return '<option value="' + esc(g.num) + '"' + (g.num === (def.group || '')? ' selected': '') + '>' + esc(g.num) + '</option>';}).join('');
 return '<div class=\"role-row team-row\" data-car=\"' + c.id + '\">' +
-'<div class=\"sec-hd\">' + esc('チーム道具車') + '</div>' +
+'<div style=\"display:flex;align-items:center;gap:8px;\">' +
+'<div class=\"sec-hd\" style=\"flex:1;min-width:0;margin:0;\">' + esc('チーム道具車') + '</div>' +
+(multi? '<select class=\"role-group grp-sel\" style=\"flex:0 0 38%;height:36px;\" onchange=\"asTeamGroupChanged_()\">' + gopts + '</select>' : '<input type=\"hidden\" class=\"role-group\" value=\"\">') +
+'</div>' +
 '<div style=\"display:flex;gap:8px;\">' +
 (cur === '役割なし'? '<div style=\"flex:1;min-width:0;\"><input type=\"hidden\" class=\"role-driver\" value=\"\"></div>' : '<div class=\"role2-wrap\" style=\"flex:1;min-width:0;\"><div class=\"cap\">運転</div><select class=\"role-driver\" style=\"width:100%;\" onchange=\"asTeamDriverChanged_(this)\">' + dopts + '</select>' + '<input type=\"text\" class=\"role-driver-other\" onchange=\"asTeamOtherChanged_()\" placeholder=\"運転手の名前（例：田中父）\" value=\"' + esc(dsel === '__other__'? def.driver: '') + '\"' + (dsel === '__other__'? ' style=\"width:100%;margin-top:6px;\"': ' style=\"width:100%;margin-top:6px;display:none;\"') + '></div>') +
 '<div class=\"role2-wrap\" style=\"flex:1;min-width:0;\"><div class=\"cap\">役割</div><select class=\"role-sel\" onchange=\"asTeamRoleChanged_(this)\">' + roleOpts + '</select></div>' +
 '</div>' +
-(multi? '<div style=\"display:flex;gap:8px;margin-top:8px;\"><div class=\"role2-wrap\" style=\"flex:1;min-width:0;\"><div class=\"cap\">グループ</div><select class=\"role-group grp-sel\" onchange=\"asTeamGroupChanged_()\">' + gopts + '</select></div><div style=\"flex:1;min-width:0;\"></div></div>' : '<input type=\"hidden\" class=\"role-group\" value=\"\">') +
 '</div>';
 }
 var parts = String(def.role || '選手配車').split('・');
@@ -2808,8 +2811,8 @@ box.innerHTML = '<div style="background:#eef7f1;border:1px solid #b5dfc6;border-
 '<div style="font-weight:bold;color:#2e7d32;">✅ 配車は確定済みです</div>' +
 '<button class="sub" type="button" style="width:100%;margin-top:8px;" onclick="asUnconfirm2_()">下書きに戻す</button></div>';
 } else {
-box.innerHTML = '<div style="display:flex;gap:8px;"><div style="flex:1;min-width:0;"><button class="sub" type="button" id="as-draft-btn" style="width:100%;" onclick="asSaveDraft_()">下書き保存</button></div>' +
-'<div style="flex:1;min-width:0;"><button class="primary" type="button" id="as-saveconfirm-btn" style="width:100%;" onclick="asSaveConfirm_()">保存して確定</button></div></div>';
+box.innerHTML = '<div class="att-savebar"><div style="display:flex;gap:8px;"><div style="flex:1;min-width:0;"><button class="sub" type="button" id="as-draft-btn" style="width:100%;" onclick="asSaveDraft_()">下書き保存</button></div>' +
+'<div style="flex:1;min-width:0;"><button class="primary" type="button" id="as-saveconfirm-btn" style="width:100%;" onclick="asSaveConfirm_()">保存して確定</button></div></div></div>';
 }
 }
 async function asConfirm2_(){
@@ -4633,7 +4636,8 @@ async function eqSlotTap_(ds, leg){
     if (r.error) { showMsg('保存できませんでした: ' + r.error.message, true); return; }
     (equipSlots[ds] = equipSlots[ds] || {})[leg] = authUser.id;
   } else if (cur === authUser.id || hasRole_('admin') || hasRoleEdit_('配信')) {
-    if (cur !== authUser.id && !window.confirm('他の人の名前を取り消しますか？')) return;
+    var nm = profiles[cur] || '';
+    if (cur !== authUser.id && !window.confirm(nm ? nm + 'さんの名前を取り消しますか？ 取り消した後、元に戻すには、' + nm + 'さん本人に入れ直してもらう必要があります。' : '他の人の名前を取り消しますか？ 取り消した後、元に戻すには、本人に入れ直してもらう必要があります。')) return;
     var r2 = await sb.from('equip_car_slots').delete().eq('day', ds).eq('leg', leg);
     if (r2.error) { showMsg('保存できませんでした: ' + r2.error.message, true); return; }
     if (equipSlots[ds]) delete equipSlots[ds][leg];
