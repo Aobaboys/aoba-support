@@ -1486,7 +1486,7 @@ function render(){
   renderStaff_();
 }
 var pubScrollY = 0;
-function openDetail(pid){ pubScrollY = window.scrollY || 0; detailId = pid; renderDetail_(); showView_('detail'); window.scrollTo(0,0); }
+function openDetail(pid){ pubScrollY = window.scrollY || 0; detailId = pid; eqEnsureDetails800_(eqLists.filter(function(l){ return l.plan_id === pid; }).map(function(l){ return l.id; })); renderDetail_(); showView_('detail'); window.scrollTo(0,0); }
 function pubBack_(){ showView_('pub'); window.scrollTo(0, pubScrollY); }
 function riderLabel2_(planId, familyId){
   var rp = (resp[planId] || {})[familyId];
@@ -2287,7 +2287,7 @@ function dtPickerOpen_(){
   document.getElementById('d-picker').classList.add('open');
 }
 function dtPickerClose_(){ document.getElementById('d-picker').classList.remove('open'); }
-function dtPickPlan_(pid){ detailId = pid; dtPickerClose_(); renderDetail_(); window.scrollTo(0, 0); }
+function dtPickPlan_(pid){ detailId = pid; eqEnsureDetails800_(eqLists.filter(function(l){ return l.plan_id === pid; }).map(function(l){ return l.id; })); dtPickerClose_(); renderDetail_(); window.scrollTo(0, 0); }
 function pickPlan_(pid){ curAtt = pid; pickerClose_(); renderAtt_(); }
 function roleCap_(car, role){ return EQUIP_ROLES.indexOf(role) >= 0 ? (car.capacity_players_equip || 0) : (car.capacity_players || 0); }
 function availCars_(pid){
@@ -8215,7 +8215,7 @@ function eqActorChange_(){
   else { free.style.display = 'none'; eqActor = sel.value; }
 }
 function openEquip(){ eqFromDetail_ = ''; refreshPlans_().then(function(){ openEquipNow_(); }); }
-function openEquipNow_(){ if (eqDetailsP_) eqDetailsP_.then(function(){ if (curViewKey_ === 'equip' && !eqDirty2 && !eqEditDirty_) renderEquip_(); }); eqTplSolo_ = false; if (!eqPlanId || !planById_(eqPlanId)) { var actE = plans.filter(function(p){ return p.status !== '中止'; }); var srcE = actE.length ? actE : plans; var up = srcE.filter(function(p){ return p.date >= todayStr_(); }); eqPlanId = up.length ? up[0].id : (srcE.length ? srcE[srcE.length - 1].id : ''); } var pl = planById_(eqPlanId); if (pl) { var gs = groups[pl.id] || []; eqGkey = gs.length ? (gs[0].num || '') : ''; } eqListId = ''; eqEdit = null; renderEquip_(); eqAutoOpen_(); showView_('equip'); window.scrollTo(0,0); }
+function openEquipNow_(){ if (eqDetailsP_) eqDetailsP_.then(function(){ if (curViewKey_ === 'equip' && !eqDirty2 && !eqEditDirty_) renderEquip_(); }); eqTplSolo_ = false; if (!eqPlanId || !planById_(eqPlanId)) { var actE = plans.filter(function(p){ return p.status !== '中止'; }); var srcE = actE.length ? actE : plans; var up = srcE.filter(function(p){ return p.date >= todayStr_(); }); eqPlanId = up.length ? up[0].id : (srcE.length ? srcE[srcE.length - 1].id : ''); } eqEnsureDetails800_(eqLists.filter(function(l){ return l.plan_id === eqPlanId; }).map(function(l){ return l.id; })); var pl = planById_(eqPlanId); if (pl) { var gs = groups[pl.id] || []; eqGkey = gs.length ? (gs[0].num || '') : ''; } eqListId = ''; eqEdit = null; renderEquip_(); eqAutoOpen_(); showView_('equip'); window.scrollTo(0,0); }
 function openEquipFor_(pid, gkey){ if (typeof gkey !== 'undefined') eqFromDetail_ = pid; eqPlanId = pid; refreshPlans_().then(function(){ openEquipNow_(); if (gkey) { eqGkey = gkey; renderEquip_(); } var l = eqListFor_(pid, eqGkey); if (l && l.state !== '下書き') eqOpenList_(l.id); }); }
 function eqAutoOpen_(){
   var l = eqListFor_(eqPlanId, eqGkey);
@@ -12216,15 +12216,24 @@ async function campEditSave_(id){
 }
 // 【418】道具明細は初回描画を待たせず、後から読み込んで関係する画面だけ描き直す
 var eqDetailsP_ = null;
-function loadEqDetailsBg_(){
-  var lids = eqLists.map(function(l){ return l.id; });
-  if (!lids.length) { eqDetailsP_ = Promise.resolve(); return; }
-  eqDetailsP_ = fetchEqDetails_(lids).then(function(dd){
-    dd.eqDetailLids = lids;
+var eqDetailLoaded800 = {};
+async function eqEnsureDetails800_(lids){
+  var want = (lids || []).filter(function(lid){ return !eqDetailLoaded800[lid]; });
+  if (!want.length) return;
+  want.forEach(function(lid){ eqDetailLoaded800[lid] = true; });
+  try {
+    var dd = await fetchEqDetails_(want);
+    dd.eqDetailLids = want;
     applyData_(dd);
     if (curViewKey_ === 'plans' || curViewKey_ === 'detail') render();
     if (curViewKey_ === 'equip' && !eqDirty2 && !eqEditDirty_) renderEquip_();
-  }).catch(function(){});
+  } catch (e) { want.forEach(function(lid){ delete eqDetailLoaded800[lid]; }); }
+}
+function loadEqDetailsBg_(){
+  var near800 = plans.filter(function(p){ return p.date >= todayDs_(); }).slice(0, 6).map(function(p){ return p.id; });
+  var lids = eqLists.filter(function(l){ return near800.indexOf(l.plan_id) >= 0; }).map(function(l){ return l.id; });
+  if (!lids.length) { eqDetailsP_ = Promise.resolve(); return; }
+  eqDetailsP_ = eqEnsureDetails800_(lids);
 }
 async function load(){
   var timer = setTimeout(function(){ if (loadTried_ < 1) { loadTried_++; load(); } }, 25000);
