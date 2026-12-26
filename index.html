@@ -4489,6 +4489,9 @@ async function nsAutoAssign_(){
   peOkPopup_('自動で割り当てました');
   renderNightSup_();
 }
+var nsEditModeOn = false;
+var nsEditedCells = {};
+function nsSetEditMode_(on){ nsEditModeOn = !!on; renderNightSup_(); }
 function nsInputHtml_(){
   var ps = nsMonthPlans_();
   if (!nsDraft) nsInitDraft_();
@@ -4509,7 +4512,10 @@ function nsInputHtml_(){
   });
   if (isMember) h += '<button type="button" class="primary" style="margin-top:6px;" onclick="nsSaveDecls_()">保存</button>';
   var canE734 = nsCanEdit_();
-  h += '<div class="note" style="margin:16px 0 6px;">全員の申告状況' + (canE734 ? '（担当はセルをタップすると ○→×→未回答 の順に変えられます）' : '') + '</div><div style="overflow-x:auto;"><table style="border-collapse:collapse;font-size:13px;white-space:nowrap;">'
+  h += '<div class="note" style="margin:16px 0 6px;">全員の申告状況' + (canE734 && nsEditModeOn ? '（修正中：セルをタップすると ○→×→未回答 の順に変わります）' : '') + '</div>'
+    + (canE734 ? (nsEditModeOn
+      ? '<div style="margin:0 0 8px;"><button type="button" class="primary" onclick="nsSetEditMode_(false)">修正を終わる</button></div>'
+      : '<div style="margin:0 0 8px;"><button type="button" class="sub" onclick="nsSetEditMode_(true)">申告を修正する</button></div>') : '') + '<div style="overflow-x:auto;"><table style="border-collapse:collapse;font-size:13px;white-space:nowrap;">'
     + '<tr><th style="padding:4px 6px;text-align:left;"> </th>' + ps.map(function(d){ return '<th style="padding:4px;">' + Number(d.date.slice(8, 10)) + '</th>'; }).join('') + '</tr>'
     + nsGroups_().map(function(g){
         var gh = '<tr><td colspan="' + (ps.length + 1) + '" style="padding:6px 6px 2px;font-weight:700;background:#f7fafc;border-top:1px solid #eef2f6;">' + nsKikiLabel_(g.kiki) + '</td></tr>';
@@ -4517,7 +4523,10 @@ function nsInputHtml_(){
         return '<tr><td style="padding:3px 6px;border-top:1px solid #eef2f6;">' + m.name + '</td>' + ps.map(function(d){
           var v = (nightDecls[d.date] || {})[m.user_id];
           var s = v === true ? '<span style="color:#177245;font-weight:700;">○</span>' : (v === false ? '<span style="color:#c0392b;">×</span>' : '<span style="color:#c3cedb;">−</span>');
-          if (canE734) return '<td style="padding:3px 4px;text-align:center;border-top:1px solid #eef2f6;cursor:pointer;" onclick="nsEditDecl_(\'' + m.user_id + '\',\'' + d.date + '\')">' + s + '</td>';
+          var edited = nsEditedCells[d.date + '|' + m.user_id];
+          var bg = edited ? 'background:#fdeeda;' : '';
+          if (canE734 && nsEditModeOn) return '<td style="padding:3px 4px;text-align:center;border-top:1px solid #eef2f6;cursor:pointer;' + bg + '" onclick="nsEditDecl_(\'' + m.user_id + '\',\'' + d.date + '\')">' + s + '</td>';
+          if (edited) return '<td style="padding:3px 4px;text-align:center;border-top:1px solid #eef2f6;' + bg + '">' + s + '</td>';
           return '<td style="padding:3px 4px;text-align:center;border-top:1px solid #eef2f6;">' + s + '</td>';
         }).join('') + '</tr>';
         }).join('');
@@ -4549,7 +4558,7 @@ async function nsSaveDecls_(){
   renderNightSup_();
 }
 async function nsEditDecl_(uid, ds){
-  if (!nsCanEdit_()) return;
+  if (!nsCanEdit_() || !nsEditModeOn) return;
   var cur = (nightDecls[ds] || {})[uid];
   var next = cur === true ? false : (cur === false ? null : true);
   if (next === null) {
@@ -4561,6 +4570,7 @@ async function nsEditDecl_(uid, ds){
     if (r2.error) { showMsg('保存できませんでした: ' + r2.error.message, true); return; }
     (nightDecls[ds] = nightDecls[ds] || {})[uid] = next;
   }
+  nsEditedCells[ds + '|' + uid] = true;
   renderNightSup_();
 }
 function eqCarLabel_(ds){
