@@ -2559,9 +2559,9 @@ box.innerHTML = '<button class="back-link" type="button" onclick="asBack_()">‹
 '<p class="note" style="margin:6px 0 0;">自動割当て後、選手の名前をタップして入れ替えることができます。</p>' +
 '<div style="height:8px"></div><div id="as-cards"></div>' +
 '<div id="as-check" class="checkbox-area"></div><div style="height:8px"></div>' +
-'<div id="as-confirm" style="margin-top:10px;"></div>' +
-'<button class="sub" type="button" style="margin-top:10px;" onclick="asNotice_()">この配車の配信文を作る</button>' +
-'<p class="note" id="am2" style="margin:6px 0 0;"></p></div>') +
+'<p class="note" id="am2" style="margin:6px 0 0;"></p></div>' +
+'<div id="as-confirm"></div>' +
+'<button class="sub" type="button" style="margin-top:10px;" onclick="asNotice_()">この配車の配信文を作る</button>') +
 '<div class="ro-ok" id="as-picker" style="display:none;"><div class="att-pick-dim" onclick="asPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 4px;">予定を選ぶ</h3><p class="note" style="margin:0 0 8px;">配車割当をする予定を選んでください</p><div id="as-picker-list"></div></div></div>';
 if (!night) { renderRoles2_(); renderCards2_(); if (confs[pl.id]) { ['as-roles', 'as-cards', 'as-auto-btn', 'as-check'].forEach(function(id){ var e = document.getElementById(id); if (e) e.classList.add('as-locked'); }); } }
 renderStaffBody2_();
@@ -2807,12 +2807,14 @@ function renderConfirm2_(){
 var box = document.getElementById('as-confirm'); if (!box) return;
 var pl = planById_(assignId); if (!pl) { box.innerHTML = ''; return;}
 if (confs[pl.id]) {
+box.className = '';
 box.innerHTML = '<div style="background:#eef7f1;border:1px solid #b5dfc6;border-radius:12px;padding:10px 12px;">' +
 '<div style="font-weight:bold;color:#2e7d32;">✅ 配車は確定済みです</div>' +
 '<button class="sub" type="button" style="width:100%;margin-top:8px;" onclick="asUnconfirm2_()">下書きに戻す</button></div>';
 } else {
-box.innerHTML = '<div class="att-savebar"><div style="display:flex;gap:8px;"><div style="flex:1;min-width:0;"><button class="sub" type="button" id="as-draft-btn" style="width:100%;" onclick="asSaveDraft_()">下書き保存</button></div>' +
-'<div style="flex:1;min-width:0;"><button class="primary" type="button" id="as-saveconfirm-btn" style="width:100%;" onclick="asSaveConfirm_()">保存して確定</button></div></div></div>';
+box.className = 'att-savebar';
+box.innerHTML = '<div style="display:flex;gap:8px;"><div style="flex:1;min-width:0;"><button class="sub" type="button" id="as-draft-btn" style="width:100%;" onclick="asSaveDraft_()">下書き保存</button></div>' +
+'<div style="flex:1;min-width:0;"><button class="primary" type="button" id="as-saveconfirm-btn" style="width:100%;" onclick="asSaveConfirm_()">保存して確定</button></div></div>';
 }
 }
 async function asConfirm2_(){
