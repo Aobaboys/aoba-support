@@ -715,6 +715,8 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   #as-roles .role-flex .rname2 { flex:1; min-width:0; }
   #as-roles .role-flex .role-sel { flex:0 0 calc(50% - 4px); margin-left:0; }
   .att-pcard-main .phg + .phg { margin-top:8px; }
+  #as-roles h3:not(:first-child), #as-cards h3:not(:first-child) { margin-top:16px; }
+  #view-pub > .card:first-child { padding-top:8px; }
   #as-roles .team-closed-line { font-size:15px; font-weight:700; color:#12294d; }
   #as-cards .chead { font-size:14px; }
   #as-cards h3 { background:#e8eff8; color:#12294d; border-left:none; border-radius:8px; padding:6px 10px; font-size:15px; }
@@ -2549,17 +2551,14 @@ box.innerHTML = '<button class="back-link" type="button" onclick="asBack_()">‹
 (night? '<div style="background:#eef4fb;border:1px solid #b9cfea;border-radius:8px;padding:10px 12px;margin-top:10px;font-size:14px;">この予定は平日ナイターのため、配車割当はありません（道具車のみ）。道具車はマイページの日程表で決まります。</div>': '') +
 (night? '<button class="sub" type="button" style="margin-top:10px;" onclick="asNotice_()">この予定の配信文を作る ›</button>': '') +
 (night? '': '<div class="card"><div id="as-supwarn"></div><div id="as-roles"></div>' +
-'<button class="primary" type="button" id="as-roles-btn" style="margin-top:10px;" onclick="saveRoles2_()">車と役割を保存</button>' +
-'<div class="edit-banner" id="as-roles-banner">車と役割を変えたら、必ず先に保存してください。</div>' +
 '<p class="note" id="am1" style="margin:6px 0 0;"></p></div>' +
 '<div class="card"><h3 style="margin:0 0 6px;font-size:16px;">割り振り</h3>' +
 '<button class="primary" type="button" id="as-auto-btn" style="width:50%;height:40px;padding:0 12px;font-size:14.5px;" onclick="runAutoAssign2_()">自動割り振り</button>' +
 '<p class="note" style="margin:6px 0 0;">自動割当て後、選手の名前をタップして入れ替えることができます。</p>' +
 '<div style="height:8px"></div><div id="as-cards"></div>' +
 '<div id="as-check" class="checkbox-area"></div><div style="height:8px"></div>' +
-'<div class="att-savebar"><button class="primary" type="button" id="as-save-btn" onclick="saveAssign2_()">割り振りを保存</button></div>' +
 '<div id="as-confirm" style="margin-top:10px;"></div>' +
-'<button class="sub" type="button" style="margin-top:10px;" onclick="asNotice_()">この予定の配信文を作る ›</button>' +
+'<button class="sub" type="button" style="margin-top:10px;" onclick="asNotice_()">この配車の配信文を作る</button>' +
 '<p class="note" id="am2" style="margin:6px 0 0;"></p></div>') +
 '<div class="ro-ok" id="as-picker" style="display:none;"><div class="att-pick-dim" onclick="asPickerClose_()"></div><div class="att-pick-sheet"><div class="att-pick-grab"></div><h3 style="margin:0 0 4px;">予定を選ぶ</h3><p class="note" style="margin:0 0 8px;">配車割当をする予定を選んでください</p><div id="as-picker-list"></div></div></div>';
 if (!night) { renderRoles2_(); renderCards2_(); if (confs[pl.id]) { ['as-roles', 'as-cards', 'as-auto-btn', 'as-check'].forEach(function(id){ var e = document.getElementById(id); if (e) e.classList.add('as-locked'); }); } }
@@ -2592,11 +2591,10 @@ var gopts = '<option value="">グループなし</option>' + gs.filter(function(
 return '<div class=\"role-row team-row\" data-car=\"' + c.id + '\">' +
 '<div class=\"sec-hd\">' + esc('チーム道具車') + '</div>' +
 '<div style=\"display:flex;gap:8px;\">' +
-(multi? '<div class=\"role2-wrap\" style=\"flex:1;min-width:0;\"><div class=\"cap\">グループ</div><select class=\"role-group grp-sel\" onchange=\"asTeamGroupChanged_()\">' + gopts + '</select></div>': '<div style=\"flex:1;min-width:0;\"><input type=\"hidden\" class=\"role-group\" value=\"\"></div>') +
+(cur === '役割なし'? '<div style=\"flex:1;min-width:0;\"><input type=\"hidden\" class=\"role-driver\" value=\"\"></div>' : '<div class=\"role2-wrap\" style=\"flex:1;min-width:0;\"><div class=\"cap\">運転</div><select class=\"role-driver\" style=\"width:100%;\" onchange=\"asTeamDriverChanged_(this)\">' + dopts + '</select>' + '<input type=\"text\" class=\"role-driver-other\" onchange=\"asTeamOtherChanged_()\" placeholder=\"運転手の名前（例：田中父）\" value=\"' + esc(dsel === '__other__'? def.driver: '') + '\"' + (dsel === '__other__'? ' style=\"width:100%;margin-top:6px;\"': ' style=\"width:100%;margin-top:6px;display:none;\"') + '></div>') +
 '<div class=\"role2-wrap\" style=\"flex:1;min-width:0;\"><div class=\"cap\">役割</div><select class=\"role-sel\" onchange=\"asTeamRoleChanged_(this)\">' + roleOpts + '</select></div>' +
 '</div>' +
-(cur === '役割なし'? '<input type=\"hidden\" class=\"role-driver\" value=\"\">' : '<div class=\"role2-wrap drv\"><div class=\"cap\">運転</div><select class=\"role-driver\" onchange=\"asTeamDriverChanged_(this)\">' + dopts + '</select>' +
-'<input type=\"text\" class=\"role-driver-other\" onchange=\"asTeamOtherChanged_()\" placeholder=\"運転手の名前（例：田中父）\" value=\"' + esc(dsel === '__other__'? def.driver: '') + '\"' + (dsel === '__other__'? '': ' style=\"display:none\"') + '></div>') +
+(multi? '<div style=\"display:flex;gap:8px;margin-top:8px;\"><div class=\"role2-wrap\" style=\"flex:1;min-width:0;\"><div class=\"cap\">グループ</div><select class=\"role-group grp-sel\" onchange=\"asTeamGroupChanged_()\">' + gopts + '</select></div><div style=\"flex:1;min-width:0;\"></div></div>' : '<input type=\"hidden\" class=\"role-group\" value=\"\">') +
 '</div>';
 }
 var parts = String(def.role || '選手配車').split('・');
@@ -2782,8 +2780,8 @@ else {
 if (unassigned.length) html += '<span class="check-ng">未割当：</span>' + esc(unassigned.join('、')) + '<br>';
 if (absent.length) html += '<span class="check-ng">欠席なのに割当済み：</span>' + absentP.map(function(x){ var xp = playerById2_(x.id); var xcan = xp ? grpCancelledNum_(pl, asPlayerGroup_(pl, xp)) : false; return esc(x.name) + (xcan ? '（中止グループ）' : ' <button class="sub" type="button" data-pid="' + x.id + '" onclick="asRemoveAbsent_(this.dataset.pid)">割当を外す</button>'); }).join('、') + '<br>';
 }
-if (asDirty) html += '<span class="note">※ まだ保存していない変更があります。「割り振りを保存する」を押してください。</span>';
-if (asRolesDirty_()) html += '<span class="note">※ 車と役割に保存していない変更があります。「車と役割を保存する」を押してください。</span>';
+if (asDirty) html += '<span class="note">※ まだ保存していない変更があります。「下書き保存」を押してください。</span>';
+if (asRolesDirty_()) html += '<span class="note">※ 車と役割に保存していない変更があります。「下書き保存」を押してください。</span>';
 el.innerHTML = html;
 }
 function asGotoRoles_(){ var el = document.getElementById('as-roles'); if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.style.transition = 'background-color .3s'; el.style.backgroundColor = '#dff0e4'; setTimeout(function(){ el.style.backgroundColor = ''; }, 1300); }
@@ -2793,20 +2791,12 @@ function asRefreshBtns_(){
   if (asRefreshBusy_) return;
   asRefreshBusy_ = true;
   try {
-  var rb = document.getElementById('as-roles-btn');
-  if (rb) {
-    var bn = document.getElementById('as-roles-banner');
-    if (confs[assignId]) { rb.style.display = 'none'; if (bn) bn.style.display = 'none'; }
-    else if (asRolesDirty_()) { rb.style.display = ''; rb.className = 'primary'; rb.textContent = '車と役割を保存'; rb.onclick = function(){ saveRoles2_(); }; if (bn) bn.style.display = ''; }
-    else { rb.style.display = ''; rb.className = 'dis'; rb.textContent = '車と役割を保存'; rb.onclick = function(){}; if (bn) bn.style.display = 'none'; }
+  var db = document.getElementById('as-draft-btn');
+  if (db) {
+    var dirty = false;
+    try { dirty = asRolesDirty_() || asDirty; } catch (e) {}
+    db.className = dirty ? 'sub' : 'dis';
   }
-  var ab = document.getElementById('as-save-btn');
-  if (ab) {
-    if (confs[assignId]) { ab.style.display = 'none'; }
-    else if (asDirty) { ab.style.display = ''; ab.className = 'primary'; ab.textContent = '割り振りを保存'; ab.onclick = function(){ saveAssign2_(); }; }
-    else { ab.style.display = ''; ab.className = 'dis'; ab.textContent = '割り振りを保存'; ab.onclick = function(){}; }
-  }
-  renderConfirm2_();
   } finally { asRefreshBusy_ = false; }
 }
 function renderConfirm2_(){
@@ -2817,23 +2807,33 @@ box.innerHTML = '<div style="background:#eef7f1;border:1px solid #b5dfc6;border-
 '<div style="font-weight:bold;color:#2e7d32;">✅ 配車は確定済みです</div>' +
 '<button class="sub" type="button" style="width:100%;margin-top:8px;" onclick="asUnconfirm2_()">下書きに戻す</button></div>';
 } else {
-box.innerHTML = '<div style="background:#fdf6ec;border:1px solid #f0d9ae;border-radius:12px;padding:10px 12px;">' +
-'<div style="font-weight:bold;">まだ確定していません</div>' +
-'<div class="note" style="margin:4px 0 0;">調整が終わったら、割り振りを保存してから確定してください。</div>' +
-((asDirty || asRolesDirty_()) ? '<button class="dis" type="button" style="width:100%;margin-top:8px;">配車を確定する（先に保存してください）</button></div>' : '<button class="primary" type="button" style="width:100%;margin-top:8px;" onclick="asConfirm2_()">配車を確定</button></div>');
+box.innerHTML = '<div style="display:flex;gap:8px;"><div style="flex:1;min-width:0;"><button class="sub" type="button" id="as-draft-btn" style="width:100%;" onclick="asSaveDraft_()">下書き保存</button></div>' +
+'<div style="flex:1;min-width:0;"><button class="primary" type="button" id="as-saveconfirm-btn" style="width:100%;" onclick="asSaveConfirm_()">保存して確定</button></div></div>';
 }
 }
 async function asConfirm2_(){
 if (!await requireRoleEditP_('配車')) return;
 var pl = planById_(assignId); if (!pl) return;
 var m = document.getElementById('am2');
-if (asDirty) { if (m) m.textContent = '先に「割り振りを保存する」を押してください。'; return;}
-if (asRolesDirty_()) { if (m) m.textContent = '先に「車と役割を保存する」を押してください。'; return; }
+if (asDirty) { if (m) m.textContent = '先に「下書き保存」を押してください。'; return;}
+if (asRolesDirty_()) { if (m) m.textContent = '先に「下書き保存」を押してください。'; return; }
 var r = await sb.from('car_confirmations').upsert({ plan_id: pl.id, confirmed_at: new Date().toISOString()}, { onConflict: 'plan_id'});
 if (r.error) { if (m) m.textContent = r.error.message; return;}
 confs[pl.id] = new Date().toISOString();
 renderConfirm2_(); renderStaff_();
 peOkPopup_('配車を確定しました。保護者の画面に出ます。');
+}
+async function asSaveDraft_(){
+  var needRoles = false, needAssign = asDirty;
+  try { needRoles = asRolesDirty_(); } catch (e) {}
+  if (!needRoles && !needAssign) return;
+  if (needRoles) await saveRoles2_();
+  if (needAssign) { asDirty = true; await saveAssign2_(); }
+  asRefreshBtns_();
+}
+async function asSaveConfirm_(){
+  await asSaveDraft_();
+  await asConfirm2_();
 }
 async function asUnconfirm2_(){
 if (!await requireRoleEditP_('配車')) return;
@@ -3197,8 +3197,8 @@ var dashOpen_ = {};
 function grpPlaceLines_(pl){
   var gs = (groups[pl.id] || []).filter(function(g){ return !grpCancelled_(g); });
   if (!gs.length) return '<div>場所未定</div>';
-  if (gs.length === 1) { var ps1 = gs[0].places || []; return '<div>' + esc(ps1.length ? ps1.join('→') : '場所未定') + '</div>'; }
-  return gs.map(function(g){ var ps = g.places || []; return '<div>' + esc((g.num ? g.num + ' ' : '') + (ps.length ? ps.join('→') : '場所未定')) + '</div>'; }).join('');
+  if (gs.length === 1) { var ps1 = gs[0].places || []; return '<div><b>' + esc(ps1.length ? ps1.join('→') : '場所未定') + '</b></div>'; }
+  return gs.map(function(g){ var ps = g.places || []; return '<div>' + esc(g.num ? g.num + ' ' : '') + '<b>' + esc(ps.length ? ps.join('→') : '場所未定') + '</b></div>'; }).join('');
 }
 function dashPlace_(pl){
   var gs = (groups[pl.id] || []).filter(function(g){ return !grpCancelled_(g); });
@@ -4598,7 +4598,7 @@ function eqSlotHtml_(ds, leg){
   var uid = (equipSlots[ds] || {})[leg];
   if (uid) {
     var mine = !!authUser && uid === authUser.id;
-    var canTap = mine || hasRole_('admin');
+    var canTap = mine || hasRole_('admin') || hasRoleEdit_('配信');
     if (mine) return '<div style="flex:1;border-radius:10px;padding:7px 6px 6px;text-align:center;font-weight:700;font-size:13.5px;white-space:nowrap;color:#fff;background:#1f3a5f;"' + (canTap ? ' onclick="eqSlotTap_(\'' + ds + '\',\'' + leg + '\')"' : '') + '>' + esc(profiles[uid] || '') + '<div style="font-size:10.5px;color:rgba(255,255,255,.75);font-weight:400;margin-top:1px;">タップで取り消し</div></div>';
     return '<div style="flex:1;border-radius:10px;padding:10px 6px;text-align:center;font-weight:700;font-size:13.5px;white-space:nowrap;color:#1f3a5f;background:#eef4fb;"' + (canTap ? ' onclick="eqSlotTap_(\'' + ds + '\',\'' + leg + '\')"' : '') + '>' + esc(profiles[uid] || '') + '</div>';
   }
@@ -4631,7 +4631,7 @@ async function eqSlotTap_(ds, leg){
     var r = await sb.from('equip_car_slots').upsert({ day: ds, leg: leg, user_id: authUser.id }, { onConflict: 'day,leg' });
     if (r.error) { showMsg('保存できませんでした: ' + r.error.message, true); return; }
     (equipSlots[ds] = equipSlots[ds] || {})[leg] = authUser.id;
-  } else if (cur === authUser.id || hasRole_('admin')) {
+  } else if (cur === authUser.id || hasRole_('admin') || hasRoleEdit_('配信')) {
     if (cur !== authUser.id && !window.confirm('他の人の名前を取り消しますか？')) return;
     var r2 = await sb.from('equip_car_slots').delete().eq('day', ds).eq('leg', leg);
     if (r2.error) { showMsg('保存できませんでした: ' + r2.error.message, true); return; }
@@ -5375,7 +5375,7 @@ function peGroupHtml_(g, gi){
     '<label class="field"><span>スケジュール本文</span><textarea class="pe-schedule" placeholder="到着・練習・試合など">' + esc(g.schedule) + '</textarea></label>' +
     '<label class="field"><span>自由記入</span><textarea class="pe-free" placeholder="その日の注意事項など">' + esc(g.free) + '</textarea></label>' +
     (peIsNight_() ? '<div class="pe-f-carmemo"><span class="note">道具車はマイページの日程表で決まります</span>' + peEqCarHtml_() + '</div>' : '<label class="field pe-f-carmemo"><span>道具車メモ（ナイター文用・自由記載）</span><textarea class="pe-car" placeholder="例：往復2年生: ○○父車">' + esc(g.carmemo) + '</textarea></label>') +
-    '<button class="sub danger" type="button" onclick="peDelGroup_(' + gi + ')">このグループを削除</button>' +
+    '<button class="sub danger" type="button" style="margin-top:10px;" onclick="peDelGroup_(' + gi + ')">このグループを削除</button>' +
     '</div>';
 }
 function peSavedInfoHtml_(pl){
