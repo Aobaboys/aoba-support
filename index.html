@@ -12314,7 +12314,7 @@ async function load(){
   var pds418 = await Promise.all(jobs418);
   applyData_(pds418[0]);
   adoptProfileFamily_(); // 項目123：ログイン中アカウントの家族登録を端末へ取り込む（ログインごとに1回だけ）
-  clearTimeout(timer); loadTried_ = 0;
+  clearTimeout(timer); /* 【796】loadTried_ は戻さない（見張りの再試行はページを開いてから最大1回。戻すと遅い読み込みが25秒ごとに連鎖する） */
   if (!curAtt && plans.length) { var dp = defaultAttPlan_(); if (dp) curAtt = dp.id; }
   try { var mf = myFamId_(); if (mf) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mf; }); } catch(e){}
   bootLoaded = true;
