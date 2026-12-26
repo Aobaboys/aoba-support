@@ -710,6 +710,11 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   #as-roles .role-driver-other { flex:1; min-width:0; font-size:14px; height:38px; }
   #as-cards .sec-hd { font-size:14px; }
   #as-roles .sec-hd, #as-cards .sec-hd { font-size:15px; border-left:4px solid #ff8a2a; padding-left:6px; }
+  #as-roles .role-row.team-row { padding-top:0; }
+  #as-roles .role-row.team-row .sec-hd { margin-top:2px; }
+  #as-roles .role-flex .rname2 { flex:1; min-width:0; }
+  #as-roles .role-flex .role-sel { flex:0 0 calc(50% - 4px); margin-left:0; }
+  .att-pcard-main .phg + .phg { margin-top:8px; }
   #as-roles .team-closed-line { font-size:15px; font-weight:700; color:#12294d; }
   #as-cards .chead { font-size:14px; }
   #as-cards h3 { background:#e8eff8; color:#12294d; border-left:none; border-radius:8px; padding:6px 10px; font-size:15px; }
@@ -1867,7 +1872,7 @@ function planHeadGrp_(g, can527, meetSep){
   var mp = g.meet_place || '';
   if (mp && (g.places || []).indexOf(mp) >= 0) mp = '';
   var mem = String(g.members_note || '').split('\n').filter(function(x){ return x.trim() !== ''; }).join('、');
-  return '<div style="display:flex;gap:6px;"><div class="att-pcard-g" style="flex:none;">' + esc(g.num || '') + '</div>' +
+  return '<div class="phg" style="display:flex;gap:6px;"><div class="att-pcard-g" style="flex:none;">' + esc(g.num || '') + '</div>' +
     '<div style="flex:1;min-width:0;"><div class="att-pcard-g">' + esc((g.places || []).join('→')) + (off ? catHtml_(g.cats) : '') + (can527 ? ' <span class="mpill st-can">中止</span>' : '') + '</div>' +
     (mem ? '<div class="att-pcard-s">' + esc(mem) + '</div>' : '') +
     '<div class="att-pcard-s">' + esc(g.start_time || '') + (off && mp ? meetSep + esc(mp) : '') + (can527 && g.cancel_reason ? ' 中止（' + esc(g.cancel_reason) + '）' : '') + '</div></div></div>';
@@ -2548,7 +2553,7 @@ box.innerHTML = '<button class="back-link" type="button" onclick="asBack_()">‹
 '<div class="edit-banner" id="as-roles-banner">車と役割を変えたら、必ず先に保存してください。</div>' +
 '<p class="note" id="am1" style="margin:6px 0 0;"></p></div>' +
 '<div class="card"><h3 style="margin:0 0 6px;font-size:16px;">割り振り</h3>' +
-'<button class="primary" type="button" id="as-auto-btn" style="width:50%;" onclick="runAutoAssign2_()">自動割り振り</button>' +
+'<button class="primary" type="button" id="as-auto-btn" style="width:50%;height:40px;padding:0 12px;font-size:14.5px;" onclick="runAutoAssign2_()">自動割り振り</button>' +
 '<p class="note" style="margin:6px 0 0;">自動割当て後、選手の名前をタップして入れ替えることができます。</p>' +
 '<div style="height:8px"></div><div id="as-cards"></div>' +
 '<div id="as-check" class="checkbox-area"></div><div style="height:8px"></div>' +
@@ -2584,10 +2589,10 @@ var cands = families.filter(function(f){ return sup[f.id];}).reduce(function(acc
 var dsel =!def.driver? '': (cands.indexOf(def.driver) >= 0? def.driver: '__other__');
 var dopts = '<option value="">（未定）</option>' + cands.map(function(nm){ return '<option value="' + esc(nm) + '"' + (nm === dsel? ' selected': '') + '>' + esc(nm) + '</option>';}).join('') + '<option value="__other__"' + (dsel === '__other__'? ' selected': '') + '>その他</option>';
 var gopts = '<option value="">グループなし</option>' + gs.filter(function(g){ return !!g.num;}).map(function(g){ return '<option value="' + esc(g.num) + '"' + (g.num === (def.group || '')? ' selected': '') + '>' + esc(g.num) + '</option>';}).join('');
-return '<div class=\"role-row\" data-car=\"' + c.id + '\">' +
+return '<div class=\"role-row team-row\" data-car=\"' + c.id + '\">' +
 '<div class=\"sec-hd\">' + esc('チーム道具車') + '</div>' +
 '<div style=\"display:flex;gap:8px;\">' +
-(multi? '<div class=\"role2-wrap\" style=\"flex:1;min-width:0;\"><div class=\"cap\">グループ</div><select class=\"role-group grp-sel\" onchange=\"asTeamGroupChanged_()\">' + gopts + '</select></div>': '<input type=\"hidden\" class=\"role-group\" value=\"\">') +
+(multi? '<div class=\"role2-wrap\" style=\"flex:1;min-width:0;\"><div class=\"cap\">グループ</div><select class=\"role-group grp-sel\" onchange=\"asTeamGroupChanged_()\">' + gopts + '</select></div>': '<div style=\"flex:1;min-width:0;\"><input type=\"hidden\" class=\"role-group\" value=\"\"></div>') +
 '<div class=\"role2-wrap\" style=\"flex:1;min-width:0;\"><div class=\"cap\">役割</div><select class=\"role-sel\" onchange=\"asTeamRoleChanged_(this)\">' + roleOpts + '</select></div>' +
 '</div>' +
 (cur === '役割なし'? '<input type=\"hidden\" class=\"role-driver\" value=\"\">' : '<div class=\"role2-wrap drv\"><div class=\"cap\">運転</div><select class=\"role-driver\" onchange=\"asTeamDriverChanged_(this)\">' + dopts + '</select>' +
@@ -2793,13 +2798,13 @@ function asRefreshBtns_(){
     var bn = document.getElementById('as-roles-banner');
     if (confs[assignId]) { rb.style.display = 'none'; if (bn) bn.style.display = 'none'; }
     else if (asRolesDirty_()) { rb.style.display = ''; rb.className = 'primary'; rb.textContent = '車と役割を保存'; rb.onclick = function(){ saveRoles2_(); }; if (bn) bn.style.display = ''; }
-    else { rb.style.display = 'none'; if (bn) bn.style.display = 'none'; }
+    else { rb.style.display = ''; rb.className = 'dis'; rb.textContent = '車と役割を保存'; rb.onclick = function(){}; if (bn) bn.style.display = 'none'; }
   }
   var ab = document.getElementById('as-save-btn');
   if (ab) {
     if (confs[assignId]) { ab.style.display = 'none'; }
     else if (asDirty) { ab.style.display = ''; ab.className = 'primary'; ab.textContent = '割り振りを保存'; ab.onclick = function(){ saveAssign2_(); }; }
-    else { ab.style.display = 'none'; }
+    else { ab.style.display = ''; ab.className = 'dis'; ab.textContent = '割り振りを保存'; ab.onclick = function(){}; }
   }
   renderConfirm2_();
   } finally { asRefreshBusy_ = false; }
@@ -7351,23 +7356,19 @@ function shiftMonth_(ym, delta){
   return d.getFullYear() + '-' + ('0'+(d.getMonth()+1)).slice(-2);
 }
 function staffPubCardHtml_(pl){
-  var dist = supDist_(pl);
   var psgT = planStaff[pl.id] || {};
   var gs = groups[pl.id] || [];
   var ghtml = gs.map(function(g, gi){
     var mem = String(g.members_note || '').split('\n').filter(function(x){ return x.trim() !== ''; }).join('、');
-    var sups = dist.byNum[g.num] || [];
-    var supHtml = sups.length ? '<div class="pub-grp-sup"><span class="pub-sup-cap">サポート</span>' + sups.map(function(lb){ return '<span class="pub-sup-chip">' + esc(lb) + '</span>'; }).join('') + '</div>' : '';
     var can604 = grpCancelled_(g);
     var canCls604 = can604 ? ' can' : '';
     var canPill604 = can604 ? ' <span class="mpill st-can">中止</span>' : '';
     var names713 = (psgT[g.num || ''] || {}).staff_names || [];
     var staffHtml = can604 ? '' : '<div class="staff-row"><span class="pub-sup-cap">スタッフ</span>' + (names713.length ? names713.map(function(n){ return '<span class="pub-sup-chip">' + esc(staffLabel_(n)) + '</span>'; }).join('') : '<span class="staff-none">まだ配置なし</span>') + '</div>';
-    if (!mem) return '<div class="pub-grp' + canCls604 + '"' + (gi > 0 ? ' style="margin-top:10px"' : '') + '><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b>' + catHtml_(g.cats) + canPill604 + '</div>' + supHtml + staffHtml;
+    if (!mem) return '<div class="pub-grp' + canCls604 + '"' + (gi > 0 ? ' style="margin-top:10px"' : '') + '><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b>' + catHtml_(g.cats) + canPill604 + '</div>' + staffHtml;
     return '<div class="pub-grp' + canCls604 + '"' + (gi > 0 ? ' style="margin-top:10px"' : '') + '><b>' + (g.num ? esc(g.num) + ' ' : '') + esc((g.places || []).join('→')) + '</b>' + catHtml_(g.cats) + canPill604 + '</div>' +
-      '<div class="pub-grp-place' + canCls604 + '">' + esc(mem) + '</div>' + supHtml + staffHtml;
+      '<div class="pub-grp-place' + canCls604 + '">' + esc(mem) + '</div>' + staffHtml;
   }).join('');
-  if (dist.rest.length) ghtml += '<div class="pub-grp-sup"><span class="pub-sup-cap">サポート（グループ未定）</span>' + dist.rest.map(function(lb){ return '<span class="pub-sup-chip">' + esc(lb) + '</span>'; }).join('') + '</div>';
   var st = pubStatusBadge_(pl);
   var chips = '';
   if (confs[pl.id]) chips += '<span class="pub-chip car">🚗 配車</span>';
@@ -9967,8 +9968,7 @@ function nPlanSentBoxHtml_(){
       (canEdit ? '<button class="sub" type="button" style="margin-top:8px;" onclick="nPlanSentClear_()">配信済みを取り消す</button>' : '') + '</div>';
   }
   if (!canEdit) return '<p class="note" style="margin-top:10px;">配信したら、配信係がここで「配信完了」を押して記録します。</p>';
-  return '<div style="margin-top:10px;"><button class="primary" type="button" style="width:100%;" onclick="nPlanSentMark_()">配信完了</button>' +
-    '<p class="note" style="margin:4px 0 0;">LINEで配信できたら押してください。係ダッシュボードの「予定配信」が完了になります。</p></div>';
+  return '<p class="note" style="margin:6px 0 0;">LINEで配信できたら、上の「配信完了」を押してください。係ダッシュボードの「予定配信」が完了になります。</p>';
 }
 async function nPlanSentMark_(){
   if (!hasRoleEdit_('配信')) { showMsg('予定配信の記録は配信係だけができます', true); return; }
@@ -9978,7 +9978,7 @@ async function nPlanSentMark_(){
   var r = await sb.from('plans').update({ plan_notice_sent_at: now, plan_notice_sent_by: myDisplayName_() }).eq('id', pl.id);
   if (r.error) { showMsg('更新できませんでした: ' + r.error.message, true); return; }
   pl.plan_notice_sent_at = now; pl.plan_notice_sent_by = myDisplayName_();
-  var sbx = document.getElementById('n-sent-box'); if (sbx) sbx.innerHTML = nSentBoxHtml_();
+  nSentRefresh_();
   nSetStatus_('配信を記録しました。', true);
 }
 async function nPlanSentClear_(){
@@ -9988,8 +9988,22 @@ async function nPlanSentClear_(){
   var r = await sb.from('plans').update({ plan_notice_sent_at: null, plan_notice_sent_by: null }).eq('id', pl.id);
   if (r.error) { showMsg('更新できませんでした: ' + r.error.message, true); return; }
   pl.plan_notice_sent_at = null; pl.plan_notice_sent_by = null;
-  var sbx = document.getElementById('n-sent-box'); if (sbx) sbx.innerHTML = nSentBoxHtml_();
+  nSentRefresh_();
   nSetStatus_('配信の記録を取り消しました。', true);
+}
+function nSentBtnHtml_(){
+  if (!noticeText) return '';
+  if (noticeKind_ !== 'plan' && noticeKind_ !== 'car') return '';
+  var pl = planById_(noticePlanId); if (!pl) return '';
+  if (!hasRoleEdit_('配信')) return '';
+  if (noticeKind_ === 'plan') { if (pl.plan_notice_sent_at) return ''; return '<button class="primary" type="button" style="width:100%;" onclick="nPlanSentMark_()">配信完了</button>'; }
+  if (pl.car_notice_sent_at) return '';
+  return '<button class="primary" type="button" style="width:100%;" onclick="nSentMark_()">配信完了</button>';
+}
+function nSentRefresh_(){
+  var b = document.getElementById('n-sent-btn');
+  if (b) { var h = nSentBtnHtml_(); b.innerHTML = h; b.style.display = h ? '' : 'none'; }
+  var sbx = document.getElementById('n-sent-box'); if (sbx) sbx.innerHTML = nSentBoxHtml_();
 }
 function nSentBoxHtml_(){
   if (noticeKind_ === 'plan') return noticeText ? nPlanSentBoxHtml_() : '';
@@ -10004,8 +10018,7 @@ function nSentBoxHtml_(){
       (canEdit ? '<button class="sub" type="button" style="margin-top:8px;" onclick="nSentClear_()">配信済みを取り消す</button>' : '') + '</div>';
   }
   if (!canEdit) return '<p class="note" style="margin-top:10px;">配信したら、配信係がここで「配信完了」を押して記録します。</p>';
-  return '<div style="margin-top:10px;"><button class="primary" type="button" style="width:100%;" onclick="nSentMark_()">配信完了</button>' +
-    '<p class="note" style="margin:4px 0 0;">LINEで配信できたら押してください。係ダッシュボードの「配車配信」が完了になります。</p></div>';
+  return '<p class="note" style="margin:6px 0 0;">LINEで配信できたら、上の「配信完了」を押してください。係ダッシュボードの「配車配信」が完了になります。</p>';
 }
 async function nSentMark_(){
   if (!hasRoleEdit_('配信')) { showMsg('配車配信の記録は配信係だけができます', true); return; }
@@ -10015,7 +10028,7 @@ async function nSentMark_(){
   var r = await sb.from('plans').update({ car_notice_sent_at: now, car_notice_sent_by: myDisplayName_() }).eq('id', pl.id);
   if (r.error) { showMsg('更新できませんでした: ' + r.error.message, true); return; }
   pl.car_notice_sent_at = now; pl.car_notice_sent_by = myDisplayName_();
-  var sbx = document.getElementById('n-sent-box'); if (sbx) sbx.innerHTML = nSentBoxHtml_();
+  nSentRefresh_();
   nSetStatus_('配信を記録しました。', true);
 }
 async function nSentClear_(){
@@ -10025,7 +10038,7 @@ async function nSentClear_(){
   var r = await sb.from('plans').update({ car_notice_sent_at: null, car_notice_sent_by: null }).eq('id', pl.id);
   if (r.error) { showMsg('更新できませんでした: ' + r.error.message, true); return; }
   pl.car_notice_sent_at = null; pl.car_notice_sent_by = null;
-  var sbx = document.getElementById('n-sent-box'); if (sbx) sbx.innerHTML = nSentBoxHtml_();
+  nSentRefresh_();
   nSetStatus_('配信の記録を取り消しました。', true);
 }
 function renderNotice_(){
@@ -10056,7 +10069,7 @@ box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'st
 '<p class="note">グループが複数のときは、中止するグループにチェックを入れてください（1つだけの予定ではそのまま作られます）。</p>' : '') +
 '<textarea id="n-text" class="notice" rows="14" readonly placeholder="ここに配信文が出ます" style="margin-top:10px;"></textarea>' +
 '<div style="height:8px"></div>' +
-'<button class="sub" type="button" onclick="copyNotice_()">コピー</button>' +
+'<div style="display:flex;gap:8px;"><div style="flex:1;min-width:0;"><button class="sub" type="button" style="width:100%;" onclick="copyNotice_()">コピー</button></div><div id="n-sent-btn" style="flex:1;min-width:0;">' + nSentBtnHtml_() + '</div></div>' +
 '<div id="n-sent-box">' + nSentBoxHtml_() + '</div>' +
 
 '</div>' +
@@ -10065,6 +10078,7 @@ box.innerHTML = '<button class="back-link" type="button" onclick="showView_(\'st
 var ta = document.getElementById('n-text');
 if (ta) ta.value = noticeText;
 nBtnSync_();
+nSentRefresh_();
 }
 function noticeCancelOff_(key){ return !!(noticeCancelSel_ && noticeCancelSel_.planId === noticePlanId && noticeCancelSel_.keys.indexOf(key) < 0); }
 function noticeCancelToggle_(el){
@@ -10095,7 +10109,7 @@ function nSetText_(t, okMsg){
   if (!noticeText) { noticeKind_ = ''; nBtnSync_(); nSetStatus_('配信文が作れませんでした。予定を選び直して、もう一度押してください。', false); return; }
   nSetStatus_(okMsg + ' 下の欄に配信文が出ています。', true);
   nBtnSync_();
-  var sbx659 = document.getElementById('n-sent-box'); if (sbx659) sbx659.innerHTML = nSentBoxHtml_();
+  nSentRefresh_();
 }
 function makeNotice1_(){
 if (!hasRole_('配信')) { requireRole_('配信', function(){ makeNotice1_(); }); return; }
