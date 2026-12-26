@@ -4594,25 +4594,29 @@ function eqSlotHtml_(ds, leg){
   if (uid) {
     var mine = !!authUser && uid === authUser.id;
     var canTap = mine || hasRole_('admin');
-    return '<div style="flex:1;border:1.5px solid #1f3a5f;border-radius:8px;padding:8px 6px;text-align:center;font-weight:700;font-size:14px;background:#eef4fb;"' + (canTap ? ' onclick="eqSlotTap_(\'' + ds + '\',\'' + leg + '\')"' : '') + '>' + esc(profiles[uid] || '') + (mine ? '<div style="font-size:11px;color:#c0392b;font-weight:400;margin-top:2px;">取り消す</div>' : '') + '</div>';
+    if (mine) return '<div style="flex:1;border-radius:10px;padding:7px 6px 6px;text-align:center;font-weight:700;font-size:13.5px;white-space:nowrap;color:#fff;background:#1f3a5f;"' + (canTap ? ' onclick="eqSlotTap_(\'' + ds + '\',\'' + leg + '\')"' : '') + '>' + esc(profiles[uid] || '') + '<div style="font-size:10.5px;color:rgba(255,255,255,.75);font-weight:400;margin-top:1px;">タップで取り消し</div></div>';
+    return '<div style="flex:1;border-radius:10px;padding:10px 6px;text-align:center;font-weight:700;font-size:13.5px;white-space:nowrap;color:#1f3a5f;background:#eef4fb;"' + (canTap ? ' onclick="eqSlotTap_(\'' + ds + '\',\'' + leg + '\')"' : '') + '>' + esc(profiles[uid] || '') + '</div>';
   }
-  return '<div style="flex:1;border:1.5px dashed #b9c4d4;border-radius:8px;padding:8px 6px;text-align:center;font-size:13px;color:#5b7ba5;cursor:pointer;" onclick="eqSlotTap_(\'' + ds + '\',\'' + leg + '\')">＋ 自分の名前を入れる</div>';
+  return '<div style="flex:1;border:1.5px dashed #b9c4d4;border-radius:10px;padding:10px 6px;text-align:center;font-size:13px;color:#5b7ba5;cursor:pointer;" onclick="eqSlotTap_(\'' + ds + '\',\'' + leg + '\')">＋ 自分の名前を入れる</div>';
 }
 function renderEquipCar_(){
   var box = document.getElementById('equipCarBox'); if (!box) return;
   if (!eqMonth) eqMonth = todayStr_().slice(0, 7);
   var days = nsDaysInMonth_(eqMonth);
   var h = '<button class="back-link" type="button" onclick="tabGo(\'support\')">‹ マイページ</button>' +
-    '<h3 style="margin:8px 0 4px;font-size:17px;">平日道具車</h3>' + monthNav_(eqMonth, 'eqMoveMonth_');
+    '<div style="display:flex;align-items:center;margin:8px 0 2px;"><div style="width:4.5px;height:21px;background:#e67e22;border-radius:2px;margin-right:8px;"></div><div style="font-size:17px;font-weight:800;">平日道具車</div></div>' + monthNav_(eqMonth, 'eqMoveMonth_');
   if (!days.length) h += '<p class="note">この月のナイターの日はありません。</p>';
-  else h += '<div style="display:flex;gap:6px;margin-top:2px;"><div style="min-width:74px;"></div>' +
-    '<div style="flex:1;text-align:center;font-size:12px;color:#66707c;font-weight:700;">往路</div>' +
-    '<div style="flex:1;text-align:center;font-size:12px;color:#66707c;font-weight:700;">復路</div></div>';
-  days.forEach(function(d){
-    h += '<div style="display:flex;gap:6px;align-items:stretch;margin-top:8px;">' +
-      '<div style="min-width:74px;font-weight:700;font-size:14px;padding-top:8px;">' + nsDateLabel_(d.date) + '</div>' +
-      eqSlotHtml_(d.date, '往路') + eqSlotHtml_(d.date, '復路') + '</div>';
-  });
+  else {
+    h += '<div style="background:#fff;border-radius:16px;box-shadow:0 2px 10px rgba(31,58,95,.10);padding:10px 12px 12px;margin-top:10px;">' +
+      '<div style="display:flex;gap:8px;align-items:center;background:#e8eff8;border-radius:8px;padding:5px 0;margin-bottom:2px;"><div style="width:58px;flex:none;"></div>' +
+      '<div style="flex:1;text-align:center;font-size:12.5px;color:#1f3a5f;font-weight:800;letter-spacing:.12em;">往路</div>' +
+      '<div style="flex:1;text-align:center;font-size:12.5px;color:#1f3a5f;font-weight:800;letter-spacing:.12em;">復路</div></div>';
+    days.forEach(function(d, di){
+      h += '<div style="display:flex;gap:8px;align-items:center;padding:9px 0;' + (di ? 'border-top:1px solid #eef2f6;' : '') + '">' +
+        dateBlock_(d.date) + eqSlotHtml_(d.date, '往路') + eqSlotHtml_(d.date, '復路') + '</div>';
+    });
+    h += '</div>';
+  }
   box.innerHTML = h;
 }
 async function eqSlotTap_(ds, leg){
