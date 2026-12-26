@@ -2574,7 +2574,7 @@ function roleRow2_(def, pl, gs, multi, merged){
 var c = def.car;
 if (c.is_team_car) {
 if ((!def.role || def.role === '役割なし') && !def.driver && !asTeamOpen) {
-return '<div class="role-row" data-car="' + c.id + '">' +
+return '<div class="role-row team-row" data-car="' + c.id + '">' +
 '<select class="role-sel" style="display:none"><option value="' + esc(def.role || '役割なし') + '" selected>' + esc(def.role || '役割なし') + '</option></select>' +
 '<select class="role-driver" style="display:none"><option value="" selected></option></select>' +
 '<input type="hidden" class="role-group" value="' + esc(def.group || '') + '">' +
