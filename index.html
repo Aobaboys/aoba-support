@@ -11694,7 +11694,26 @@ async function fetchPlanData_(ids, opts){
       qAllF_('attendance', 'plan_id', 'player_id', 'plan_id', ids),
       qAllF_('family_responses', 'plan_id', 'family_id', 'plan_id', ids)
     ]));
-    return { grpPlanIds: ids, groups: rsC[0].data || [], att: rsC[1].data || [], resp: rsC[2].data || [] };
+    return { grpPlanIds: ids, groups: rsC[0].data || [], att: rsC[1].data || [], resp: rsC[2].data || [], coreErr: !!(rsC[0].error || rsC[1].error || rsC[2].error) };
+  }
+  if (opts && opts.skipCore797) {
+    var rsS = unwrap_(await Promise.allSettled([
+      q_(sb.from('car_confirmations').select('*').in('plan_id', ids)),
+      qAllF_('assignments', 'plan_id', 'player_id', 'plan_id', ids),
+      q_(sb.from('plan_cars').select('*').in('plan_id', ids)),
+      q_(sb.from('plan_staff').select('*').in('plan_id', ids)),
+      q_(sb.from('eq_lists').select('*').in('plan_id', ids)),
+      q_(sb.from('eq_threads').select('*').in('plan_id', ids)),
+      q_(sb.from('eq_messages').select('*').in('plan_id', ids).order('created_at'))
+    ]));
+    var dS = { confs: rsS[0].data || [], assigns: rsS[1].data || [], planCars: rsS[2].data || [], planStaff: rsS[3].data || [], eqLists: rsS[4].data || [], eqThreads: rsS[5].data || [], eqMsgs: rsS[6].data || [] };
+    var lidsS = dS.eqLists.map(function(l){ return l.id; });
+    if (lidsS.length && !(opts && opts.skipEqDetails)) {
+      var ddS = await fetchEqDetails_(lidsS);
+      dS.eqListItems = ddS.eqListItems; dS.eqLChecks = ddS.eqLChecks; dS.eqDone = ddS.eqDone; dS.eqCmts = ddS.eqCmts;
+      dS.eqDetailLids = lidsS;
+    }
+    return dS;
   }
   var rs = unwrap_(await Promise.allSettled([
     q_(sb.from('plan_groups').select('*').in('plan_id', ids).order('sort')),
@@ -12220,7 +12239,8 @@ async function load(){
   families.sort(famCmp_);
   profiles = {}; profileRows = rsA[3].data || []; profileRows.forEach(function(p){ profiles[p.user_id] = p.display_name; });
   meAll = { families: rsA[1].data || [], players: rsA[2].data || [], cars: [], places: [], staff: [], equipment_items: [], absence_contacts: [], riders: [], notice_texts: [], plan_templates: [] };
-  applyData_(await fetchPlanData_(plans.map(function(p){ return p.id; }), { skipEqDetails: true, onlyCore638: true }));
+  var core797 = await fetchPlanData_(plans.map(function(p){ return p.id; }), { skipEqDetails: true, onlyCore638: true });
+  applyData_(core797);
   adoptProfileFamily_();
   if (!curAtt && plans.length) { var dpA = defaultAttPlan_(); if (dpA) curAtt = dpA.id; }
   try { var mfA = myFamId_(); if (mfA) plans.forEach(function(pl){ if (!selFam[pl.id]) selFam[pl.id] = mfA; }); } catch(e){}
@@ -12306,7 +12326,7 @@ async function load(){
   nightAssigns = {}; (rs[36].data || []).forEach(function(r){ (nightAssigns[String(r.day).slice(0, 10)] = nightAssigns[String(r.day).slice(0, 10)] || []).push(r.user_id); });
   equipSlots = {}; (rs[37].data || []).forEach(function(r){ var dk = String(r.day).slice(0, 10); (equipSlots[dk] = equipSlots[dk] || {})[r.leg] = r.user_id; });
   var recentPeriodIds = supPeriods.filter(function(p){ return p.end_date >= loadFloor; }).map(function(p){ return p.id; });
-  var jobs418 = [fetchPlanData_(plans.map(function(p){ return p.id; }), { skipEqDetails: true })];
+  var jobs418 = [fetchPlanData_(plans.map(function(p){ return p.id; }), { skipEqDetails: true, skipCore797: !(core797 && core797.coreErr) })];
   if (recentPeriodIds.length) jobs418.push(Promise.allSettled([
     q_(sb.from('support_ng').select('*').in('period_id', recentPeriodIds)),
     q_(sb.from('support_answered').select('*').in('period_id', recentPeriodIds))
