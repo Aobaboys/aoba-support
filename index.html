@@ -5213,7 +5213,7 @@ function peSupgChosen_(fid){ if (Object.prototype.hasOwnProperty.call(peSupgSel,
 function peSupgPart_(){ var pl = peId ? planById_(peId) : null; if (!pl) return ''; var rows = supAssign.filter(function(a){ return a.date === pl.date; }); if (!rows.length) return ''; return rows.map(function(a){ return a.family_id + '=' + peSupgChosen_(a.family_id); }).sort().join(','); }
 function peSerialize_(){ return peSerializePlan_() + '|S:' + peSupgPart_(); }
 function peDirty_(){ if (!peSnapshot) return false; peSync_(); return peSerialize_() !== peSnapshot; }
-function peBack_(){ if (peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; showView_('staff'); }
+function peBack_(){ if (peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return; peSnap_(); showView_('staff'); }
 function peSnap_(){ peSync_(); peSupgSel = {}; peSnapshot = peSerialize_(); peSnapshotPlan = peSerializePlan_(); }
 function pePlanDirty_(){ if (peSnapshotPlan == null) return false; peSync_(); return peSerializePlan_() !== peSnapshotPlan; }
 function openPlanEdit(pid){
@@ -5297,6 +5297,7 @@ function peCalPick_(ds){
   renderPlanEdit_();
   var dEl = document.getElementById('pe-date'); if (dEl) dEl.value = ds;
   peDateChange_();
+  peSnap_();
 }
 function peTimeVal_(s){ var m = String(s || '').match(/(\d{1,2})[:：](\d{1,2})/); return m ? ('0' + Number(m[1])).slice(-2) + ':' + ('0' + Number(m[2])).slice(-2) : ''; }
 // 【529】ナイターの道具車立候補（出欠の equip_ok）を予定入力で引く。追加のDB読み取りはしない。
@@ -5374,7 +5375,7 @@ function peGroupHtml_(g, gi){
     '</div>' +
     '<label class="field"><span>スケジュール本文</span><textarea class="pe-schedule" placeholder="到着・練習・試合など">' + esc(g.schedule) + '</textarea></label>' +
     '<label class="field"><span>自由記入</span><textarea class="pe-free" placeholder="その日の注意事項など">' + esc(g.free) + '</textarea></label>' +
-    (peIsNight_() ? '<div class="pe-f-carmemo"><span class="note">道具車はマイページの日程表で決まります</span>' + peEqCarHtml_() + '</div>' : '<label class="field pe-f-carmemo"><span>道具車メモ（ナイター文用・自由記載）</span><textarea class="pe-car" placeholder="例：往復2年生: ○○父車">' + esc(g.carmemo) + '</textarea></label>') +
+    (peIsNight_() ? '<div class="pe-f-carmemo"><span class="note">道具車はマイページの日程表で決まります</span><span class="pe-eqcar">' + peEqCarHtml_() + '</span></div>' : '<label class="field pe-f-carmemo"><span>道具車メモ（ナイター文用・自由記載）</span><textarea class="pe-car" placeholder="例：往復2年生: ○○父車">' + esc(g.carmemo) + '</textarea></label>') +
     '<button class="sub danger" type="button" style="margin-top:10px;" onclick="peDelGroup_(' + gi + ')">このグループを削除</button>' +
     '</div>';
 }
@@ -5593,6 +5594,7 @@ function peApplyTpl_(tid){
   showMsg('テンプレート「' + (t.name || '') + '」を入れました。');
 }
 function todayDs_(){ var d = new Date(); return d.getFullYear() + '-' + ('0'+(d.getMonth()+1)).slice(-2) + '-' + ('0'+d.getDate()).slice(-2); }
+function peRefreshEqCar_(){ document.querySelectorAll('#planEditBox .pe-eqcar').forEach(function(el){ el.innerHTML = peEqCarHtml_(); }); }
 function peDateChange_(){
   var v = peVal_('pe-date');
   var pl = null;
@@ -5608,7 +5610,23 @@ function peDateChange_(){
   }
   peNight = v ? isNightDate_(v) : false;
   var pnl_ = document.getElementById('pe-night-label'); if (pnl_) pnl_.textContent = peNightLabel_(v);
+  var hasEqBlock = !!document.querySelector('#planEditBox .pe-eqcar');
+  if ((peNight && !hasEqBlock) || (!peNight && hasEqBlock)) {
+    peSync_();
+    renderPlanEdit_();
+    var dEl9 = document.getElementById('pe-date'); if (dEl9) dEl9.value = v;
+    var pnl9 = document.getElementById('pe-night-label'); if (pnl9) pnl9.textContent = peNightLabel_(v);
+  }
   peApplyNightFields_();
+  peRefreshEqCar_();
+  if (!peId && peSnapshotPlan != null) {
+    peSync_();
+    try {
+      var pa = JSON.parse(peSerializePlan_()), pb = JSON.parse(peSnapshotPlan);
+      delete pa.d; delete pa.n; delete pb.d; delete pb.n;
+      if (JSON.stringify(pa) === JSON.stringify(pb)) peSnap_();
+    } catch (e) {}
+  }
 }
 // 【419】例外日の管理（平日でも通常扱いにする日）。配信/管理者だけが開ける
 function openNightExc_(){
@@ -10293,7 +10311,7 @@ function showView_(v){
   kakariReadonlySync_();
 }
 function leaveGuardOk_(t){
-  if (t !== 'planedit' && curViewKey_ === 'planedit' && peDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return false;
+  if (t !== 'planedit' && curViewKey_ === 'planedit' && peDirty_()) { if (!window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return false; peSnap_(); }
   if (t !== 'nightsup' && curViewKey_ === 'nightsup' && nsDirty_() && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return false;
   if (t !== 'att' && curViewKey_ === 'att' && Object.keys(attDirtyPlans).length && !window.confirm('出欠の未保存の変更があります。移動すると入力は保持されません。移動しますか？')) return false;
   if (t !== 'assign' && curViewKey_ === 'assign' && (asDirty || asRolesDirty_()) && !window.confirm('入力中の変更が保存されていません。破棄して移動しますか？')) return false;
