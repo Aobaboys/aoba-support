@@ -1288,6 +1288,7 @@ var nightExcRows = [];
 var specialDays = []; var supaView = 'assign';
 /* 【474】合宿 */
 var camps = [], campSched = {}, campDecls = {}, campFees = {}, campTasks = {}, campCars = [], campRiders = {}, campEquip = {};
+var campLoaded799 = false;
 var weightReports = [];
 var nightDecls = {}, nightAssigns = {}, nightMembers = [], nsMonth = '', nsView = 'list', nsOpenPid = '', nsDraft = null, nsMembersLoaded_ = false;
 var equipSlots = {}, eqMonth = '';
@@ -11826,10 +11827,13 @@ async function campReload_(){
   campCars = g(5);
   campRiders = {}; g(6).forEach(function(r){ (campRiders[r.camp_car_id] = campRiders[r.camp_car_id] || []).push(r.player_id); });
   campEquip = {}; g(7).forEach(function(r){ (campEquip[r.camp_id] = campEquip[r.camp_id] || {})[r.item_id] = r; });
+  campLoaded799 = true;
 }
-function openCampList_(force){ if (!force && !campGuardOk_()) return; campEditSnap_ = null; campId_ = null; campDeclDraft_ = null; renderCamp_(); showView_('camp'); window.scrollTo(0, 0); }
-function openCamp_(id, force){
+async function campEnsure799_(){ if (campLoaded799) return; await campReload_(); }
+async function openCampList_(force){ if (!force && !campGuardOk_()) return; campEditSnap_ = null; campId_ = null; campDeclDraft_ = null; await campEnsure799_(); renderCamp_(); showView_('camp'); window.scrollTo(0, 0); }
+async function openCamp_(id, force){
   if (!force && !campGuardOk_()) return;
+  await campEnsure799_();
   campEditSnap_ = null;
   campId_ = id; campDeclDraft_ = null;
   var c = campById_(id);
@@ -12268,14 +12272,6 @@ async function load(){
     q_(sb.from('support_notices').select('*').order('created_at', { ascending: false })),
     q_(sb.from('night_exception_dates').select('*').order('date')),
     q_(sb.from('report_imports').select('*')),
-    q_(sb.from('camps').select('*').order('start_date')),
-    q_(sb.from('camp_schedule').select('*')),
-    q_(sb.from('camp_decls').select('*')),
-    q_(sb.from('camp_fees').select('*')),
-    q_(sb.from('camp_tasks').select('*').order('sort')),
-    q_(sb.from('camp_cars').select('*').order('sort')),
-    q_(sb.from('camp_car_riders').select('*')),
-    q_(sb.from('camp_equip').select('*')),
     q_(sb.from('weight_reports').select('*')),
     q_(sb.from('night_support_decls').select('*')),
     q_(sb.from('night_support_assigns').select('*')),
@@ -12313,18 +12309,10 @@ async function load(){
   profiles = {}; profileRows = rs[17].data || []; profileRows.forEach(function(p){ profiles[p.user_id] = p.display_name; });
   applyData_({ grounds: rs[5].data || [], reports: rs[8].data || [], staffAvail: rs[10].data || [], supAssign: rs[16].data || [] });
   repImports = rs[25].data || [];
-  camps = live_(rs[26].data);
-  campSched = {}; (rs[27].data || []).forEach(function(r){ (campSched[r.camp_id] = campSched[r.camp_id] || {})[String(r.date).slice(0, 10)] = r.body || ''; });
-  campDecls = {}; (rs[28].data || []).forEach(function(r){ var k = r.camp_id + '|' + r.family_id; (campDecls[k] = campDecls[k] || {})[String(r.date).slice(0, 10) + '|' + r.person] = r; });
-  campFees = {}; (rs[29].data || []).forEach(function(r){ (campFees[r.camp_id] = campFees[r.camp_id] || {})[r.family_id] = r; });
-  campTasks = {}; (rs[30].data || []).forEach(function(r){ (campTasks[r.camp_id] = campTasks[r.camp_id] || []).push(r); });
-  campCars = rs[31].data || [];
-  campRiders = {}; (rs[32].data || []).forEach(function(r){ (campRiders[r.camp_car_id] = campRiders[r.camp_car_id] || []).push(r.player_id); });
-  campEquip = {}; (rs[33].data || []).forEach(function(r){ (campEquip[r.camp_id] = campEquip[r.camp_id] || {})[r.item_id] = r; });
-  weightReports = rs[34].data || [];
-  nightDecls = {}; (rs[35].data || []).forEach(function(r){ var dk = String(r.day).slice(0, 10); (nightDecls[dk] = nightDecls[dk] || {})[r.user_id] = r.can; });
-  nightAssigns = {}; (rs[36].data || []).forEach(function(r){ (nightAssigns[String(r.day).slice(0, 10)] = nightAssigns[String(r.day).slice(0, 10)] || []).push(r.user_id); });
-  equipSlots = {}; (rs[37].data || []).forEach(function(r){ var dk = String(r.day).slice(0, 10); (equipSlots[dk] = equipSlots[dk] || {})[r.leg] = r.user_id; });
+  weightReports = rs[26].data || [];
+  nightDecls = {}; (rs[27].data || []).forEach(function(r){ var dk = String(r.day).slice(0, 10); (nightDecls[dk] = nightDecls[dk] || {})[r.user_id] = r.can; });
+  nightAssigns = {}; (rs[28].data || []).forEach(function(r){ (nightAssigns[String(r.day).slice(0, 10)] = nightAssigns[String(r.day).slice(0, 10)] || []).push(r.user_id); });
+  equipSlots = {}; (rs[29].data || []).forEach(function(r){ var dk = String(r.day).slice(0, 10); (equipSlots[dk] = equipSlots[dk] || {})[r.leg] = r.user_id; });
   var recentPeriodIds = supPeriods.filter(function(p){ return p.end_date >= loadFloor; }).map(function(p){ return p.id; });
   var jobs418 = [fetchPlanData_(plans.map(function(p){ return p.id; }), { skipEqDetails: true, skipCore797: !(core797 && core797.coreErr) })];
   if (recentPeriodIds.length) jobs418.push(Promise.allSettled([
