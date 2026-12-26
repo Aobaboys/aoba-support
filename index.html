@@ -646,7 +646,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .kakari-ro-banner { background: #fdf0bd; border: 1px solid #f0d9a8; color: #7a5a12; border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 700; margin-bottom: 10px; }
   .n-doc-row { display:flex; gap:6px; }
   .card > :first-child, .card > :first-child > :first-child { margin-top: 0; }
-  .dt-tri { text-align: center; color: #fff; font-size: 20px; line-height: 1.1; margin-top: 1px; }
+  .dt-tri { text-align: center; color: #1f3a5f; font-size: 24px; font-weight: 700; line-height: 1.1; margin-top: 1px; }
   .dtpick { cursor: pointer; }
   .rp-itin-dep { display: flex; align-items: center; height: 100%; font-weight: 700; padding: 0 4px; }
   .eq-tpls { flex-wrap: wrap; }
@@ -981,6 +981,7 @@ body.parent.pub-on main section#view-pub { display: block !important; }
   .kv { margin:6px 0; font-size:14px; }
   .kv b { color:#46617c; font-size:12px; display:block; }
   #a-picker { display:none; } #a-picker.open { display:block; }
+  #d-picker { display:none; position:fixed; inset:0; z-index:999; } #d-picker.open { display:block; } #d-picker .att-pick-dim { position:absolute; inset:0; background:rgba(20,28,40,.45); }
   .gcal { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
   .gcal .gh { text-align:center; font-size:11px; font-weight:700; color:#46617c; padding:2px 0; }
   .gcal .gd { min-height:44px; border:1px solid #e3ebf3; border-radius:8px; padding:3px 4px; font-size:12px; cursor:pointer; background:#fff; }
@@ -1029,6 +1030,15 @@ body.parent.pub-on main section#view-pub { display: block !important; }
 </section>
 <section id="view-detail" class="view">
     <div id="detailBox"></div>
+    <div id="d-picker">
+      <div class="att-pick-dim" onclick="dtPickerClose_()"></div>
+      <div class="att-pick-sheet">
+        <div class="att-pick-grab"></div>
+        <h3 style="margin:0 0 4px;">予定を選ぶ</h3>
+        <p class="note" style="margin:0 0 8px;">見たい予定を選んでください</p>
+        <div id="d-picker-list"></div>
+      </div>
+    </div>
   </section>
 
   <section id="view-assign" class="view">
@@ -1718,7 +1728,7 @@ var attBtn2 = hasRole_('配信')
 ? '<div style="display:flex;flex-direction:column;gap:8px;align-items:stretch;">' + attBtn + '<button class="sub" type="button" style="flex:none;width:auto;height:auto;white-space:nowrap;border-radius:999px;padding:10px 14px;font-size:14px;" onclick="openPlanEdit(\'' + pl.id + '\')">予定更新 ›</button>' + '</div>'
 : attBtn;
 var html = (staffModeOn_() ? '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="openStaffArea();return false;">‹ 予定</a></div>' : '<div style="margin-bottom:2px;"><a href="#" class="back-link" onclick="pubBack_();return false;">‹ 予定一覧</a></div>') +
-'<div class="card" style="margin-top:10px;"><div style="display:flex;gap:12px;align-items:flex-start;">' + dateBlock_(pl.date) +
+'<div class="card" style="margin-top:10px;"><div style="display:flex;gap:12px;align-items:flex-start;">' + dateBlockPick_(pl.date, 'dtPickerOpen_') +
 '<div style="flex:1;min-width:0;"><div style="margin-bottom:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' + pubStatusBadge_(pl) + (chips ? '<span style="display:inline-flex;gap:6px;flex-wrap:wrap;">' + chips + '</span>' : '') + '</div>' +
 (upd? '<div class="pub-upd">最終更新：' + esc(upd) + '</div>': '') + '</div>' + attBtn2 + '</div>' +
 '' + '</div>';
@@ -2073,7 +2083,7 @@ function renderAtt_(){
   var fid = attCanEditOther_() ? (selFam[pl.id] || myFamId_() || '') : (myFamId_() || '');
   selFam[pl.id] = fid;
   var fam = families.filter(function(x){ return x.id === fid; })[0];
-  var inner = '<div onclick="pickerOpen_()">' + attPlanCardHtml_(pl) + '</div>' +
+  var inner = '<div onclick="pickerOpen_()">' + attPlanCardHtml_(pl, '') + '</div>' +
     attBandHtml_(pl) +
     '<div class="card">' +
     (cancelled ? '<p class="note" style="color:#b03a3a;font-weight:bold;">この予定は中止になっています。出欠の入力・保存はできません。</p>' : '');
@@ -2220,6 +2230,17 @@ function pickerOpen_(){
   document.getElementById('a-picker').classList.add('open');
 }
 function pickerClose_(){ document.getElementById('a-picker').classList.remove('open'); }
+function dtPickerOpen_(){
+  document.getElementById('d-picker-list').innerHTML = plans.slice().sort(planPickSort_).map(function(pl){
+    var sel = pl.id === detailId;
+    var gl = (groups[pl.id] || []).map(function(g){ return planHeadGrp_(g, false, ' ｜ 集合: '); }).join('');
+    return '<div class="att-pick-row' + (sel ? ' sel' : '') + '" onclick="dtPickPlan_(\'' + pl.id + '\')">' + dateBlock_(pl.date) +
+      '<div class="att-pick-main"><div style="margin-bottom:2px;">' + pubStatusBadge_(pl) + '</div>' + gl + '</div>' + (sel ? '<span class="att-pick-check">✓</span>' : '') + '</div>';
+  }).join('') || '<p class="note">予定がありません。</p>';
+  document.getElementById('d-picker').classList.add('open');
+}
+function dtPickerClose_(){ document.getElementById('d-picker').classList.remove('open'); }
+function dtPickPlan_(pid){ detailId = pid; dtPickerClose_(); renderDetail_(); window.scrollTo(0, 0); }
 function pickPlan_(pid){ curAtt = pid; pickerClose_(); renderAtt_(); }
 function roleCap_(car, role){ return EQUIP_ROLES.indexOf(role) >= 0 ? (car.capacity_players_equip || 0) : (car.capacity_players || 0); }
 function availCars_(pid){
@@ -4319,8 +4340,10 @@ async function openNightSup_(){
   nsDraft = null;
   renderNightSup_(); showView_('nightsup'); window.scrollTo(0, 0);
 }
-function nsSetView_(v){ if (v !== 'input') nsDraft = null; if (v === 'input') nsInitDraft_(); nsView = v; renderNightSup_(); }
+function nsSetView_(v){ if (v !== nsView && !nsPendingGuard_()) return; nsPendingEdits = {}; nsEditModeOn = false; clearMsg_(); if (v !== 'input') nsDraft = null; if (v === 'input') nsInitDraft_(); nsView = v; renderNightSup_(); }
 function nsMoveMonth_(d){
+  if (!nsPendingGuard_()) return;
+  nsPendingEdits = {}; nsEditModeOn = false; clearMsg_();
   var y = Number(nsMonth.slice(0, 4)), m = Number(nsMonth.slice(5, 7)) + d;
   if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
   nsMonth = y + '-' + ('0' + m).slice(-2);
@@ -4525,6 +4548,7 @@ function nsLogsHtml_(){
 }
 var nsEditModeOn = false;
 var nsEditedCells = {};
+var nsPendingEdits = {};
 function nsSetEditMode_(on){ nsEditModeOn = !!on; renderNightSup_(); }
 function nsInputHtml_(){
   var ps = nsMonthPlans_();
@@ -4547,17 +4571,20 @@ function nsInputHtml_(){
   if (isMember) h += '<button type="button" class="primary" style="margin-top:6px;" onclick="nsSaveDecls_()">保存</button>';
   var canE734 = nsCanEdit_();
   if (nsLogsFor !== nsMonth) nsLoadLogs_();
-  h += '<div class="card" style="margin-top:14px;"><div class="sec-hd" style="margin-top:0;">全員の申告状況</div>'
-    + (canE734 && nsEditModeOn ? '<div class="note" style="margin:2px 0 6px;">修正中：セルをタップすると ○→×→未回答 の順に変わります</div>' : '')
-    + (canE734 ? '<div style="display:flex;align-items:center;gap:10px;margin:0 0 8px;"><div style="flex:1;min-width:0;"><button type="button" class="' + (nsEditModeOn ? 'primary' : 'sub') + '" style="width:100%;" onclick="nsSetEditMode_(' + (nsEditModeOn ? 'false' : 'true') + ')">' + (nsEditModeOn ? '修正を終わる' : '申告を修正する') + '</button></div><div style="flex:1;min-width:0;font-size:12px;color:#66707c;line-height:1.5;">ナイターサポートメンバーはこの表を更新することができます。</div></div>' : '') + '<div style="overflow-x:auto;"><table style="border-collapse:collapse;font-size:13px;white-space:nowrap;">'
+  h += '<div class="card" style="margin-top:14px;"><h3 style="margin:0 0 6px;font-size:16px;">全員の申告状況</h3>'
+    + (canE734 && nsEditModeOn ? '<div class="note" style="margin:2px 0 6px;">修正中：セルをタップして変えて、最後に「更新する」を押してください</div>' : '')
+    + (canE734 ? (nsEditModeOn
+      ? '<div style="display:flex;align-items:center;gap:10px;margin:0 0 8px;"><div style="flex:1;min-width:0;"><button type="button" class="primary" style="width:100%;" onclick="nsCommitEdits_()">更新する</button></div><div style="flex:1;min-width:0;"><button type="button" class="sub" style="width:100%;" onclick="nsCancelEdits_()">キャンセル</button></div></div>'
+      : '<div style="display:flex;align-items:center;gap:10px;margin:0 0 8px;"><div style="flex:1;min-width:0;"><button type="button" class="sub" style="width:100%;" onclick="nsSetEditMode_(true)">申告を修正する</button></div><div style="flex:1;min-width:0;font-size:12px;color:#66707c;line-height:1.5;">ナイターサポートメンバーはこの表を更新することができます。</div></div>') : '') + '<div style="overflow-x:auto;"><table style="border-collapse:collapse;font-size:13px;white-space:nowrap;">'
     + '<tr><th style="padding:4px 6px;text-align:left;"> </th>' + ps.map(function(d){ return '<th style="padding:4px;">' + Number(d.date.slice(8, 10)) + '</th>'; }).join('') + '</tr>'
     + nsGroups_().map(function(g){
         var gh = '<tr><td colspan="' + (ps.length + 1) + '" style="padding:6px 6px 2px;font-weight:700;background:#f7fafc;border-top:1px solid #eef2f6;">' + nsKikiLabel_(g.kiki) + '</td></tr>';
         return gh + g.members.map(function(m){
         return '<tr><td style="padding:3px 6px;border-top:1px solid #eef2f6;">' + m.name + '</td>' + ps.map(function(d){
-          var v = (nightDecls[d.date] || {})[m.user_id];
+          var pkey = d.date + '|' + m.user_id;
+          var v = (pkey in nsPendingEdits) ? nsPendingEdits[pkey] : (nightDecls[d.date] || {})[m.user_id];
           var s = v === true ? '<span style="color:#177245;font-weight:700;">○</span>' : (v === false ? '<span style="color:#c0392b;">×</span>' : '<span style="color:#c3cedb;">−</span>');
-          var edited = nsEditedCells[d.date + '|' + m.user_id];
+          var edited = (pkey in nsPendingEdits) || nsEditedCells[d.date + '|' + m.user_id];
           var bg = edited ? 'background:#fdeeda;' : '';
           if (canE734 && nsEditModeOn) return '<td style="padding:3px 4px;text-align:center;border-top:1px solid #eef2f6;cursor:pointer;' + bg + '" onclick="nsEditDecl_(\'' + m.user_id + '\',\'' + d.date + '\')">' + s + '</td>';
           if (edited) return '<td style="padding:3px 4px;text-align:center;border-top:1px solid #eef2f6;' + bg + '">' + s + '</td>';
@@ -4593,23 +4620,49 @@ async function nsSaveDecls_(){
   peOkPopup_('保存しました');
   renderNightSup_();
 }
-async function nsEditDecl_(uid, ds){
+function nsEditDecl_(uid, ds){
   if (!nsCanEdit_() || !nsEditModeOn) return;
-  var cur = (nightDecls[ds] || {})[uid];
+  var key = ds + '|' + uid;
+  var cur = (key in nsPendingEdits) ? nsPendingEdits[key] : (nightDecls[ds] || {})[uid];
   var next = cur === true ? false : (cur === false ? null : true);
-  if (next === null) {
-    var r = await sb.from('night_support_decls').delete().eq('day', ds).eq('user_id', uid);
-    if (r.error) { showMsg('保存できませんでした: ' + r.error.message, true); return; }
-    if (nightDecls[ds]) delete nightDecls[ds][uid];
-  } else {
-    var r2 = await sb.from('night_support_decls').upsert({ day: ds, user_id: uid, can: next }, { onConflict: 'day,user_id' });
-    if (r2.error) { showMsg('保存できませんでした: ' + r2.error.message, true); return; }
-    (nightDecls[ds] = nightDecls[ds] || {})[uid] = next;
-  }
-  nsEditedCells[ds + '|' + uid] = true;
-  await sb.from('night_support_decl_logs').insert({ day: ds, target_user_id: uid, old_val: (cur === undefined ? null : cur), new_val: next, changed_by: authUser.id });
-  nsLogsFor = '';
+  var saved = (nightDecls[ds] || {})[uid];
+  if (next === (saved === undefined ? null : saved)) delete nsPendingEdits[key]; else nsPendingEdits[key] = next;
   renderNightSup_();
+}
+async function nsCommitEdits_(){
+  var keys = Object.keys(nsPendingEdits);
+  if (!keys.length) { nsEditModeOn = false; renderNightSup_(); return; }
+  var logs = [];
+  for (var i = 0; i < keys.length; i++) {
+    var parts = keys[i].split('|'); var ds = parts[0], uid = parts[1];
+    var next = nsPendingEdits[keys[i]];
+    var cur = (nightDecls[ds] || {})[uid];
+    if (next === null) {
+      var r = await sb.from('night_support_decls').delete().eq('day', ds).eq('user_id', uid);
+      if (r.error) { showMsg('保存できませんでした: ' + r.error.message, true); return; }
+      if (nightDecls[ds]) delete nightDecls[ds][uid];
+    } else {
+      var r2 = await sb.from('night_support_decls').upsert({ day: ds, user_id: uid, can: next }, { onConflict: 'day,user_id' });
+      if (r2.error) { showMsg('保存できませんでした: ' + r2.error.message, true); return; }
+      (nightDecls[ds] = nightDecls[ds] || {})[uid] = next;
+    }
+    logs.push({ day: ds, target_user_id: uid, old_val: (cur === undefined ? null : cur), new_val: next, changed_by: authUser.id });
+  }
+  if (logs.length) { await sb.from('night_support_decl_logs').insert(logs); nsLogsFor = ''; }
+  nsPendingEdits = {};
+  nsEditModeOn = false;
+  peOkPopup_('保存しました');
+  renderNightSup_();
+}
+function nsCancelEdits_(){
+  if (Object.keys(nsPendingEdits).length && !window.confirm('変更を破棄しますか？')) return;
+  nsPendingEdits = {};
+  nsEditModeOn = false;
+  renderNightSup_();
+}
+function nsPendingGuard_(){
+  if (nsEditModeOn && Object.keys(nsPendingEdits).length) return window.confirm('編集中の変更を破棄しますか？');
+  return true;
 }
 function eqCarLabel_(ds){
   var s = equipSlots[ds] || {};
