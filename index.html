@@ -2553,6 +2553,8 @@ box.innerHTML = '<button class="back-link" type="button" onclick="asBack_()">‹
 (night? '<div style="background:#eef4fb;border:1px solid #b9cfea;border-radius:8px;padding:10px 12px;margin-top:10px;font-size:14px;">この予定は平日ナイターのため、配車割当はありません（道具車のみ）。道具車はマイページの日程表で決まります。</div>': '') +
 (night? '<button class="sub" type="button" style="margin-top:10px;" onclick="asNotice_()">この予定の配信文を作る ›</button>': '') +
 (night? '': '<div class="card"><div id="as-supwarn"></div><div id="as-roles"></div>' +
+'<button class="primary" type="button" id="as-roles-btn" style="margin-top:10px;" onclick="saveRoles2_()">車と役割を保存</button>' +
+'<div class="edit-banner" id="as-roles-banner">車と役割を変えたら、必ず先に保存してください。</div>' +
 '<p class="note" id="am1" style="margin:6px 0 0;"></p></div>' +
 '<div class="card"><h3 style="margin:0 0 6px;font-size:16px;">割り振り</h3>' +
 '<button class="primary" type="button" id="as-auto-btn" style="width:50%;height:40px;padding:0 12px;font-size:14.5px;" onclick="runAutoAssign2_()">自動割り振り</button>' +
@@ -2795,6 +2797,13 @@ function asRefreshBtns_(){
   if (asRefreshBusy_) return;
   asRefreshBusy_ = true;
   try {
+  var rb = document.getElementById('as-roles-btn');
+  if (rb) {
+    var bn = document.getElementById('as-roles-banner');
+    if (confs[assignId]) { rb.style.display = 'none'; if (bn) bn.style.display = 'none'; }
+    else if (asRolesDirty_()) { rb.style.display = ''; rb.className = 'primary'; rb.onclick = function(){ saveRoles2_(); }; if (bn) bn.style.display = ''; }
+    else { rb.style.display = ''; rb.className = 'dis'; rb.onclick = function(){}; if (bn) bn.style.display = 'none'; }
+  }
   var db = document.getElementById('as-draft-btn');
   if (db) {
     var dirty = false;
@@ -2830,15 +2839,16 @@ renderConfirm2_(); renderStaff_();
 peOkPopup_('配車を確定しました。保護者の画面に出ます。');
 }
 async function asSaveDraft_(){
-  var needRoles = false, needAssign = asDirty;
+  var needRoles = false;
   try { needRoles = asRolesDirty_(); } catch (e) {}
-  if (!needRoles && !needAssign) return;
-  if (needRoles) await saveRoles2_();
-  if (needAssign) { asDirty = true; await saveAssign2_(); }
+  if (needRoles) { showMsg('先に車と役割を保存してください', true); return false; }
+  if (asDirty) await saveAssign2_();
   asRefreshBtns_();
+  return true;
 }
 async function asSaveConfirm_(){
-  await asSaveDraft_();
+  var ok768 = await asSaveDraft_();
+  if (!ok768) return;
   await asConfirm2_();
 }
 async function asUnconfirm2_(){
