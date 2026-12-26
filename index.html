@@ -4491,6 +4491,28 @@ async function nsAutoAssign_(){
   peOkPopup_('自動で割り当てました');
   renderNightSup_();
 }
+var nsDeclLogs = [];
+var nsLogsFor = '';
+var nsLogsLoading = false;
+async function nsLoadLogs_(){
+  if (nsLogsLoading || nsLogsFor === nsMonth) return;
+  nsLogsLoading = true;
+  var r = await sb.from('night_support_decl_logs').select('*').gte('day', nsMonth + '-01').lte('day', nsMonth + '-31').order('changed_at', { ascending: false }).limit(50);
+  nsLogsLoading = false;
+  if (!r.error) { nsDeclLogs = r.data || []; nsLogsFor = nsMonth; renderNightSup_(); }
+}
+function nsLogSym_(v){ return v === true ? '○' : (v === false ? '×' : '−'); }
+function nsLogsHtml_(){
+  if (!nsDeclLogs.length) return '';
+  var h = '<div class="note" style="margin:12px 0 4px;">更新履歴</div>';
+  nsDeclLogs.slice(0, 20).forEach(function(L){
+    var dt = new Date(L.changed_at);
+    var ts = dt.getFullYear() + '/' + (dt.getMonth() + 1) + '/' + dt.getDate() + ' ' + ('0' + dt.getHours()).slice(-2) + ':' + ('0' + dt.getMinutes()).slice(-2);
+    var dd = String(L.day).split('-');
+    h += '<div style="font-size:12.5px;color:#44536a;padding:2px 0;">' + ts + ' ' + esc(profiles[L.changed_by] || '') + '（' + esc(profiles[L.target_user_id] || '') + ' ' + Number(dd[1]) + '/' + Number(dd[2]) + ' ' + nsLogSym_(L.old_val) + '→' + nsLogSym_(L.new_val) + '）</div>';
+  });
+  return h;
+}
 var nsEditModeOn = false;
 var nsEditedCells = {};
 function nsSetEditMode_(on){ nsEditModeOn = !!on; renderNightSup_(); }
@@ -4514,10 +4536,10 @@ function nsInputHtml_(){
   });
   if (isMember) h += '<button type="button" class="primary" style="margin-top:6px;" onclick="nsSaveDecls_()">保存</button>';
   var canE734 = nsCanEdit_();
-  h += '<div class="note" style="margin:16px 0 6px;">全員の申告状況' + (canE734 && nsEditModeOn ? '（修正中：セルをタップすると ○→×→未回答 の順に変わります）' : '') + '</div>'
-    + (canE734 ? (nsEditModeOn
-      ? '<div style="margin:0 0 8px;"><button type="button" class="primary" onclick="nsSetEditMode_(false)">修正を終わる</button></div>'
-      : '<div style="margin:0 0 8px;"><button type="button" class="sub" onclick="nsSetEditMode_(true)">申告を修正する</button></div>') : '') + '<div style="overflow-x:auto;"><table style="border-collapse:collapse;font-size:13px;white-space:nowrap;">'
+  if (nsLogsFor !== nsMonth) nsLoadLogs_();
+  h += '<div class="card" style="margin-top:14px;"><div class="sec-hd" style="margin-top:0;">全員の申告状況</div>'
+    + (canE734 && nsEditModeOn ? '<div class="note" style="margin:2px 0 6px;">修正中：セルをタップすると ○→×→未回答 の順に変わります</div>' : '')
+    + (canE734 ? '<div style="display:flex;align-items:center;gap:10px;margin:0 0 8px;"><div style="flex:1;min-width:0;"><button type="button" class="' + (nsEditModeOn ? 'primary' : 'sub') + '" style="width:100%;" onclick="nsSetEditMode_(' + (nsEditModeOn ? 'false' : 'true') + ')">' + (nsEditModeOn ? '修正を終わる' : '申告を修正する') + '</button></div><div style="flex:1;min-width:0;font-size:12px;color:#66707c;line-height:1.5;">ナイターサポートメンバーはこの表を更新することができます。</div></div>' : '') + '<div style="overflow-x:auto;"><table style="border-collapse:collapse;font-size:13px;white-space:nowrap;">'
     + '<tr><th style="padding:4px 6px;text-align:left;"> </th>' + ps.map(function(d){ return '<th style="padding:4px;">' + Number(d.date.slice(8, 10)) + '</th>'; }).join('') + '</tr>'
     + nsGroups_().map(function(g){
         var gh = '<tr><td colspan="' + (ps.length + 1) + '" style="padding:6px 6px 2px;font-weight:700;background:#f7fafc;border-top:1px solid #eef2f6;">' + nsKikiLabel_(g.kiki) + '</td></tr>';
@@ -4532,17 +4554,18 @@ function nsInputHtml_(){
           return '<td style="padding:3px 4px;text-align:center;border-top:1px solid #eef2f6;">' + s + '</td>';
         }).join('') + '</tr>';
         }).join('');
-      }).join('') + '</table></div>';
+      }).join('') + '</table></div>' + nsLogsHtml_() + '</div>';
   return h;
 }
 function nsSetDecl_(ds, val){ if (!nsDraft) nsInitDraft_(); nsDraft[ds] = (nsDraft[ds] === val ? null : val); renderNightSup_(); }
 async function nsSaveDecls_(){
   if (!authUser || !nsDraft) return;
-  var ups = [], dels = [];
+  var ups = [], dels = [], logs766 = [];
   nsMonthPlans_().forEach(function(d){
     var saved = (nightDecls[d.date] || {})[authUser.id];
     var cur = nsDraft[d.date];
     if ((saved === undefined ? null : saved) === (cur === undefined ? null : cur)) return;
+    logs766.push({ day: d.date, target_user_id: authUser.id, old_val: (saved === undefined ? null : saved), new_val: (cur === undefined ? null : cur), changed_by: authUser.id });
     if (cur === null) dels.push(d.date); else ups.push({ day: d.date, user_id: authUser.id, can: cur });
   });
   if (ups.length) {
@@ -4553,6 +4576,7 @@ async function nsSaveDecls_(){
     var r2 = await sb.from('night_support_decls').delete().eq('day', dels[i]).eq('user_id', authUser.id);
     if (r2.error) { showMsg('保存できませんでした: ' + r2.error.message, true); return; }
   }
+  if (logs766.length) { await sb.from('night_support_decl_logs').insert(logs766); nsLogsFor = ''; }
   ups.forEach(function(u){ (nightDecls[u.day] = nightDecls[u.day] || {})[u.user_id] = u.can; });
   dels.forEach(function(ds){ if (nightDecls[ds]) delete nightDecls[ds][authUser.id]; });
   nsDraft = null;
@@ -4573,6 +4597,8 @@ async function nsEditDecl_(uid, ds){
     (nightDecls[ds] = nightDecls[ds] || {})[uid] = next;
   }
   nsEditedCells[ds + '|' + uid] = true;
+  await sb.from('night_support_decl_logs').insert({ day: ds, target_user_id: uid, old_val: (cur === undefined ? null : cur), new_val: next, changed_by: authUser.id });
+  nsLogsFor = '';
   renderNightSup_();
 }
 function eqCarLabel_(ds){
